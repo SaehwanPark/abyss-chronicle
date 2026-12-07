@@ -16,6 +16,17 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
+### 추가됨 (Added)
+- **Phase 1 — 던전 루프 (Dungeon Loop)**
+  - 다층 던전 생성(기본 3층) 및 층간 이동(`stairs_down`, `stairs_up`, 최종 `stairs_exit`)
+  - 아이템 및 장비 시스템(체력 물약, 무기/방어구, 줍기/사용/장착/버리기)
+  - 경험치(XP) 및 레벨업 성장 시스템
+  - 안전 자동 탐색(`auto_explore`) 및 안전 휴식(`rest`) — 위협 감지·피해·상태 변화 시 즉시 중단
+  - 결정적 저장/복원 계약(`serializeSave`/`deserializeSave`) 및 브라우저 로컬 저장소 어댑터(`src/platform/storage.ts`)
+  - 적 AI 개선(마지막 목격 위치 추적 및 층별 적 다양화: 고블린, 오크 전사, 해골 병사)
+
 ## [0.1.0] - 2026-12-07
 
 ### 추가됨 (Added)
