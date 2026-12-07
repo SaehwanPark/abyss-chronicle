@@ -57,7 +57,7 @@ const ActorSchema = z.object({
   inflictStatusId: z.string().optional(),
   inflictDuration: z.number().int().optional(),
   skills: z.array(z.string()),
-  cooldowns: z.record(z.number().int()),
+  cooldowns: z.record(z.string(), z.number().int()),
   statuses: z.array(ActiveStatusSchema),
   inventory: z.array(ItemInstanceSchema),
   equippedWeapon: ItemInstanceSchema.nullable(),
@@ -131,7 +131,7 @@ const SaveStateSchema = z.object({
   floors: z.array(FloorStateSchema).min(1),
   player: ActorSchema,
   visible: z.array(z.array(z.boolean())),
-  eventLog: z.array(z.record(z.unknown())),
+  eventLog: z.array(z.record(z.string(), z.unknown())),
 });
 
 export type LoadSaveResult =
