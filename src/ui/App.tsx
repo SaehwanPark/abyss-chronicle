@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  didPlayerTakeDamage,
   findKnownPath,
   GameSession,
+  type AutoActionCursor,
+  type AutoActionIntent,
+  type MultiStepStopReason,
   type ObservedSkill,
   type PlayerObservation,
 } from '../application/session.ts';
@@ -138,6 +142,19 @@ export function App() {
   );
   const [hoverTile, setHoverTile] = useState<Coord | null>(null);
   const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>('normal');
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
+  const [runSeq, setRunSeq] = useState(1);
+  const [transitionSeq, setTransitionSeq] = useState(0);
+  const [isAutoStepping, setIsAutoStepping] = useState(false);
+  const transitionSeqRef = useRef(0);
+  const isPresentingRef = useRef(false);
+  const autoCursorRef = useRef<AutoActionCursor | null>(null);
+  const queuedActionRef = useRef<GameAction | null>(null);
   const soundRef = useRef<SoundController>(new SoundController());
   const [muted, setMuted] = useState<boolean>(() => soundRef.current.isMuted());
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
@@ -151,6 +168,19 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
     if (helpOpen) {
       closeHelpBtnRef.current?.focus();
     } else {
@@ -158,34 +188,195 @@ export function App() {
     }
   }, [helpOpen]);
 
-  const dispatchAction = useCallback((action: GameAction) => {
+  const formatAutoStopMessage = useCallback(
+    (
+      kind: AutoActionIntent['kind'],
+      stoppedReason: MultiStepStopReason,
+      stepsTaken: number,
+    ): string => {
+      if (kind === 'step_towards') {
+        if (stoppedReason === 'new_threat_spotted') {
+          return stepsTaken === 0
+            ? '주변에 적이 있어 원거리 자동 이동을 시작하지 않았습니다.'
+            : '새로운 적을 발견하여 이동을 멈췄습니다!';
+        }
+        if (stoppedReason === 'took_damage') {
+          return '공격을 받아 이동을 멈췄습니다!';
+        }
+        if (stoppedReason === 'unreachable') {
+          return '알려진 경로로 도달할 수 없는 위치입니다.';
+        }
+        if (stepsTaken > 0) {
+          return `${stepsTaken}칸 이동했습니다.`;
+        }
+        return '';
+      }
+      if (kind === 'auto_explore') {
+        if (stoppedReason === 'new_threat_spotted') {
+          return '적을 발견하여 자동 탐색을 멈췄습니다!';
+        }
+        if (stoppedReason === 'item_spotted') {
+          return '아이템을 발견하여 멈췄습니다! [줍기 (G)]로 획득하세요.';
+        }
+        if (stoppedReason === 'fully_explored') {
+          return '현재 층의 모든 구역을 탐색했습니다.';
+        }
+        if (stoppedReason === 'took_damage') {
+          return '피해를 입어 자동 탐색을 멈췄습니다!';
+        }
+        return `자동 탐색 종료 (${stepsTaken}턴 이동).`;
+      }
+      if (stoppedReason === 'healed_full') {
+        return '체력을 모두 회복했습니다.';
+      }
+      if (stoppedReason === 'new_threat_spotted') {
+        return '적이 시야에 나타나 휴식을 중단했습니다!';
+      }
+      if (stoppedReason === 'took_damage') {
+        return '공격을 받아 휴식을 중단했습니다!';
+      }
+      return `휴식 종료 (${stepsTaken}턴 경과).`;
+    },
+    [],
+  );
+
+  const cancelAutoAction = useCallback((message?: string) => {
+    autoCursorRef.current = null;
+    queuedActionRef.current = null;
+    setIsAutoStepping(false);
+    if (message) {
+      setStatusMessage(message);
+    }
+  }, []);
+
+  const executeSingleAction = useCallback((action: GameAction) => {
+    const prevEnemyIds = new Set(
+      sessionRef.current.observe().visibleEnemies.map((e) => e.id),
+    );
     const result = sessionRef.current.act(action);
     setObservation(result.observation);
     setTargetingSkill(null);
     if (!result.ok) {
+      queuedActionRef.current = null;
       setStatusMessage(result.message);
-    } else {
-      soundRef.current.playForEvents(result.events);
-      if (
-        result.observation.onStairs === 'exit' &&
-        result.observation.status === 'playing'
-      ) {
-        setStatusMessage(
-          '탈출 계단 위입니다! Enter / > 키 또는 [던전 탈출] 버튼을 누르세요.',
-        );
-      } else if (
-        result.observation.onStairs === 'down' &&
-        result.observation.status === 'playing'
-      ) {
-        setStatusMessage(
-          '내려가는 계단 위입니다! Enter / > 키 또는 [아래층으로]를 누르세요.',
-        );
-      } else if (result.events.length > 0) {
-        const last = result.events[result.events.length - 1];
-        if (last) setStatusMessage(formatEvent(last));
-      }
+      return;
     }
+
+    soundRef.current.playForEvents(result.events);
+    if (
+      result.observation.onStairs === 'exit' &&
+      result.observation.status === 'playing'
+    ) {
+      setStatusMessage(
+        '탈출 계단 위입니다! Enter / > 키 또는 [던전 탈출] 버튼을 누르세요.',
+      );
+    } else if (
+      result.observation.onStairs === 'down' &&
+      result.observation.status === 'playing'
+    ) {
+      setStatusMessage(
+        '내려가는 계단 위입니다! Enter / > 키 또는 [아래층으로]를 누르세요.',
+      );
+    } else if (result.events.length > 0) {
+      const last = result.events[result.events.length - 1];
+      if (last) setStatusMessage(formatEvent(last));
+    }
+
+    const dangerAppeared =
+      result.observation.status !== 'playing' ||
+      didPlayerTakeDamage(result.events) ||
+      result.observation.visibleEnemies.some((e) => !prevEnemyIds.has(e.id));
+    if (dangerAppeared) {
+      queuedActionRef.current = null;
+    }
+
+    transitionSeqRef.current += 1;
+    isPresentingRef.current = true;
+    setTransitionSeq(transitionSeqRef.current);
   }, []);
+
+  const advanceAutoAction = useCallback(() => {
+    const cursor = autoCursorRef.current;
+    if (!cursor) {
+      setIsAutoStepping(false);
+      return;
+    }
+
+    const outcome = sessionRef.current.stepAutoAction(cursor);
+    if (outcome.events.length > 0) {
+      soundRef.current.playForEvents(outcome.events);
+    }
+    setObservation(outcome.observation);
+
+    if (outcome.done) {
+      autoCursorRef.current = null;
+      setIsAutoStepping(false);
+      const msg = formatAutoStopMessage(
+        cursor.intent.kind,
+        outcome.stoppedReason,
+        outcome.stepsTaken,
+      );
+      if (msg) setStatusMessage(msg);
+      if (outcome.events.length > 0) {
+        transitionSeqRef.current += 1;
+        isPresentingRef.current = true;
+        setTransitionSeq(transitionSeqRef.current);
+      }
+      return;
+    }
+
+    autoCursorRef.current = outcome.cursor;
+    transitionSeqRef.current += 1;
+    isPresentingRef.current = true;
+    setTransitionSeq(transitionSeqRef.current);
+  }, [formatAutoStopMessage]);
+
+  const handlePresentationComplete = useCallback(
+    (seq: number) => {
+      if (seq !== transitionSeqRef.current) return;
+      isPresentingRef.current = false;
+
+      const queued = queuedActionRef.current;
+      if (queued) {
+        queuedActionRef.current = null;
+        executeSingleAction(queued);
+        return;
+      }
+
+      if (autoCursorRef.current) {
+        advanceAutoAction();
+      }
+    },
+    [advanceAutoAction, executeSingleAction],
+  );
+
+  const dispatchAction = useCallback(
+    (action: GameAction) => {
+      if (autoCursorRef.current !== null) {
+        autoCursorRef.current = null;
+        setIsAutoStepping(false);
+      }
+      if (isPresentingRef.current) {
+        queuedActionRef.current = action;
+        return;
+      }
+      executeSingleAction(action);
+    },
+    [executeSingleAction],
+  );
+
+  const startAutoAction = useCallback(
+    (intent: AutoActionIntent) => {
+      setTargetingSkill(null);
+      queuedActionRef.current = null;
+      autoCursorRef.current = sessionRef.current.createAutoCursor(intent);
+      setIsAutoStepping(true);
+      if (!isPresentingRef.current) {
+        advanceAutoAction();
+      }
+    },
+    [advanceAutoAction],
+  );
 
   const activateSkillSlot = useCallback(
     (skill: ObservedSkill) => {
@@ -210,34 +401,12 @@ export function App() {
   );
 
   const handleAutoExplore = useCallback(() => {
-    setTargetingSkill(null);
-    const res = sessionRef.current.autoExplore();
-    setObservation(res.observation);
-    if (res.stoppedReason === 'new_threat_spotted') {
-      setStatusMessage('적을 발견하여 자동 탐색을 멈췄습니다!');
-    } else if (res.stoppedReason === 'item_spotted') {
-      setStatusMessage('아이템을 발견하여 멈췄습니다! [줍기 (G)]로 획득하세요.');
-    } else if (res.stoppedReason === 'fully_explored') {
-      setStatusMessage('현재 층의 모든 구역을 탐색했습니다.');
-    } else if (res.stoppedReason === 'took_damage') {
-      setStatusMessage('피해를 입어 자동 탐색을 멈췄습니다!');
-    } else {
-      setStatusMessage(`자동 탐색 종료 (${res.stepsTaken}턴 이동).`);
-    }
-  }, []);
+    startAutoAction({ kind: 'auto_explore', maxSteps: 80 });
+  }, [startAutoAction]);
 
   const handleRest = useCallback(() => {
-    setTargetingSkill(null);
-    const res = sessionRef.current.rest();
-    setObservation(res.observation);
-    if (res.stoppedReason === 'healed_full') {
-      setStatusMessage('체력을 모두 회복했습니다.');
-    } else if (res.stoppedReason === 'new_threat_spotted') {
-      setStatusMessage('적이 시야에 나타나 휴식을 중단했습니다!');
-    } else if (res.stoppedReason === 'took_damage') {
-      setStatusMessage('공격을 받아 휴식을 중단했습니다!');
-    }
-  }, []);
+    startAutoAction({ kind: 'rest', maxSteps: 40 });
+  }, [startAutoAction]);
 
   const handleSave = useCallback(() => {
     const ok = saveRunToBrowser(sessionRef.current.exportSave());
@@ -259,13 +428,18 @@ export function App() {
       setStatusMessage(res.message);
       return;
     }
+    cancelAutoAction();
+    isPresentingRef.current = false;
+    transitionSeqRef.current = 0;
+    setTransitionSeq(0);
+    setRunSeq((s) => s + 1);
     setTargetingSkill(null);
     setObservation(res.observation);
     setSeedInput(res.observation.seed);
     setStatusMessage(
       `저장된 게임을 불러왔습니다 (지하 ${res.observation.currentFloor}층, 턴 ${res.observation.turn}).`,
     );
-  }, []);
+  }, [cancelAutoAction]);
 
   const handleNewRun = useCallback(
     (
@@ -274,6 +448,11 @@ export function App() {
       nextScenarioId = selectedScenarioId,
     ) => {
       const cleanSeed = nextSeed.trim() || 'abyss-0';
+      cancelAutoAction();
+      isPresentingRef.current = false;
+      transitionSeqRef.current = 0;
+      setTransitionSeq(0);
+      setRunSeq((s) => s + 1);
       setSeedInput(cleanSeed);
       setTargetingSkill(null);
       const obs = sessionRef.current.reset(
@@ -288,7 +467,7 @@ export function App() {
         `[${obs.className}] 시드 "${cleanSeed}"로 [${obs.scenarioName}]을(를) 시작했습니다.`,
       );
     },
-    [selectedClassId, selectedScenarioId],
+    [selectedClassId, selectedScenarioId, cancelAutoAction],
   );
 
   const handleTileClick = useCallback(
@@ -326,23 +505,9 @@ export function App() {
         return;
       }
 
-      const multi = sessionRef.current.stepTowards(coord);
-      setObservation(multi.observation);
-      if (multi.stoppedReason === 'new_threat_spotted') {
-        setStatusMessage(
-          multi.stepsTaken === 0
-            ? '주변에 적이 있어 원거리 자동 이동을 시작하지 않았습니다.'
-            : '새로운 적을 발견하여 이동을 멈췄습니다!',
-        );
-      } else if (multi.stoppedReason === 'took_damage') {
-        setStatusMessage('공격을 받아 이동을 멈췄습니다!');
-      } else if (multi.stoppedReason === 'unreachable') {
-        setStatusMessage('알려진 경로로 도달할 수 없는 위치입니다.');
-      } else if (multi.stepsTaken > 0) {
-        setStatusMessage(`${multi.stepsTaken}칸 이동했습니다.`);
-      }
+      startAutoAction({ kind: 'step_towards', target: coord, maxSteps: 40 });
     },
-    [observation, targetingSkill, dispatchAction],
+    [observation, targetingSkill, dispatchAction, startAutoAction],
   );
 
   useEffect(() => {
@@ -367,6 +532,11 @@ export function App() {
           e.preventDefault();
           setTargetingSkill(null);
           setStatusMessage('스킬 타겟팅을 취소했습니다 (턴 미소비).');
+          return;
+        }
+        if (autoCursorRef.current !== null || queuedActionRef.current !== null) {
+          e.preventDefault();
+          cancelAutoAction('자동 행동을 취소했습니다.');
           return;
         }
       }
@@ -446,6 +616,7 @@ export function App() {
     targetingSkill,
     observation.skills,
     activateSkillSlot,
+    cancelAutoAction,
     dispatchAction,
     handleAutoExplore,
     handleRest,
@@ -590,11 +761,16 @@ export function App() {
           </div>
           <DungeonCanvas
             observation={observation}
+            sceneKey={`run-${runSeq}-f${observation.currentFloor}`}
+            transitionSeq={transitionSeq}
+            isAutoStepping={isAutoStepping}
+            reducedMotion={reducedMotion}
             previewPath={previewPath}
             hoverTile={hoverTile}
             animationSpeed={animationSpeed}
             onTileClick={handleTileClick}
             onTileHover={setHoverTile}
+            onPresentationComplete={handlePresentationComplete}
           />
           <div className="viewport-footer">
             <span>

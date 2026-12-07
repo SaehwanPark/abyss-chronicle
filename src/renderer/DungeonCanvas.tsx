@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
 import type { Coord } from '../engine/index.ts';
 
+import type { GameEvent } from '../engine/index.ts';
+
 export type AnimationSpeed = 'normal' | 'fast' | 'instant';
 
 export const ANIMATION_DURATION_MS: Record<AnimationSpeed, number> = {
@@ -11,6 +13,20 @@ export const ANIMATION_DURATION_MS: Record<AnimationSpeed, number> = {
   instant: 0,
 };
 
+export const AUTO_STEP_DURATION_MS: Record<AnimationSpeed, number> = {
+  normal: 60,
+  fast: 24,
+  instant: 0,
+};
+
+export interface TurnTransition {
+  readonly seq: number;
+  readonly sceneKey: string;
+  readonly before: PlayerObservation;
+  readonly events: readonly GameEvent[];
+  readonly after: PlayerObservation;
+}
+
 export type RendererStatus =
   | { readonly status: 'loading' }
   | { readonly status: 'ready'; readonly sceneVersion: number }
@@ -18,11 +34,16 @@ export type RendererStatus =
 
 interface DungeonCanvasProps {
   readonly observation: PlayerObservation;
+  readonly sceneKey?: string;
+  readonly transitionSeq?: number;
+  readonly isAutoStepping?: boolean;
+  readonly reducedMotion?: boolean;
   readonly previewPath: readonly Coord[];
   readonly hoverTile: Coord | null;
   readonly animationSpeed: AnimationSpeed;
   readonly onTileClick: (coord: Coord) => void;
   readonly onTileHover: (coord: Coord | null) => void;
+  readonly onPresentationComplete?: (seq: number) => void;
 }
 
 const TILE_SIZE = 28;
@@ -34,15 +55,21 @@ interface SpriteTween {
   targetY: number;
   startTime: number;
   durationMs: number;
+  linear: boolean;
 }
 
 export function DungeonCanvas({
   observation,
+  sceneKey = 'default',
+  transitionSeq = 0,
+  isAutoStepping = false,
+  reducedMotion = false,
   previewPath,
   hoverTile,
   animationSpeed,
   onTileClick,
   onTileHover,
+  onPresentationComplete,
 }: DungeonCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
@@ -52,13 +79,32 @@ export function DungeonCanvas({
   const actorLayerRef = useRef<Container | null>(null);
   const actorGraphicsRef = useRef<Map<string, Graphics>>(new Map());
   const actorTweensRef = useRef<Map<string, SpriteTween>>(new Map());
+  const lastSceneKeyRef = useRef<string>(sceneKey);
   const animSpeedRef = useRef<AnimationSpeed>(animationSpeed);
+  const reducedMotionRef = useRef<boolean>(reducedMotion);
+  const pendingPresentationRef = useRef<{
+    seq: number;
+    timerId: number | null;
+  } | null>(null);
+  const onCompleteRef = useRef(onPresentationComplete);
 
   const [rendererState, setRendererState] = useState<RendererStatus>({
     status: 'loading',
   });
 
   animSpeedRef.current = animationSpeed;
+  reducedMotionRef.current = reducedMotion;
+  onCompleteRef.current = onPresentationComplete;
+
+  function flushPresentation(seq: number): void {
+    const pending = pendingPresentationRef.current;
+    if (!pending || pending.seq !== seq) return;
+    if (pending.timerId !== null) {
+      window.clearTimeout(pending.timerId);
+    }
+    pendingPresentationRef.current = null;
+    onCompleteRef.current?.(seq);
+  }
 
   const widthPx = observation.mapWidth * TILE_SIZE;
   const heightPx = observation.mapHeight * TILE_SIZE;
@@ -126,12 +172,20 @@ export function DungeonCanvas({
               1,
               (now - tween.startTime) / tween.durationMs,
             );
-            const eased = 1 - Math.pow(1 - progress, 2);
+            const eased = tween.linear
+              ? progress
+              : 1 - Math.pow(1 - progress, 2);
             gfx.x = tween.startX + (tween.targetX - tween.startX) * eased;
             gfx.y = tween.startY + (tween.targetY - tween.startY) * eased;
             if (progress >= 1) {
               actorTweensRef.current.delete(id);
             }
+          }
+          if (
+            actorTweensRef.current.size === 0 &&
+            pendingPresentationRef.current !== null
+          ) {
+            flushPresentation(pendingPresentationRef.current.seq);
           }
         });
 
@@ -149,6 +203,10 @@ export function DungeonCanvas({
 
     return () => {
       destroyed = true;
+      if (pendingPresentationRef.current?.timerId != null) {
+        window.clearTimeout(pendingPresentationRef.current.timerId);
+      }
+      pendingPresentationRef.current = null;
       mapLayerRef.current = null;
       itemLayerRef.current = null;
       pathLayerRef.current = null;
@@ -356,9 +414,28 @@ export function DungeonCanvas({
     const actorLayer = actorLayerRef.current;
     if (readyVersion === 0 || !actorLayer) return;
 
+    const sceneChanged = lastSceneKeyRef.current !== sceneKey;
+    if (sceneChanged) {
+      lastSceneKeyRef.current = sceneKey;
+      actorTweensRef.current.clear();
+      for (const [id, gfx] of actorGraphicsRef.current.entries()) {
+        actorLayer.removeChild(gfx);
+        gfx.destroy();
+        actorGraphicsRef.current.delete(id);
+      }
+      if (pendingPresentationRef.current?.timerId != null) {
+        window.clearTimeout(pendingPresentationRef.current.timerId);
+      }
+      pendingPresentationRef.current = null;
+    }
+
     const activeIds = new Set<string>();
     const actors = [observation.player, ...observation.visibleEnemies];
-    const durationMs = ANIMATION_DURATION_MS[animSpeedRef.current];
+    const baseDuration = isAutoStepping
+      ? AUTO_STEP_DURATION_MS[animSpeedRef.current]
+      : ANIMATION_DURATION_MS[animSpeedRef.current];
+    const durationMs =
+      reducedMotionRef.current || sceneChanged ? 0 : baseDuration;
     const now = performance.now();
 
     for (const actor of actors) {
@@ -425,20 +502,30 @@ export function DungeonCanvas({
         gfx.y = targetY;
         actorLayer.addChild(gfx);
         actorGraphicsRef.current.set(actor.id, gfx);
-      } else if (gfx.x !== targetX || gfx.y !== targetY) {
-        if (durationMs <= 0) {
-          gfx.x = targetX;
-          gfx.y = targetY;
-          actorTweensRef.current.delete(actor.id);
-        } else {
-          actorTweensRef.current.set(actor.id, {
-            startX: gfx.x,
-            startY: gfx.y,
-            targetX,
-            targetY,
-            startTime: now,
-            durationMs,
-          });
+      } else {
+        const existingTween = actorTweensRef.current.get(actor.id);
+        const alreadyAtTarget =
+          existingTween !== undefined
+            ? existingTween.targetX === targetX &&
+              existingTween.targetY === targetY
+            : gfx.x === targetX && gfx.y === targetY;
+
+        if (!alreadyAtTarget) {
+          if (durationMs <= 0) {
+            gfx.x = targetX;
+            gfx.y = targetY;
+            actorTweensRef.current.delete(actor.id);
+          } else {
+            actorTweensRef.current.set(actor.id, {
+              startX: gfx.x,
+              startY: gfx.y,
+              targetX,
+              targetY,
+              startTime: now,
+              durationMs,
+              linear: isAutoStepping,
+            });
+          }
         }
       }
     }
@@ -451,7 +538,32 @@ export function DungeonCanvas({
         actorTweensRef.current.delete(id);
       }
     }
-  }, [observation, readyVersion]);
+
+    if (transitionSeq > 0 && onCompleteRef.current) {
+      if (pendingPresentationRef.current?.timerId != null) {
+        window.clearTimeout(pendingPresentationRef.current.timerId);
+      }
+      if (durationMs <= 0) {
+        pendingPresentationRef.current = { seq: transitionSeq, timerId: null };
+        queueMicrotask(() => flushPresentation(transitionSeq));
+      } else if (actorTweensRef.current.size === 0) {
+        // 이동 없는 턴(휴식/대기 등)도 자동 진행 시 짧은 케이던스 후 완료, 단 deadlock 방지
+        const cadence = isAutoStepping ? Math.min(35, durationMs) : 0;
+        const timerId = window.setTimeout(
+          () => flushPresentation(transitionSeq),
+          cadence,
+        );
+        pendingPresentationRef.current = { seq: transitionSeq, timerId };
+      } else {
+        // 백그라운드 탭 등에서 rAF가 멈춰도 교착되지 않도록 안전 타이머 병행
+        const timerId = window.setTimeout(
+          () => flushPresentation(transitionSeq),
+          durationMs + 45,
+        );
+        pendingPresentationRef.current = { seq: transitionSeq, timerId };
+      }
+    }
+  }, [observation, sceneKey, transitionSeq, isAutoStepping, readyVersion]);
 
   function coordFromPointerEvent(
     e: React.MouseEvent<HTMLDivElement>,

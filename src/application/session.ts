@@ -24,7 +24,6 @@ import {
   type Actor,
   type BiomeKind,
   type Coord,
-  type Direction,
   type FloorEncounter,
   type GameAction,
   type GameEvent,
@@ -119,22 +118,53 @@ export type SessionActionResult =
     }
   | (GameRejection & { readonly observation: PlayerObservation });
 
+export type MultiStepStopReason =
+  | 'arrived'
+  | 'new_threat_spotted'
+  | 'took_damage'
+  | 'item_spotted'
+  | 'healed_full'
+  | 'fully_explored'
+  | 'game_over'
+  | 'unreachable'
+  | 'rejected'
+  | 'step_limit';
+
 export interface MultiStepResult {
   readonly stepsTaken: number;
-  readonly stoppedReason:
-    | 'arrived'
-    | 'new_threat_spotted'
-    | 'took_damage'
-    | 'item_spotted'
-    | 'healed_full'
-    | 'fully_explored'
-    | 'game_over'
-    | 'unreachable'
-    | 'rejected'
-    | 'step_limit';
+  readonly stoppedReason: MultiStepStopReason;
   readonly events: readonly GameEvent[];
   readonly observation: PlayerObservation;
 }
+
+export type AutoActionIntent =
+  | {
+      readonly kind: 'step_towards';
+      readonly target: Coord;
+      readonly maxSteps: number;
+    }
+  | { readonly kind: 'auto_explore'; readonly maxSteps: number }
+  | { readonly kind: 'rest'; readonly maxSteps: number };
+
+export interface AutoActionCursor {
+  readonly intent: AutoActionIntent;
+  readonly stepsTaken: number;
+}
+
+export type AutoStepOutcome =
+  | {
+      readonly done: false;
+      readonly cursor: AutoActionCursor;
+      readonly events: readonly GameEvent[];
+      readonly observation: PlayerObservation;
+    }
+  | {
+      readonly done: true;
+      readonly stepsTaken: number;
+      readonly stoppedReason: MultiStepStopReason;
+      readonly events: readonly GameEvent[];
+      readonly observation: PlayerObservation;
+    };
 
 /** 경계 입력 검증용 Zod 스키마 */
 export const GameActionSchema = z.discriminatedUnion('type', [
@@ -549,310 +579,171 @@ export class GameSession {
     };
   }
 
-  public stepTowards(target: Coord, maxSteps = 40): MultiStepResult {
-    const collectedEvents: GameEvent[] = [];
-    let stepsTaken = 0;
+  public createAutoCursor(intent: AutoActionIntent): AutoActionCursor {
+    return { intent, stepsTaken: 0 };
+  }
 
-    for (let step = 0; step < maxSteps; step += 1) {
-      const obs = this.observe();
-      if (obs.status !== 'playing') {
-        return {
-          stepsTaken,
-          stoppedReason: 'game_over',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-      if (sameCoord(obs.player.pos, target)) {
-        return {
-          stepsTaken,
-          stoppedReason: 'arrived',
-          events: collectedEvents,
-          observation: obs,
-        };
+  /**
+   * 자동 행동 커서를 1턴만 진행하고 중단 여부를 판별합니다.
+   * 브라우저의 턴별 연속 표현과 CLI/MCP의 동기 배치 모두 이 계약을 공유합니다.
+   */
+  public stepAutoAction(cursor: AutoActionCursor): AutoStepOutcome {
+    const obs = this.observe();
+    const { intent, stepsTaken } = cursor;
+
+    const stopBefore = (
+      stoppedReason: MultiStepStopReason,
+      observation: PlayerObservation = obs,
+    ): AutoStepOutcome => ({
+      done: true,
+      stepsTaken,
+      stoppedReason,
+      events: [],
+      observation,
+    });
+
+    if (obs.status !== 'playing') {
+      return stopBefore('game_over');
+    }
+    if (stepsTaken >= intent.maxSteps) {
+      return stopBefore('step_limit');
+    }
+
+    let action: GameAction;
+    if (intent.kind === 'step_towards') {
+      if (sameCoord(obs.player.pos, intent.target)) {
+        return stopBefore('arrived');
       }
       if (
         obs.visibleEnemies.length > 0 &&
-        (stepsTaken > 0 || chebyshevDistance(obs.player.pos, target) > 1)
+        (stepsTaken > 0 || chebyshevDistance(obs.player.pos, intent.target) > 1)
       ) {
-        return {
-          stepsTaken,
-          stoppedReason: 'new_threat_spotted',
-          events: collectedEvents,
-          observation: obs,
-        };
+        return stopBefore('new_threat_spotted');
       }
-
-      const path = findKnownPath(obs, target);
-      const nextTile = path?.[0];
+      const nextTile = findKnownPath(obs, intent.target)?.[0];
       if (!nextTile) {
-        return {
-          stepsTaken,
-          stoppedReason: 'unreachable',
-          events: collectedEvents,
-          observation: obs,
-        };
+        return stopBefore('unreachable');
       }
-
-      const dir: Direction | null = directionBetween(obs.player.pos, nextTile);
+      const dir = directionBetween(obs.player.pos, nextTile);
       if (!dir) {
-        return {
-          stepsTaken,
-          stoppedReason: 'unreachable',
-          events: collectedEvents,
-          observation: obs,
-        };
+        return stopBefore('unreachable');
       }
+      action = { type: 'move', dir };
+    } else if (intent.kind === 'auto_explore') {
+      if (obs.visibleEnemies.length > 0) {
+        return stopBefore('new_threat_spotted');
+      }
+      const target = findNearestExplorationTarget(obs);
+      if (!target) {
+        return stopBefore('fully_explored');
+      }
+      const nextTile = findKnownPath(obs, target)?.[0];
+      if (!nextTile) {
+        return stopBefore('unreachable');
+      }
+      const dir = directionBetween(obs.player.pos, nextTile);
+      if (!dir) {
+        return stopBefore('unreachable');
+      }
+      action = { type: 'move', dir };
+    } else {
+      if (obs.visibleEnemies.length > 0) {
+        return stopBefore('new_threat_spotted');
+      }
+      if (obs.player.hp >= obs.player.maxHp) {
+        return stopBefore('healed_full');
+      }
+      action = { type: 'rest_turn' };
+    }
 
-      const prevEnemyIds = new Set(obs.visibleEnemies.map((e) => e.id));
-      const res = this.act({ type: 'move', dir });
-      if (!res.ok) {
-        return {
-          stepsTaken,
-          stoppedReason: 'rejected',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
+    const prevEnemyIds = new Set(obs.visibleEnemies.map((e) => e.id));
+    const res = this.act(action);
+    if (!res.ok) {
+      return stopBefore('rejected', res.observation);
+    }
 
-      stepsTaken += 1;
-      collectedEvents.push(...res.events);
+    const nextStepsTaken = stepsTaken + 1;
+    const stopAfter = (
+      stoppedReason: MultiStepStopReason,
+    ): AutoStepOutcome => ({
+      done: true,
+      stepsTaken: nextStepsTaken,
+      stoppedReason,
+      events: res.events,
+      observation: res.observation,
+    });
 
-      if (res.observation.status !== 'playing') {
-        return {
-          stepsTaken,
-          stoppedReason: 'game_over',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-      if (didPlayerTakeDamage(res.events)) {
-        return {
-          stepsTaken,
-          stoppedReason: 'took_damage',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
+    if (res.observation.status !== 'playing') {
+      return stopAfter('game_over');
+    }
+    if (didPlayerTakeDamage(res.events)) {
+      return stopAfter('took_damage');
+    }
+
+    if (intent.kind === 'step_towards') {
       if (res.observation.visibleEnemies.some((e) => !prevEnemyIds.has(e.id))) {
-        return {
-          stepsTaken,
-          stoppedReason: 'new_threat_spotted',
-          events: collectedEvents,
-          observation: res.observation,
-        };
+        return stopAfter('new_threat_spotted');
       }
-      if (sameCoord(res.observation.player.pos, target)) {
-        return {
-          stepsTaken,
-          stoppedReason: 'arrived',
-          events: collectedEvents,
-          observation: res.observation,
-        };
+      if (sameCoord(res.observation.player.pos, intent.target)) {
+        return stopAfter('arrived');
+      }
+    } else if (intent.kind === 'auto_explore') {
+      if (res.observation.visibleEnemies.length > 0) {
+        return stopAfter('new_threat_spotted');
+      }
+      if (res.observation.itemsHere.length > 0) {
+        return stopAfter('item_spotted');
+      }
+    } else {
+      if (res.observation.visibleEnemies.length > 0) {
+        return stopAfter('new_threat_spotted');
+      }
+      if (res.observation.player.hp >= res.observation.player.maxHp) {
+        return stopAfter('healed_full');
       }
     }
 
+    if (nextStepsTaken >= intent.maxSteps) {
+      return stopAfter('step_limit');
+    }
+
     return {
-      stepsTaken,
-      stoppedReason: 'step_limit',
-      events: collectedEvents,
-      observation: this.observe(),
+      done: false,
+      cursor: { intent, stepsTaken: nextStepsTaken },
+      events: res.events,
+      observation: res.observation,
     };
+  }
+
+  private runAutoAction(intent: AutoActionIntent): MultiStepResult {
+    const collectedEvents: GameEvent[] = [];
+    let cursor = this.createAutoCursor(intent);
+
+    while (true) {
+      const step = this.stepAutoAction(cursor);
+      collectedEvents.push(...step.events);
+      if (step.done) {
+        return {
+          stepsTaken: step.stepsTaken,
+          stoppedReason: step.stoppedReason,
+          events: collectedEvents,
+          observation: step.observation,
+        };
+      }
+      cursor = step.cursor;
+    }
+  }
+
+  public stepTowards(target: Coord, maxSteps = 40): MultiStepResult {
+    return this.runAutoAction({ kind: 'step_towards', target, maxSteps });
   }
 
   public autoExplore(maxSteps = 80): MultiStepResult {
-    const collectedEvents: GameEvent[] = [];
-    let stepsTaken = 0;
-
-    for (let step = 0; step < maxSteps; step += 1) {
-      const obs = this.observe();
-      if (obs.status !== 'playing') {
-        return {
-          stepsTaken,
-          stoppedReason: 'game_over',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-      if (obs.visibleEnemies.length > 0) {
-        return {
-          stepsTaken,
-          stoppedReason: 'new_threat_spotted',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-
-      const target = findNearestExplorationTarget(obs);
-      if (!target) {
-        return {
-          stepsTaken,
-          stoppedReason: 'fully_explored',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-
-      const path = findKnownPath(obs, target);
-      const nextTile = path?.[0];
-      if (!nextTile) {
-        return {
-          stepsTaken,
-          stoppedReason: 'unreachable',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-
-      const dir = directionBetween(obs.player.pos, nextTile);
-      if (!dir) {
-        return {
-          stepsTaken,
-          stoppedReason: 'unreachable',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-
-      const res = this.act({ type: 'move', dir });
-      if (!res.ok) {
-        return {
-          stepsTaken,
-          stoppedReason: 'rejected',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-
-      stepsTaken += 1;
-      collectedEvents.push(...res.events);
-
-      if (res.observation.status !== 'playing') {
-        return {
-          stepsTaken,
-          stoppedReason: 'game_over',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-      if (didPlayerTakeDamage(res.events)) {
-        return {
-          stepsTaken,
-          stoppedReason: 'took_damage',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-      if (res.observation.visibleEnemies.length > 0) {
-        return {
-          stepsTaken,
-          stoppedReason: 'new_threat_spotted',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-      if (res.observation.itemsHere.length > 0) {
-        return {
-          stepsTaken,
-          stoppedReason: 'item_spotted',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-    }
-
-    return {
-      stepsTaken,
-      stoppedReason: 'step_limit',
-      events: collectedEvents,
-      observation: this.observe(),
-    };
+    return this.runAutoAction({ kind: 'auto_explore', maxSteps });
   }
 
   public rest(maxTurns = 40): MultiStepResult {
-    const collectedEvents: GameEvent[] = [];
-    let stepsTaken = 0;
-
-    for (let turn = 0; turn < maxTurns; turn += 1) {
-      const obs = this.observe();
-      if (obs.status !== 'playing') {
-        return {
-          stepsTaken,
-          stoppedReason: 'game_over',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-      if (obs.visibleEnemies.length > 0) {
-        return {
-          stepsTaken,
-          stoppedReason: 'new_threat_spotted',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-      if (obs.player.hp >= obs.player.maxHp) {
-        return {
-          stepsTaken,
-          stoppedReason: 'healed_full',
-          events: collectedEvents,
-          observation: obs,
-        };
-      }
-
-      const res = this.act({ type: 'rest_turn' });
-      if (!res.ok) {
-        return {
-          stepsTaken,
-          stoppedReason: 'rejected',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-
-      stepsTaken += 1;
-      collectedEvents.push(...res.events);
-
-      if (res.observation.status !== 'playing') {
-        return {
-          stepsTaken,
-          stoppedReason: 'game_over',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-      if (didPlayerTakeDamage(res.events)) {
-        return {
-          stepsTaken,
-          stoppedReason: 'took_damage',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-      if (res.observation.visibleEnemies.length > 0) {
-        return {
-          stepsTaken,
-          stoppedReason: 'new_threat_spotted',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-      if (res.observation.player.hp >= res.observation.player.maxHp) {
-        return {
-          stepsTaken,
-          stoppedReason: 'healed_full',
-          events: collectedEvents,
-          observation: res.observation,
-        };
-      }
-    }
-
-    return {
-      stepsTaken,
-      stoppedReason: 'step_limit',
-      events: collectedEvents,
-      observation: this.observe(),
-    };
+    return this.runAutoAction({ kind: 'rest', maxSteps: maxTurns });
   }
 
   public exportSave(): string {
