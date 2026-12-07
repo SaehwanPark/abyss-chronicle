@@ -1,0 +1,27 @@
+# 콘텐츠 저작 가이드 (Content Authoring Guide)
+
+심연록(Abyss Chronicle)의 직업, 스킬, 상태 이상, 적, 아이템, 시나리오 및 선택적 조우는 엔진 로직과 분리된 YAML 데이터 파일(`content/base/*.yaml`)로 정의됩니다.
+
+## 1. 파일 구성
+
+| 파일 경로 | 담당 도메인 | 주요 검증 규칙 |
+| --- | --- | --- |
+| `content/base/statuses.yaml` | 상태 이상 | 고유 `id`, 행동 차단 여부, 턴당 피해, 방어 보너스 |
+| `content/base/skills.yaml` | 액티브 스킬 | `apply_status`의 `statusId` 실존 여부, `self` 타겟에 `knockback` 금지 |
+| `content/base/enemies.yaml` | 적 및 보스 | 고유 `id`, `inflictStatusId` 실존 여부, 근접/원거리 스탯 |
+| `content/base/items.yaml` | 소비/장비 아이템 | 고유 `id`, 분류(`consumable` \| `weapon` \| `armor`), 최소 층 |
+| `content/base/classes.yaml` | 플레이어 직업 | `skillIds` 및 `startingItemIds` 참조 무결성 |
+| `content/base/scenarios.yaml` | 시나리오 및 조우 | `relicFloor <= totalFloors`, `bossEnemyId` / `encounterIds` / 보상 아이템 참조 무결성 |
+
+## 2. 검증 및 테스트 방법
+
+1. YAML 파일을 수정한 뒤 반드시 타입 검사 및 계약 테스트를 실행합니다:
+   ```bash
+   npm run typecheck
+   npm test
+   ```
+2. 밸런스 변경 시 헤드리스 정책 시뮬레이터로 4종 정책과 4종 직업의 승률·평균 턴 변화를 확인합니다:
+   ```bash
+   npm run playtest
+   ```
+3. 새로운 시나리오나 조우를 추가할 때는 `tests/`에 도달 가능성 및 핵심 계약 테스트를 함께 추가합니다.

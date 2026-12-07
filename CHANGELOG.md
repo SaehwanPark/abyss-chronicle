@@ -16,6 +16,16 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
+### 추가됨 (Added)
+- **Phase 5 — 공개 MVP (Public MVP)**
+  - Web Audio 기반 프로시저럴 사운드 효과 및 음소거(Mute) 설정 저장 (`src/platform/audio.ts`)
+  - 미니맵 표시, 타격/스킬 시각 피드백 이펙트, 온보딩 도움말 모달(`?` 버튼 / `Shift+?`, `Escape` 포커스 복원)
+  - GitHub Actions CI 워크플로 (`.github/workflows/ci.yml`: typecheck, test, build)
+  - 한국어 콘텐츠 저작 가이드 (`docs/CONTENT_AUTHORING.md`) 및 애셋 출처·라이선스 기록 (`docs/ASSET_PROVENANCE.md`)
+  - 엔진/런타임 버전 `1.0.0` 정식 릴리스 및 전체 문서 동기화
+
 ## [0.5.0] - 2026-12-07
 
 ### 추가됨 (Added)

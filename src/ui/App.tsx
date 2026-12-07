@@ -14,6 +14,7 @@ import {
   type GameAction,
   type GameEvent,
 } from '../engine/index.ts';
+import { SoundController } from '../platform/audio.ts';
 import {
   loadRunFromBrowser,
   saveRunToBrowser,
@@ -22,6 +23,7 @@ import {
   DungeonCanvas,
   type AnimationSpeed,
 } from '../renderer/DungeonCanvas.tsx';
+import { Minimap } from './Minimap.tsx';
 
 function formatEvent(event: GameEvent): string {
   switch (event.type) {
@@ -136,6 +138,25 @@ export function App() {
   );
   const [hoverTile, setHoverTile] = useState<Coord | null>(null);
   const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>('normal');
+  const soundRef = useRef<SoundController>(new SoundController());
+  const [muted, setMuted] = useState<boolean>(() => soundRef.current.isMuted());
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const helpBtnRef = useRef<HTMLButtonElement | null>(null);
+  const closeHelpBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const toggleMute = useCallback(() => {
+    const next = !soundRef.current.isMuted();
+    soundRef.current.setMuted(next);
+    setMuted(next);
+  }, []);
+
+  useEffect(() => {
+    if (helpOpen) {
+      closeHelpBtnRef.current?.focus();
+    } else {
+      helpBtnRef.current?.focus();
+    }
+  }, [helpOpen]);
 
   const dispatchAction = useCallback((action: GameAction) => {
     const result = sessionRef.current.act(action);
@@ -143,23 +164,26 @@ export function App() {
     setTargetingSkill(null);
     if (!result.ok) {
       setStatusMessage(result.message);
-    } else if (
-      result.observation.onStairs === 'exit' &&
-      result.observation.status === 'playing'
-    ) {
-      setStatusMessage(
-        '탈출 계단 위입니다! Enter / > 키 또는 [던전 탈출] 버튼을 누르세요.',
-      );
-    } else if (
-      result.observation.onStairs === 'down' &&
-      result.observation.status === 'playing'
-    ) {
-      setStatusMessage(
-        '내려가는 계단 위입니다! Enter / > 키 또는 [아래층으로]를 누르세요.',
-      );
-    } else if (result.events.length > 0) {
-      const last = result.events[result.events.length - 1];
-      if (last) setStatusMessage(formatEvent(last));
+    } else {
+      soundRef.current.playForEvents(result.events);
+      if (
+        result.observation.onStairs === 'exit' &&
+        result.observation.status === 'playing'
+      ) {
+        setStatusMessage(
+          '탈출 계단 위입니다! Enter / > 키 또는 [던전 탈출] 버튼을 누르세요.',
+        );
+      } else if (
+        result.observation.onStairs === 'down' &&
+        result.observation.status === 'playing'
+      ) {
+        setStatusMessage(
+          '내려가는 계단 위입니다! Enter / > 키 또는 [아래층으로]를 누르세요.',
+        );
+      } else if (result.events.length > 0) {
+        const last = result.events[result.events.length - 1];
+        if (last) setStatusMessage(formatEvent(last));
+      }
     }
   }, []);
 
@@ -329,10 +353,27 @@ export function App() {
         return;
       }
 
-      if (e.code === 'Escape' && targetingSkill) {
+      if (e.code === 'Escape') {
+        if (helpOpen) {
+          e.preventDefault();
+          setHelpOpen(false);
+          return;
+        }
+        if (targetingSkill) {
+          e.preventDefault();
+          setTargetingSkill(null);
+          setStatusMessage('스킬 타겟팅을 취소했습니다 (턴 미소비).');
+          return;
+        }
+      }
+
+      if (helpOpen) {
+        return;
+      }
+
+      if (e.key === '?') {
         e.preventDefault();
-        setTargetingSkill(null);
-        setStatusMessage('스킬 타겟팅을 취소했습니다 (턴 미소비).');
+        setHelpOpen(true);
         return;
       }
 
@@ -397,6 +438,7 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    helpOpen,
     targetingSkill,
     observation.skills,
     activateSkillSlot,
@@ -524,6 +566,16 @@ export function App() {
           <button type="button" onClick={handleLoad}>
             불러오기
           </button>
+          <button type="button" onClick={toggleMute} aria-pressed={muted}>
+            {muted ? '음소거됨' : '소리 켜짐'}
+          </button>
+          <button
+            ref={helpBtnRef}
+            type="button"
+            onClick={() => setHelpOpen(true)}
+          >
+            도움말 (?)
+          </button>
         </form>
       </header>
 
@@ -565,6 +617,11 @@ export function App() {
         </section>
 
         <aside className="hud-panel">
+          <div className="hud-card">
+            <h2>미니맵</h2>
+            <Minimap observation={observation} />
+          </div>
+
           <div className="hud-card">
             <h2>시나리오 목표</h2>
             <p className="muted" style={{ marginBottom: 6 }}>
@@ -819,6 +876,46 @@ export function App() {
           </div>
         </aside>
       </main>
+
+      {helpOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="help-modal-title"
+          onClick={() => setHelpOpen(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 id="help-modal-title">심연록 플레이 가이드</h2>
+              <button
+                ref={closeHelpBtnRef}
+                type="button"
+                onClick={() => setHelpOpen(false)}
+              >
+                닫기 (Esc)
+              </button>
+            </div>
+            <ul className="help-modal-list">
+              <li>
+                <strong>목표:</strong> 지하 깊은 곳의 목표 유물(노란 다이아몬드)을 회수한 뒤 탈출 계단(&gt;)으로 생환하세요.
+              </li>
+              <li>
+                <strong>이동 및 공격:</strong> 방향키, WASD, 대각선(QEZC), 또는 마우스로 알려진 타일/적을 클릭하세요.
+              </li>
+              <li>
+                <strong>스킬 및 타겟팅:</strong> 숫자 키 <code>1~4</code> 또는 스킬 버튼 클릭 후 대상을 선택하세요 (<code>Esc</code>로 취소 시 턴 미소비).
+              </li>
+              <li>
+                <strong>편의 기능:</strong> 자동 탐색(<code>O</code>), 안전 휴식(<code>R</code>), 아이템/유물 줍기(<code>G</code>), 대기(<code>Space</code>).
+              </li>
+              <li>
+                <strong>전술 팁:</strong> 방패 밀치기 등으로 적을 화염/독/가시 함정에 밀어넣으면 큰 이점을 얻을 수 있습니다.
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
