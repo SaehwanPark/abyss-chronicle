@@ -447,6 +447,22 @@ function findNearestExplorationTarget(obs: PlayerObservation): Coord | null {
 /**
  * 브라우저, CLI, MCP, 저장소가 공유하는 단일 세션 경계입니다.
  */
+/** 해당 턴의 도메인 이벤트에서 플레이어가 실제(>0) 피해를 입었는지 판별합니다. */
+export function didPlayerTakeDamage(events: readonly GameEvent[]): boolean {
+  return events.some(
+    (event) =>
+      (event.type === 'attacked' &&
+        event.targetId === 'player' &&
+        event.damage > 0) ||
+      (event.type === 'status_ticked' &&
+        event.targetId === 'player' &&
+        event.damage > 0) ||
+      (event.type === 'terrain_triggered' &&
+        event.actorId === 'player' &&
+        event.damage > 0),
+  );
+}
+
 export class GameSession {
   private state: GameState;
   private readonly content: ContentPack;
@@ -555,7 +571,10 @@ export class GameSession {
           observation: obs,
         };
       }
-      if (stepsTaken > 0 && obs.visibleEnemies.length > 0) {
+      if (
+        obs.visibleEnemies.length > 0 &&
+        (stepsTaken > 0 || chebyshevDistance(obs.player.pos, target) > 1)
+      ) {
         return {
           stepsTaken,
           stoppedReason: 'new_threat_spotted',
@@ -586,7 +605,6 @@ export class GameSession {
       }
 
       const prevEnemyIds = new Set(obs.visibleEnemies.map((e) => e.id));
-      const hpBefore = obs.player.hp;
       const res = this.act({ type: 'move', dir });
       if (!res.ok) {
         return {
@@ -608,7 +626,7 @@ export class GameSession {
           observation: res.observation,
         };
       }
-      if (res.observation.player.hp < hpBefore) {
+      if (didPlayerTakeDamage(res.events)) {
         return {
           stepsTaken,
           stoppedReason: 'took_damage',
@@ -696,7 +714,6 @@ export class GameSession {
         };
       }
 
-      const hpBefore = obs.player.hp;
       const res = this.act({ type: 'move', dir });
       if (!res.ok) {
         return {
@@ -718,7 +735,7 @@ export class GameSession {
           observation: res.observation,
         };
       }
-      if (res.observation.player.hp < hpBefore) {
+      if (didPlayerTakeDamage(res.events)) {
         return {
           stepsTaken,
           stoppedReason: 'took_damage',
@@ -783,7 +800,6 @@ export class GameSession {
         };
       }
 
-      const hpBefore = obs.player.hp;
       const res = this.act({ type: 'rest_turn' });
       if (!res.ok) {
         return {
@@ -805,7 +821,7 @@ export class GameSession {
           observation: res.observation,
         };
       }
-      if (res.observation.player.hp < hpBefore) {
+      if (didPlayerTakeDamage(res.events)) {
         return {
           stepsTaken,
           stoppedReason: 'took_damage',

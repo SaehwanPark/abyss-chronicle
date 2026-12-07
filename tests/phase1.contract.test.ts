@@ -192,6 +192,9 @@ describe('Phase 1 던전 루프 계약', () => {
       player: {
         ...base.player,
         pos: { x: enemy.pos.x - 1, y: enemy.pos.y },
+        hp: 3,
+        stamina: 0,
+        mana: 0,
         xp: 25,
         nextLevelXp: 30,
       },
@@ -210,7 +213,44 @@ describe('Phase 1 던전 루프 계약', () => {
     if (!res.ok) return;
     expect(res.state.player.level).toBe(2);
     expect(res.state.player.maxHp).toBe(base.player.maxHp + 5);
+    expect(res.state.player.hp).toBe(res.state.player.maxHp);
+    expect(res.state.player.stamina).toBe(res.state.player.maxStamina);
+    expect(res.state.player.mana).toBe(res.state.player.maxMana);
     expect(res.events.some((e) => e.type === 'leveled_up')).toBe(true);
+  });
+
+  it('다중 레벨업 시에도 모든 기본 자원을 최종 최대치로 회복한다', () => {
+    const base = createNewRun('multi-xp-test', content, 1);
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0]!;
+    const readyToMultiLevel: GameState = {
+      ...base,
+      player: {
+        ...base.player,
+        pos: { x: enemy.pos.x - 1, y: enemy.pos.y },
+        hp: 2,
+        stamina: 0,
+        mana: 0,
+        xp: 25,
+        nextLevelXp: 30,
+      },
+      floors: base.floors.map((f, idx) =>
+        idx === 0
+          ? {
+              ...f,
+              enemies: [{ ...enemy, hp: 1, xpValue: 80 }],
+            }
+          : f,
+      ),
+    };
+
+    const res = stepGame(readyToMultiLevel, { type: 'move', dir: 'e' }, content);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.state.player.level).toBe(4);
+    expect(res.state.player.hp).toBe(res.state.player.maxHp);
+    expect(res.state.player.stamina).toBe(res.state.player.maxStamina);
+    expect(res.state.player.mana).toBe(res.state.player.maxMana);
   });
 
   it('안전 자동 탐색은 위협 발견 시 중단하고, 안전 휴식은 회복 완료 시 중단한다', () => {
@@ -237,6 +277,140 @@ describe('Phase 1 던전 루프 계약', () => {
     const restRes = restSession.rest(20);
     expect(restRes.stoppedReason).toBe('healed_full');
     expect(restRes.observation.player.hp).toBe(28);
+  });
+
+  it('실제 피해 후 회복으로 HP 순변화가 0 이상이어도 자동 이동이 중단되고, 위협 시 원거리 자동 이동은 시작되지 않는다', () => {
+    const base = createNewRun('safety-test', content, 1);
+    const floor = getCurrentFloorState(base);
+    // 방 안에서 이동 가능한 인접 2칸 찾기 (x, y) -> (x+1, y)
+    let startPos: Coord | null = null;
+    for (let y = 1; y < floor.map.height - 1 && !startPos; y += 1) {
+      for (let x = 1; x < floor.map.width - 3 && !startPos; x += 1) {
+        const t0 = floor.map.tiles[y]?.[x];
+        const t1 = floor.map.tiles[y]?.[x + 1];
+        const t2 = floor.map.tiles[y]?.[x + 2];
+        if (t0 === 'floor' && t1 === 'floor' && t2 === 'floor') {
+          startPos = { x, y };
+        }
+      }
+    }
+    expect(startPos).not.toBeNull();
+    if (!startPos) return;
+
+    // 1) 이미 보이는 적이 있으면 원거리(거리 > 1) stepTowards는 시작하지 않는다
+    const enemy = floor.enemies[0]!;
+    const enemyVisibleState: GameState = {
+      ...base,
+      player: { ...base.player, pos: startPos },
+      floors: base.floors.map((f, idx) =>
+        idx === 0
+          ? {
+              ...f,
+              enemies: [{ ...enemy, pos: { x: startPos!.x + 1, y: startPos!.y }, hp: 10 }],
+            }
+          : f,
+      ),
+    };
+    const threatSession = new GameSession('safety-test', content, 1);
+    threatSession.loadSave(JSON.stringify(enemyVisibleState));
+    // loadSave 이후 현재 위치 기준 FOV를 갱신하기 위해 1턴 대기 (적은 인접하지 않게 거리 2에 두거나 대기)
+    // 더 단순하게: 플레이어가 1턴 이동하여 FOV를 갱신하게 하는 대신 wait 1회 후 적이 시야 내에 있는지 확인
+    threatSession.act({ type: 'wait' });
+    const rangedStop = threatSession.stepTowards({
+      x: startPos.x + 2,
+      y: startPos.y,
+    });
+    expect(rangedStop.stepsTaken).toBe(0);
+    expect(rangedStop.stoppedReason).toBe('new_threat_spotted');
+
+    // 명시적인 인접(거리 1) stepTowards는 허용된다
+    const adjAllowed = threatSession.stepTowards({
+      x: startPos.x + 1,
+      y: startPos.y,
+    });
+    expect(adjAllowed.stepsTaken).toBe(1);
+
+    // 2) 함정 피해 시 took_damage로 중단
+    const trapOffsetState: GameState = {
+      ...base,
+      player: {
+        ...base.player,
+        pos: startPos,
+        hp: 10,
+      },
+      floors: base.floors.map((f, idx) =>
+        idx === 0
+          ? {
+              ...f,
+              map: {
+                ...f.map,
+                tiles: f.map.tiles.map((row, ry) =>
+                  ry === startPos!.y
+                    ? row.map((cell, rx) =>
+                        rx === startPos!.x + 1 ? 'spike_trap' : cell,
+                      )
+                    : row,
+                ),
+              },
+              enemies: [],
+            }
+          : f,
+      ),
+    };
+    const trapSession = new GameSession('safety-test', content, 1);
+    trapSession.loadSave(JSON.stringify(trapOffsetState));
+    trapSession.act({ type: 'wait' });
+    const trapRes = trapSession.stepTowards({
+      x: startPos.x + 2,
+      y: startPos.y,
+    });
+    expect(trapRes.stepsTaken).toBe(1);
+    expect(trapRes.stoppedReason).toBe('took_damage');
+  });
+
+  it('didPlayerTakeDamage는 0 피해는 무시하고 회복으로 상쇄된 실제 피해는 감지한다', async () => {
+    const { didPlayerTakeDamage } = await import('../src/application/session.ts');
+    expect(
+      didPlayerTakeDamage([
+        {
+          type: 'attacked',
+          attackerId: 'orc-1',
+          attackerName: '오크',
+          targetId: 'player',
+          targetName: '전사',
+          damage: 0,
+          targetHpAfter: 20,
+        },
+      ]),
+    ).toBe(false);
+    expect(
+      didPlayerTakeDamage([
+        {
+          type: 'terrain_triggered',
+          actorId: 'player',
+          actorName: '전사',
+          terrain: 'spike_trap',
+          damage: 4,
+        },
+        {
+          type: 'leveled_up',
+          newLevel: 2,
+          maxHpBonus: 5,
+          attackBonus: 1,
+        },
+      ]),
+    ).toBe(true);
+    expect(
+      didPlayerTakeDamage([
+        {
+          type: 'status_ticked',
+          targetId: 'player',
+          targetName: '전사',
+          statusId: 'poisoned',
+          damage: 2,
+        },
+      ]),
+    ).toBe(true);
   });
 
   it('저장 및 복원 라운드트립 후 동일한 액션 실행 시 결정적 결과가 일치한다', () => {

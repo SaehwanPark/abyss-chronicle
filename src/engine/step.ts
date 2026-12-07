@@ -94,7 +94,7 @@ function awardXp(
       ...updated,
       level: newLevel,
       maxHp: updated.maxHp + maxHpBonus,
-      hp: Math.min(updated.maxHp + maxHpBonus, updated.hp + maxHpBonus),
+      hp: updated.maxHp + maxHpBonus,
       attack: updated.attack + attackBonus,
       maxStamina: updated.maxStamina + 1,
       stamina: updated.maxStamina + 1,
