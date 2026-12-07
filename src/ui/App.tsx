@@ -111,9 +111,19 @@ const KEY_TO_DIRECTION: Record<string, Direction> = {
 
 export function App() {
   const contentPack = useMemo(() => getBrowserContentPack(), []);
+  const classList = useMemo(
+    () => [...contentPack.classes.values()],
+    [contentPack],
+  );
+  const scenarioList = useMemo(
+    () => [...contentPack.scenarios.values()],
+    [contentPack],
+  );
   const [seedInput, setSeedInput] = useState('abyss-0');
+  const [selectedClassId, setSelectedClassId] = useState('warrior');
+  const [selectedScenarioId, setSelectedScenarioId] = useState('crypt_relic');
   const sessionRef = useRef<GameSession>(
-    new GameSession('abyss-0', contentPack),
+    new GameSession('abyss-0', contentPack, undefined, 'crypt_relic', 'warrior'),
   );
   const [observation, setObservation] = useState<PlayerObservation>(() =>
     sessionRef.current.observe(),
@@ -233,15 +243,29 @@ export function App() {
     );
   }, []);
 
-  const handleNewRun = useCallback((nextSeed: string) => {
-    const cleanSeed = nextSeed.trim() || 'abyss-0';
-    setSeedInput(cleanSeed);
-    setTargetingSkill(null);
-    const obs = sessionRef.current.reset(cleanSeed);
-    setObservation(obs);
-    setHoverTile(null);
-    setStatusMessage(`시드 "${cleanSeed}"로 새로운 3층 던전을 시작했습니다.`);
-  }, []);
+  const handleNewRun = useCallback(
+    (
+      nextSeed: string,
+      nextClassId = selectedClassId,
+      nextScenarioId = selectedScenarioId,
+    ) => {
+      const cleanSeed = nextSeed.trim() || 'abyss-0';
+      setSeedInput(cleanSeed);
+      setTargetingSkill(null);
+      const obs = sessionRef.current.reset(
+        cleanSeed,
+        undefined,
+        nextScenarioId,
+        nextClassId,
+      );
+      setObservation(obs);
+      setHoverTile(null);
+      setStatusMessage(
+        `[${obs.className}] 시드 "${cleanSeed}"로 [${obs.scenarioName}]을(를) 시작했습니다.`,
+      );
+    },
+    [selectedClassId, selectedScenarioId],
+  );
 
   const handleTileClick = useCallback(
     (coord: Coord) => {
@@ -454,6 +478,30 @@ export function App() {
             handleNewRun(seedInput);
           }}
         >
+          <label htmlFor="class-select">직업</label>
+          <select
+            id="class-select"
+            value={selectedClassId}
+            onChange={(e) => setSelectedClassId(e.target.value)}
+          >
+            {classList.map((cls) => (
+              <option key={cls.id} value={cls.id}>
+                {cls.name}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="scenario-select">시나리오</label>
+          <select
+            id="scenario-select"
+            value={selectedScenarioId}
+            onChange={(e) => setSelectedScenarioId(e.target.value)}
+          >
+            {scenarioList.map((sc) => (
+              <option key={sc.id} value={sc.id}>
+                {sc.name}
+              </option>
+            ))}
+          </select>
           <label htmlFor="seed-input">시드</label>
           <input
             id="seed-input"
@@ -561,7 +609,9 @@ export function App() {
           )}
 
           <div className="hud-card">
-            <h2>탐험가 (Lv.{observation.player.level})</h2>
+            <h2>
+              {observation.className} (Lv.{observation.player.level})
+            </h2>
             <div className="stat-row">
               <span>체력 (HP)</span>
               <strong>

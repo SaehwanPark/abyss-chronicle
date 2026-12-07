@@ -34,6 +34,7 @@ const ActorSchema = z.object({
     'orc',
     'skeleton',
     'skeleton_mage',
+    'abyss_warden',
   ]),
   name: z.string(),
   pos: CoordSchema,
@@ -85,6 +86,7 @@ const FloorEncounterSchema = z.object({
 
 const FloorStateSchema = z.object({
   depth: z.number().int().min(1),
+  biome: z.enum(['crypt', 'fungal_cavern', 'obsidian_sanctum']),
   map: z.object({
     width: z.number().int().min(1),
     height: z.number().int().min(1),
@@ -117,6 +119,8 @@ const SaveStateSchema = z.object({
   }),
   turn: z.number().int().min(0),
   status: z.enum(['playing', 'victory', 'defeat']),
+  classId: z.string(),
+  className: z.string(),
   scenarioId: z.string(),
   scenarioName: z.string(),
   relicRequired: z.boolean(),

@@ -52,3 +52,16 @@ enemies:
     rangedDamage: 5
     inflictStatusId: burning
     inflictDuration: 2
+  - id: abyss_warden
+    name: 심연의 감시자
+    maxHp: 38
+    attack: 7
+    defense: 2
+    fovRadius: 8
+    xpValue: 100
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 5
+    inflictStatusId: burning
+    inflictDuration: 2
+    isBoss: true

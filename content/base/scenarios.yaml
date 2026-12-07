@@ -6,10 +6,20 @@ scenarios:
     totalFloors: 3
     relicFloor: 3
     relicName: "심연의 성배"
+    bossEnemyId: abyss_warden
     encounterIds:
       - captive_alchemist
       - blood_shrine
       - cursed_cache
+  - id: deep_gauntlet
+    name: "심연의 시련: 속공 돌파"
+    description: "2층의 험난한 통로를 뚫고 심연의 인장을 회수해 탈출하는 단기 시나리오입니다."
+    totalFloors: 2
+    relicFloor: 2
+    relicName: "심연의 인장"
+    encounterIds:
+      - blood_shrine
+      - captive_alchemist
 
 encounters:
   - id: blood_shrine

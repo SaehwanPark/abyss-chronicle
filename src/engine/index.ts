@@ -31,6 +31,7 @@ export {
   type ActiveStatus,
   type Actor,
   type ActorKind,
+  type BiomeKind,
   type Coord,
   type Direction,
   type DungeonMap,

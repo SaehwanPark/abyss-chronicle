@@ -64,14 +64,22 @@ export function createAbyssMcpServer(): McpServer {
 
   server.tool(
     'new_run',
-    '지정한 시드로 새로운 심연록 던전 런 세션을 생성합니다.',
+    '지정한 시드, 시나리오, 직업으로 새로운 심연록 던전 런 세션을 생성합니다.',
     {
       seed: z.string().min(1).default('abyss-0'),
+      scenarioId: z.string().min(1).default('crypt_relic'),
+      classId: z.string().min(1).default('warrior'),
     },
-    async ({ seed }) => {
+    async ({ seed, scenarioId, classId }) => {
       const sessionId = `session-${nextSessionCounter}`;
       nextSessionCounter += 1;
-      const session = new GameSession(seed, getNodeContentPack());
+      const session = new GameSession(
+        seed,
+        getNodeContentPack(),
+        undefined,
+        scenarioId,
+        classId,
+      );
       sessions.set(sessionId, session);
       return {
         content: [

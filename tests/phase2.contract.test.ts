@@ -62,6 +62,21 @@ scenarios:
     encounterIds: []
 encounters: []
 `;
+    const baseClasses = `
+version: 1
+classes:
+  - id: warrior
+    name: 전사
+    description: 테스트
+    maxHp: 30
+    maxStamina: 10
+    maxMana: 5
+    attack: 5
+    defense: 1
+    skillIds:
+      - bad_skill
+    startingItemIds: []
+`;
 
     // 존재하지 않는 상태 이상 참조
     const missingStatusSkills = `
@@ -88,6 +103,7 @@ skills:
         enemiesYaml: baseEnemies,
         itemsYaml: baseItems,
         scenariosYaml: baseScenarios,
+        classesYaml: baseClasses,
       }),
     ).toThrowError(ContentValidationError);
 
@@ -98,6 +114,7 @@ skills:
         enemiesYaml: baseEnemies,
         itemsYaml: baseItems,
         scenariosYaml: baseScenarios,
+        classesYaml: baseClasses,
       });
     } catch (err) {
       expect(err).toBeInstanceOf(ContentValidationError);
@@ -129,12 +146,13 @@ skills:
         enemiesYaml: baseEnemies,
         itemsYaml: baseItems,
         scenariosYaml: baseScenarios,
+        classesYaml: baseClasses,
       }),
     ).toThrowError(ContentValidationError);
   });
 
   it('원거리 스킬(firebolt) 사용 시 마나/쿨다운이 적용되고 쿨다운 중 재사용은 거부된다', () => {
-    const base = createNewRun('skill-firebolt', content, 1);
+    const base = createNewRun('skill-firebolt', content, 1, 'crypt_relic', 'pyromancer');
     const floor = getCurrentFloorState(base);
     const enemy = floor.enemies[0]!;
 
@@ -181,7 +199,7 @@ skills:
   });
 
   it('벽 너머 적에게 원거리 스킬 시전 시 시선(LOS) 차단으로 거부된다', () => {
-    const base = createNewRun('los-check', content, 1);
+    const base = createNewRun('los-check', content, 1, 'crypt_relic', 'pyromancer');
     const floor = getCurrentFloorState(base);
     const enemy = floor.enemies[0]!;
     const tiles = floor.map.tiles.map((r) => [...r]);

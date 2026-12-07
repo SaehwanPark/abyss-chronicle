@@ -16,6 +16,7 @@ export function getNodeContentPack(): ContentPack {
       enemiesYaml: readFileSync(resolve(baseDir, 'enemies.yaml'), 'utf8'),
       itemsYaml: readFileSync(resolve(baseDir, 'items.yaml'), 'utf8'),
       scenariosYaml: readFileSync(resolve(baseDir, 'scenarios.yaml'), 'utf8'),
+      classesYaml: readFileSync(resolve(baseDir, 'classes.yaml'), 'utf8'),
     });
   }
   return cachedPack;

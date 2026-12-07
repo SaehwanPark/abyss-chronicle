@@ -70,17 +70,22 @@ body {
 
 .seed-form {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.seed-form input {
+.seed-form input,
+.seed-form select {
   background: #0f131a;
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 6px 10px;
-  width: 140px;
+}
+
+.seed-form input {
+  width: 110px;
 }
 
 button {

@@ -61,6 +61,7 @@ export const EnemyDefinitionSchema = z.object({
   rangedDamage: z.number().int().min(0),
   inflictStatusId: z.string().min(1).optional(),
   inflictDuration: z.number().int().min(1).optional(),
+  isBoss: z.boolean().optional(),
 });
 
 export const ItemDefinitionSchema = z.object({
@@ -105,7 +106,21 @@ export const ScenarioDefinitionSchema = z.object({
   totalFloors: z.number().int().min(1),
   relicFloor: z.number().int().min(1),
   relicName: z.string().min(1),
+  bossEnemyId: z.string().min(1).optional(),
   encounterIds: z.array(z.string().min(1)),
+});
+
+export const ClassDefinitionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().min(1),
+  maxHp: z.number().int().min(1),
+  maxStamina: z.number().int().min(0),
+  maxMana: z.number().int().min(0),
+  attack: z.number().int().min(0),
+  defense: z.number().int().min(0),
+  skillIds: z.array(z.string().min(1)).min(1),
+  startingItemIds: z.array(z.string().min(1)),
 });
 
 export type StatusDefinition = z.infer<typeof StatusDefinitionSchema>;
@@ -116,6 +131,7 @@ export type ContentItemDefinition = z.infer<typeof ItemDefinitionSchema>;
 export type EncounterChoiceDefinition = z.infer<typeof EncounterChoiceSchema>;
 export type EncounterDefinition = z.infer<typeof EncounterDefinitionSchema>;
 export type ScenarioDefinition = z.infer<typeof ScenarioDefinitionSchema>;
+export type ClassDefinition = z.infer<typeof ClassDefinitionSchema>;
 
 export interface ContentPack {
   readonly version: string;
@@ -125,6 +141,7 @@ export interface ContentPack {
   readonly items: ReadonlyMap<string, ContentItemDefinition>;
   readonly encounters: ReadonlyMap<string, EncounterDefinition>;
   readonly scenarios: ReadonlyMap<string, ScenarioDefinition>;
+  readonly classes: ReadonlyMap<string, ClassDefinition>;
 }
 
 export interface RawContentFiles {
@@ -133,6 +150,7 @@ export interface RawContentFiles {
   readonly enemiesYaml: string;
   readonly itemsYaml: string;
   readonly scenariosYaml: string;
+  readonly classesYaml: string;
 }
 
 export class ContentValidationError extends Error {
@@ -240,6 +258,14 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
       encounters: z.array(EncounterDefinitionSchema),
     }),
   );
+  const classesDoc = parseYamlFile(
+    'classes.yaml',
+    raw.classesYaml,
+    z.object({
+      version: z.number().int().min(1),
+      classes: z.array(ClassDefinitionSchema).min(1),
+    }),
+  );
 
   const statuses = indexById('statuses.yaml', 'statuses', statusesDoc.statuses);
   const skills = indexById('skills.yaml', 'skills', skillsDoc.skills);
@@ -255,6 +281,7 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
     'scenarios',
     scenariosDoc.scenarios,
   );
+  const classes = indexById('classes.yaml', 'classes', classesDoc.classes);
 
   // 참조 무결성 및 타겟-효과 호환성 검증
   for (let i = 0; i < skillsDoc.skills.length; i += 1) {
@@ -336,6 +363,13 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
         'relicFloor는 totalFloors보다 클 수 없습니다.',
       );
     }
+    if (sc.bossEnemyId && !enemies.has(sc.bossEnemyId)) {
+      throw new ContentValidationError(
+        'scenarios.yaml',
+        `scenarios[${i}].bossEnemyId`,
+        `존재하지 않는 보스 적 참조입니다: "${sc.bossEnemyId}"`,
+      );
+    }
     for (const encId of sc.encounterIds) {
       if (!encounters.has(encId)) {
         throw new ContentValidationError(
@@ -347,13 +381,36 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
     }
   }
 
+  for (let i = 0; i < classesDoc.classes.length; i += 1) {
+    const cls = classesDoc.classes[i]!;
+    for (const skId of cls.skillIds) {
+      if (!skills.has(skId)) {
+        throw new ContentValidationError(
+          'classes.yaml',
+          `classes[${i}].skillIds`,
+          `존재하지 않는 스킬 참조입니다: "${skId}"`,
+        );
+      }
+    }
+    for (const itemId of cls.startingItemIds) {
+      if (!items.has(itemId)) {
+        throw new ContentValidationError(
+          'classes.yaml',
+          `classes[${i}].startingItemIds`,
+          `존재하지 않는 시작 아이템 참조입니다: "${itemId}"`,
+        );
+      }
+    }
+  }
+
   return {
-    version: `${statusesDoc.version}.${skillsDoc.version}.${enemiesDoc.version}.${itemsDoc.version}.${scenariosDoc.version}`,
+    version: `${statusesDoc.version}.${skillsDoc.version}.${enemiesDoc.version}.${itemsDoc.version}.${scenariosDoc.version}.${classesDoc.version}`,
     statuses,
     skills,
     enemies,
     items,
     encounters,
     scenarios,
+    classes,
   };
 }

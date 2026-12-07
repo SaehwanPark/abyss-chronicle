@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "cli": "tsx tools/cli.ts",
-    "mcp": "tsx tools/mcp-server.ts"
+    "mcp": "tsx tools/mcp-server.ts",
+    "playtest": "tsx tools/playtest.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",

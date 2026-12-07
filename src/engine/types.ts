@@ -88,7 +88,11 @@ export type ActorKind =
   | 'goblin_archer'
   | 'orc'
   | 'skeleton'
-  | 'skeleton_mage';
+  | 'skeleton_mage'
+  | 'abyss_warden';
+
+/** 층별 바이옴 */
+export type BiomeKind = 'crypt' | 'fungal_cavern' | 'obsidian_sanctum';
 
 /** 액터 상태 */
 export interface Actor {
@@ -136,6 +140,7 @@ export interface DungeonMap {
 /** 층별 상태 */
 export interface FloorState {
   readonly depth: number;
+  readonly biome: BiomeKind;
   readonly map: DungeonMap;
   readonly enemies: readonly Actor[];
   readonly groundItems: readonly GroundItem[];
@@ -337,6 +342,8 @@ export interface GameState {
   readonly rng: RngState;
   readonly turn: number;
   readonly status: GameStatus;
+  readonly classId: string;
+  readonly className: string;
   readonly scenarioId: string;
   readonly scenarioName: string;
   readonly relicRequired: boolean;

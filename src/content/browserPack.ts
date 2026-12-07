@@ -1,3 +1,4 @@
+import classesYaml from '../../content/base/classes.yaml?raw';
 import enemiesYaml from '../../content/base/enemies.yaml?raw';
 import itemsYaml from '../../content/base/items.yaml?raw';
 import scenariosYaml from '../../content/base/scenarios.yaml?raw';
@@ -16,6 +17,7 @@ export function getBrowserContentPack(): ContentPack {
       enemiesYaml,
       itemsYaml,
       scenariosYaml,
+      classesYaml,
     });
   }
   return cachedPack;

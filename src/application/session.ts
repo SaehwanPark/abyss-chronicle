@@ -22,6 +22,7 @@ import {
   serializeSave,
   stepGame,
   type Actor,
+  type BiomeKind,
   type Coord,
   type Direction,
   type FloorEncounter,
@@ -79,6 +80,9 @@ export interface PlayerObservation {
   readonly seed: string;
   readonly turn: number;
   readonly status: GameStatus;
+  readonly classId: string;
+  readonly className: string;
+  readonly biome: BiomeKind;
   readonly scenarioName: string;
   readonly relicRequired: boolean;
   readonly relicCollected: boolean;
@@ -342,6 +346,9 @@ export function projectObservation(
     seed: state.seed,
     turn: state.turn,
     status: state.status,
+    classId: state.classId,
+    className: state.className,
+    biome: floor.biome,
     scenarioName: state.scenarioName,
     relicRequired: state.relicRequired,
     relicCollected: state.relicCollected,
@@ -444,13 +451,36 @@ export class GameSession {
   private state: GameState;
   private readonly content: ContentPack;
 
-  constructor(seed: string, content: ContentPack, totalFloors = 3) {
+  constructor(
+    seed: string,
+    content: ContentPack,
+    totalFloors?: number,
+    scenarioId = 'crypt_relic',
+    classId = 'warrior',
+  ) {
     this.content = content;
-    this.state = createNewRun(seed, content, totalFloors);
+    this.state = createNewRun(
+      seed,
+      content,
+      totalFloors,
+      scenarioId,
+      classId,
+    );
   }
 
-  public reset(seed: string, totalFloors = 3): PlayerObservation {
-    this.state = createNewRun(seed, this.content, totalFloors);
+  public reset(
+    seed: string,
+    totalFloors?: number,
+    scenarioId = 'crypt_relic',
+    classId = 'warrior',
+  ): PlayerObservation {
+    this.state = createNewRun(
+      seed,
+      this.content,
+      totalFloors,
+      scenarioId,
+      classId,
+    );
     return this.observe();
   }
 
