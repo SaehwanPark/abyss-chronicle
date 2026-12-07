@@ -67,6 +67,10 @@ function formatEvent(event: GameEvent): string {
       return `${event.itemName}을(를) 장착했습니다.`;
     case 'item_dropped':
       return `${event.itemName}을(를) 바닥에 내려놓았습니다.`;
+    case 'relic_collected':
+      return `목표 유물 [${event.relicName}]을(를) 회수했습니다! 이제 탈출 계단으로 향하세요.`;
+    case 'encounter_resolved':
+      return `[${event.encounterName}] ${event.choiceLabel}`;
     case 'victory_escaped':
       return `승리! ${event.turn}턴 만에 심연의 모든 층을 돌파하고 탈출했습니다.`;
     case 'defeat_slain':
@@ -253,7 +257,7 @@ export function App() {
       }
 
       if (sameCoord(coord, observation.player.pos)) {
-        if (observation.itemsHere.length > 0) {
+        if (observation.itemsHere.length > 0 || observation.relicHere) {
           dispatchAction({ type: 'pickup' });
         } else if (
           observation.onStairs === 'exit' ||
@@ -404,6 +408,18 @@ export function App() {
     if (gItem) {
       return `아이템: ${gItem.item.name} — ${gItem.item.description}`;
     }
+    const enc = observation.visibleEncounters.find((e) =>
+      sameCoord(e.pos, hoverTile),
+    );
+    if (enc) {
+      return `조우: ${enc.name} — 위로 이동해 상호작용하세요.`;
+    }
+    if (
+      observation.visibleRelicPos &&
+      sameCoord(observation.visibleRelicPos, hoverTile)
+    ) {
+      return `목표 유물: ${observation.relicName} (G 키로 회수)`;
+    }
     if (sameCoord(hoverTile, observation.player.pos)) {
       return `${observation.player.name} (현재 위치)`;
     }
@@ -501,6 +517,49 @@ export function App() {
         </section>
 
         <aside className="hud-panel">
+          <div className="hud-card">
+            <h2>시나리오 목표</h2>
+            <p className="muted" style={{ marginBottom: 6 }}>
+              {observation.scenarioName}
+            </p>
+            {observation.relicRequired && (
+              <div className="stat-row">
+                <span>
+                  {observation.relicCollected ? '☑' : '☐'} {observation.relicName} 회수
+                </span>
+                <strong>{observation.relicCollected ? '완료' : '지하 3층'}</strong>
+              </div>
+            )}
+            <div className="stat-row">
+              <span>{observation.status === 'victory' ? '☑' : '☐'} 탈출 계단 생환</span>
+              <strong>{observation.status === 'victory' ? '완료' : '진행 중'}</strong>
+            </div>
+          </div>
+
+          {observation.encounterHere && (
+            <div className="hud-card" style={{ borderColor: 'var(--accent)' }}>
+              <h2>조우: {observation.encounterHere.name}</h2>
+              <p className="muted" style={{ marginBottom: 8 }}>
+                {observation.encounterHere.description}
+              </p>
+              <div className="skill-list">
+                {observation.encounterChoicesHere.map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    className="highlight-btn"
+                    disabled={observation.status !== 'playing'}
+                    onClick={() =>
+                      dispatchAction({ type: 'interact', choiceId: ch.id })
+                    }
+                  >
+                    {ch.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="hud-card">
             <h2>탐험가 (Lv.{observation.player.level})</h2>
             <div className="stat-row">
@@ -604,14 +663,16 @@ export function App() {
                 type="button"
                 disabled={
                   observation.status !== 'playing' ||
-                  observation.itemsHere.length === 0
+                  (observation.itemsHere.length === 0 && !observation.relicHere)
                 }
                 className={
-                  observation.itemsHere.length > 0 ? 'highlight-btn' : ''
+                  observation.itemsHere.length > 0 || observation.relicHere
+                    ? 'highlight-btn'
+                    : ''
                 }
                 onClick={() => dispatchAction({ type: 'pickup' })}
               >
-                줍기 (G)
+                {observation.relicHere ? '유물 회수 (G)' : '줍기 (G)'}
               </button>
               {(observation.onStairs === 'down' ||
                 observation.onStairs === 'exit') && (

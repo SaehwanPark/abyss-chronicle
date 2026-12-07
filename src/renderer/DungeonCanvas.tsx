@@ -257,6 +257,33 @@ export function DungeonCanvas({
           .fill({ color: 0xb48ead, alpha });
       }
     }
+
+    // 선택적 조우 마커 (청록색 사각형 테두리)
+    for (const enc of observation.visibleEncounters) {
+      const px = enc.pos.x * TILE_SIZE;
+      const py = enc.pos.y * TILE_SIZE;
+      const isVisible = Boolean(observation.visible[enc.pos.y]?.[enc.pos.x]);
+      itemLayer
+        .roundRect(px + 5, py + 5, TILE_SIZE - 10, TILE_SIZE - 10, 4)
+        .stroke({ width: 2, color: 0x8fbcbb, alpha: isVisible ? 1 : 0.5 });
+      itemLayer
+        .circle(px + TILE_SIZE / 2, py + TILE_SIZE / 2, 4)
+        .fill({ color: 0x8fbcbb, alpha: isVisible ? 1 : 0.5 });
+    }
+
+    // 시나리오 유물 마커 (황금빛 다이아몬드)
+    if (observation.visibleRelicPos) {
+      const rx = observation.visibleRelicPos.x * TILE_SIZE + TILE_SIZE / 2;
+      const ry = observation.visibleRelicPos.y * TILE_SIZE + TILE_SIZE / 2;
+      const isVisible = Boolean(
+        observation.visible[observation.visibleRelicPos.y]?.[
+          observation.visibleRelicPos.x
+        ],
+      );
+      itemLayer
+        .poly([rx, ry - 8, rx + 8, ry, rx, ry + 8, rx - 8, ry])
+        .fill({ color: 0xebcb8b, alpha: isVisible ? 1 : 0.6 });
+    }
   }, [observation]);
 
   // 경로 미리보기 & 호버 하이라이트

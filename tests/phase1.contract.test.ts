@@ -34,37 +34,49 @@ function pathTo(state: GameState, goal: Coord): Coord[] {
 }
 
 describe('Phase 1 던전 루프 계약', () => {
-  it('3층 던전에서 계단을 통해 1층->2층->3층 이동 및 탈출이 가능하다', () => {
+  it('3층 던전에서 계단을 통해 1층->2층->3층 이동 및 유물 회수 후 탈출이 가능하다', () => {
     const session = new GameSession('multifloor-seed', content, 3);
     expect(session.observe().currentFloor).toBe(1);
     expect(session.observe().totalFloors).toBe(3);
 
-    // 각 층 목표(1,2층은 stairsDownPos, 3층은 exitPos)까지 이동 후 하강/탈출
     for (let floorIdx = 1; floorIdx <= 3; floorIdx += 1) {
       const st = session.exportState();
       const floor = getCurrentFloorState(st);
-      const goal =
-        floorIdx < 3 ? floor.map.stairsDownPos! : floor.map.exitPos!;
 
-      let guard = 0;
-      while (
-        !sameCoord(session.observe().player.pos, goal) &&
-        session.observe().status === 'playing' &&
-        guard < 250
-      ) {
-        guard += 1;
-        const cur = session.exportState();
-        const nextStep = pathTo(cur, goal)[0]!;
-        const dir = directionBetween(cur.player.pos, nextStep)!;
-        session.act({ type: 'move', dir });
-        // HP가 낮아지면 기본 보유 물약 사용
-        if (session.observe().player.hp <= 10) {
-          const potion = session
-            .observe()
-            .player.inventory.find((i) => i.kind === 'consumable');
-          if (potion) {
-            session.act({ type: 'use_item', itemId: potion.id });
+      // 3층이면 유물을 먼저 회수한 뒤 탈출 계단으로 이동
+      const targets: Coord[] =
+        floorIdx === 3 && floor.relicPos
+          ? [floor.relicPos, floor.map.exitPos!]
+          : [floorIdx < 3 ? floor.map.stairsDownPos! : floor.map.exitPos!];
+
+      for (const goal of targets) {
+        let guard = 0;
+        while (
+          !sameCoord(session.observe().player.pos, goal) &&
+          session.observe().status === 'playing' &&
+          guard < 250
+        ) {
+          guard += 1;
+          const cur = session.exportState();
+          const nextStep = pathTo(cur, goal)[0]!;
+          const dir = directionBetween(cur.player.pos, nextStep)!;
+          session.act({ type: 'move', dir });
+          if (session.observe().player.hp <= 12) {
+            const potion = session
+              .observe()
+              .player.inventory.find((i) => i.kind === 'consumable');
+            if (potion) {
+              session.act({ type: 'use_item', itemId: potion.id });
+            }
           }
+        }
+        if (
+          floorIdx === 3 &&
+          floor.relicPos &&
+          sameCoord(goal, floor.relicPos) &&
+          session.observe().status === 'playing'
+        ) {
+          session.act({ type: 'pickup' });
         }
       }
 

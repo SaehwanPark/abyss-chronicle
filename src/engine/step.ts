@@ -31,8 +31,8 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '0.3.0';
-export const SAVE_SCHEMA_VERSION = 2;
+export const ENGINE_VERSION = '0.4.0';
+export const SAVE_SCHEMA_VERSION = 3;
 export const MAX_INVENTORY_SIZE = 12;
 
 function reject(
@@ -112,23 +112,40 @@ function awardXp(
   return updated;
 }
 
-/** 주어진 시드와 콘텐츠 팩으로 다층(기본 3층) 던전 런 상태를 생성합니다. */
+/** 주어진 시드와 콘텐츠 팩으로 시나리오 기반 던전 런 상태를 생성합니다. */
 export function createNewRun(
   seed: string,
   content: ContentPack,
-  totalFloors = 3,
+  totalFloorsOverride?: number,
+  scenarioId = 'crypt_relic',
 ): GameState {
+  const scenario = content.scenarios.get(scenarioId);
+  const totalFloors = totalFloorsOverride ?? scenario?.totalFloors ?? 3;
+  const relicRequired = Boolean(scenario && totalFloors >= scenario.relicFloor);
+  const relicFloor = scenario?.relicFloor ?? totalFloors;
+  const encounterIds = scenario?.encounterIds ?? [];
+
   let rng = createRng(seed);
   const floors: FloorState[] = [];
 
   for (let depth = 1; depth <= totalFloors; depth += 1) {
-    const generated = generateFloor(rng, content, depth, totalFloors);
+    const placeRelic = relicRequired && depth === relicFloor;
+    const generated = generateFloor(
+      rng,
+      content,
+      depth,
+      totalFloors,
+      placeRelic,
+      encounterIds,
+    );
     rng = generated.nextRng;
     floors.push({
       depth,
       map: generated.map,
       enemies: generated.enemies,
       groundItems: generated.groundItems,
+      encounters: generated.encounters,
+      relicPos: generated.relicPos,
       explored: createEmptyExplored(
         generated.map.width,
         generated.map.height,
@@ -190,6 +207,11 @@ export function createNewRun(
     rng,
     turn: 0,
     status: 'playing',
+    scenarioId: scenario?.id ?? 'sandbox',
+    scenarioName: scenario?.name ?? '심연 탐색',
+    relicRequired,
+    relicCollected: false,
+    relicName: scenario?.relicName ?? '심연의 성배',
     totalFloors,
     currentFloor: 1,
     floors,
@@ -433,6 +455,9 @@ export function stepGame(
   let player = state.player;
   let enemies = [...floor.enemies];
   const groundItems = [...floor.groundItems];
+  let encounters = [...floor.encounters];
+  let relicCollected = state.relicCollected;
+  let relicPos = floor.relicPos;
 
   const playerStunned = isActorStunned(player, content);
   if (playerStunned && action.type !== 'wait') {
@@ -470,6 +495,12 @@ export function stepGame(
     turnEvents.push({ type: 'rested', actorId: player.id, healed });
   } else if (action.type === 'use_exit' || action.type === 'descend') {
     if (floor.map.exitPos && sameCoord(player.pos, floor.map.exitPos)) {
+      if (state.relicRequired && !relicCollected) {
+        return reject(
+          'objective_incomplete',
+          `아직 [${state.relicName}]을(를) 회수하지 않았습니다! 유물을 먼저 찾아야 탈출할 수 있습니다.`,
+        );
+      }
       const nextTurn = state.turn + 1;
       turnEvents.push({ type: 'victory_escaped', turn: nextTurn });
       return {
@@ -513,24 +544,128 @@ export function stepGame(
     }
     return reject('no_stairs', '올라가는 계단 위에 있지 않습니다.');
   } else if (action.type === 'pickup') {
-    const idx = groundItems.findIndex((g) => sameCoord(g.pos, player.pos));
-    if (idx === -1) {
-      return reject('no_item_here', '현재 위치에 주울 아이템이 없습니다.');
+    if (relicPos && sameCoord(relicPos, player.pos) && !relicCollected) {
+      relicCollected = true;
+      relicPos = undefined;
+      turnEvents.push({ type: 'relic_collected', relicName: state.relicName });
+    } else {
+      const idx = groundItems.findIndex((g) => sameCoord(g.pos, player.pos));
+      if (idx === -1) {
+        return reject('no_item_here', '현재 위치에 주울 아이템이 없습니다.');
+      }
+      if (player.inventory.length >= MAX_INVENTORY_SIZE) {
+        return reject('inventory_full', '가방이 가득 찼습니다.');
+      }
+      const picked = groundItems[idx]!;
+      groundItems.splice(idx, 1);
+      player = {
+        ...player,
+        inventory: [...player.inventory, picked.item],
+      };
+      turnEvents.push({
+        type: 'item_picked_up',
+        itemId: picked.item.id,
+        itemName: picked.item.name,
+      });
     }
-    if (player.inventory.length >= MAX_INVENTORY_SIZE) {
-      return reject('inventory_full', '가방이 가득 찼습니다.');
+  } else if (action.type === 'interact') {
+    if (relicPos && sameCoord(relicPos, player.pos) && !relicCollected) {
+      relicCollected = true;
+      relicPos = undefined;
+      turnEvents.push({ type: 'relic_collected', relicName: state.relicName });
+    } else {
+      const encIdx = encounters.findIndex(
+        (e) => !e.resolved && sameCoord(e.pos, player.pos),
+      );
+      if (encIdx === -1) {
+        return reject(
+          'no_encounter_here',
+          '현재 위치에 상호작용할 대상이 없습니다.',
+        );
+      }
+      const enc = encounters[encIdx]!;
+      const encDef = content.encounters.get(enc.defId);
+      if (!encDef) {
+        return reject('invalid_command', '조우 정의를 찾을 수 없습니다.');
+      }
+      const choice = action.choiceId
+        ? encDef.choices.find((c) => c.id === action.choiceId)
+        : encDef.choices[0];
+      if (!choice) {
+        return reject('invalid_command', '유효하지 않은 선택지입니다.');
+      }
+      if (choice.hpCost > 0 && player.hp <= choice.hpCost) {
+        return reject(
+          'insufficient_resource',
+          `체력이 부족합니다 (필요 HP > ${choice.hpCost}).`,
+        );
+      }
+      if (choice.staminaCost > 0 && player.stamina < choice.staminaCost) {
+        return reject(
+          'insufficient_resource',
+          `스태미나가 부족합니다 (필요: ${choice.staminaCost}).`,
+        );
+      }
+
+      player = {
+        ...player,
+        hp: player.hp - choice.hpCost,
+        stamina: player.stamina - choice.staminaCost,
+        attack: player.attack + (choice.attackBonus ?? 0),
+      };
+
+      if (choice.grantStatusId && choice.grantStatusDuration) {
+        player = applyStatusToActor(
+          player,
+          choice.grantStatusId,
+          choice.grantStatusDuration,
+          turnEvents,
+        );
+      }
+      if (choice.inflictStatusId && choice.inflictStatusDuration) {
+        player = applyStatusToActor(
+          player,
+          choice.inflictStatusId,
+          choice.inflictStatusDuration,
+          turnEvents,
+        );
+      }
+      for (const itemId of choice.grantItemIds ?? []) {
+        const itemDef = content.items.get(itemId);
+        if (itemDef && player.inventory.length < MAX_INVENTORY_SIZE) {
+          const newItem: ItemInstance = {
+            id: `enc-${enc.id}-${itemId}-${state.turn}`,
+            defId: itemDef.id,
+            name: itemDef.name,
+            kind: itemDef.kind,
+            healAmount: itemDef.healAmount,
+            manaAmount: itemDef.manaAmount,
+            cleansesStatuses: itemDef.cleansesStatuses,
+            attackBonus: itemDef.attackBonus,
+            defenseBonus: itemDef.defenseBonus,
+            description: itemDef.description,
+          };
+          player = {
+            ...player,
+            inventory: [...player.inventory, newItem],
+          };
+        }
+      }
+      if (choice.xpReward > 0) {
+        player = awardXp(player, choice.xpReward, turnEvents);
+      }
+
+      encounters = encounters.map((e, idx) =>
+        idx === encIdx ? { ...e, resolved: true } : e,
+      );
+      turnEvents.push({
+        type: 'encounter_resolved',
+        encounterId: enc.id,
+        encounterName: enc.name,
+        choiceId: choice.id,
+        choiceLabel: choice.label,
+      });
     }
-    const picked = groundItems[idx]!;
-    groundItems.splice(idx, 1);
-    player = {
-      ...player,
-      inventory: [...player.inventory, picked.item],
-    };
-    turnEvents.push({
-      type: 'item_picked_up',
-      itemId: picked.item.id,
-      itemName: picked.item.name,
-    });
   } else if (action.type === 'use_item') {
     const idx = player.inventory.findIndex((item) => item.id === action.itemId);
     if (idx === -1) {
@@ -849,6 +984,8 @@ export function stepGame(
     ...floor,
     enemies,
     groundItems,
+    encounters,
+    relicPos,
     explored,
   };
 
@@ -856,6 +993,7 @@ export function stepGame(
     ...state,
     rng,
     turn: nextTurn,
+    relicCollected,
     player,
     visible,
     floors: replaceCurrentFloor(state, updatedFloor),

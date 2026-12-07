@@ -6,6 +6,7 @@ import type {
   ActorKind,
   Coord,
   DungeonMap,
+  FloorEncounter,
   GroundItem,
   TileKind,
 } from './types.ts';
@@ -105,6 +106,8 @@ export interface GeneratedFloor {
   readonly map: DungeonMap;
   readonly enemies: readonly Actor[];
   readonly groundItems: readonly GroundItem[];
+  readonly encounters: readonly FloorEncounter[];
+  readonly relicPos?: Coord | undefined;
   readonly nextRng: RngState;
 }
 
@@ -122,6 +125,8 @@ export function generateFloor(
   content: ContentPack,
   depth = 1,
   totalFloors = 3,
+  placeRelic = false,
+  encounterIds: readonly string[] = [],
   width = 32,
   height = 22,
 ): GeneratedFloor {
@@ -345,6 +350,58 @@ export function generateFloor(
     });
   }
 
+  // 유물 배치 (시나리오 유물 층일 때 도달 가능한 방 내부에 배치)
+  let relicPos: Coord | undefined;
+  if (placeRelic) {
+    const candidateRoom = rooms[Math.max(0, rooms.length - 2)] ?? startRoom;
+    const candidatePos: Coord = {
+      x: candidateRoom.x + 1,
+      y: candidateRoom.y + candidateRoom.h - 2,
+    };
+    const fallbackPos: Coord =
+      sameCoord(candidatePos, startPos) || sameCoord(candidatePos, targetPos)
+        ? { x: startPos.x + 1, y: startPos.y }
+        : candidatePos;
+    const row = tiles[fallbackPos.y];
+    if (row && row[fallbackPos.x] === 'wall') {
+      row[fallbackPos.x] = 'floor';
+    }
+    relicPos = fallbackPos;
+  }
+
+  // 선택적 조우 배치
+  const encounters: FloorEncounter[] = [];
+  const floorEncDefs = encounterIds
+    .map((id) => content.encounters.get(id))
+    .filter((e): e is NonNullable<typeof e> => Boolean(e && e.targetFloor === depth));
+
+  for (let idx = 0; idx < floorEncDefs.length; idx += 1) {
+    const def = floorEncDefs[idx]!;
+    const room = rooms[(idx + 1) % rooms.length] ?? startRoom;
+    const pos: Coord = {
+      x: room.x + 2,
+      y: room.y + 1,
+    };
+    if (
+      sameCoord(pos, startPos) ||
+      sameCoord(pos, targetPos) ||
+      (relicPos && sameCoord(pos, relicPos))
+    ) {
+      continue;
+    }
+    const row = tiles[pos.y];
+    if (row && row[pos.x] !== 'wall') {
+      encounters.push({
+        id: `f${depth}-enc-${def.id}`,
+        defId: def.id,
+        name: def.name,
+        description: def.description,
+        pos,
+        resolved: false,
+      });
+    }
+  }
+
   return {
     map: {
       width,
@@ -357,6 +414,8 @@ export function generateFloor(
     },
     enemies,
     groundItems,
+    encounters,
+    relicPos,
     nextRng: rng,
   };
 }
