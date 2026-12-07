@@ -17,9 +17,16 @@ function compactObservation(session: GameSession) {
     seed: obs.seed,
     turn: obs.turn,
     status: obs.status,
+    floor: `${obs.currentFloor}/${obs.totalFloors}`,
     mapSize: { width: obs.mapWidth, height: obs.mapHeight },
-    player: obs.player,
+    player: {
+      ...obs.player,
+      effectiveAttack: obs.effectiveAttack,
+      effectiveDefense: obs.effectiveDefense,
+    },
     visibleEnemies: obs.visibleEnemies,
+    visibleGroundItems: obs.visibleGroundItems,
+    onStairs: obs.onStairs,
     onExit: obs.onExit,
     recentEvents: obs.recentEvents,
     legalActions: obs.legalActions,
@@ -31,9 +38,15 @@ function compactObservation(session: GameSession) {
             if (obs.visibleEnemies.some((e) => e.pos.x === x && e.pos.y === y)) {
               return 'g';
             }
+            if (
+              obs.visibleGroundItems.some((g) => g.pos.x === x && g.pos.y === y)
+            ) {
+              return '!';
+            }
             if (tile === 'unknown') return ' ';
             if (tile === 'wall') return '#';
-            if (tile === 'stairs_exit') return '>';
+            if (tile === 'stairs_exit' || tile === 'stairs_down') return '>';
+            if (tile === 'stairs_up') return '<';
             return obs.visible[y]?.[x] ? '.' : ',';
           })
           .join(''),

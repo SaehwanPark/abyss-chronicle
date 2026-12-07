@@ -13,6 +13,10 @@ import {
   type GameEvent,
 } from '../engine/index.ts';
 import {
+  loadRunFromBrowser,
+  saveRunToBrowser,
+} from '../platform/storage.ts';
+import {
   DungeonCanvas,
   type AnimationSpeed,
 } from '../renderer/DungeonCanvas.tsx';
@@ -27,12 +31,28 @@ function formatEvent(event: GameEvent): string {
         : `${event.actorId}이(가) 이동했습니다.`;
     case 'waited':
       return '한 턴 대기하며 주변을 살핍니다.';
+    case 'rested':
+      return `휴식하여 체력을 ${event.healed} 회복했습니다.`;
     case 'attacked':
       return `${event.attackerName}이(가) ${event.targetName}에게 ${event.damage}의 피해를 입혔습니다 (남은 HP: ${event.targetHpAfter}).`;
     case 'actor_died':
       return `${event.actorName}이(가) 쓰러졌습니다!`;
+    case 'xp_gained':
+      return `경험치 +${event.amount} 획득 (누적 ${event.totalXp}).`;
+    case 'leveled_up':
+      return `레벨 업! Lv.${event.newLevel} 달성 (최대 HP +${event.maxHpBonus}, 공격력 +${event.attackBonus}).`;
+    case 'floor_changed':
+      return `지하 ${event.fromFloor}층에서 지하 ${event.toFloor}층으로 이동했습니다.`;
+    case 'item_picked_up':
+      return `${event.itemName}을(를) 주웠습니다.`;
+    case 'item_used':
+      return `${event.itemName}을(를) 사용하여 체력을 ${event.healed} 회복했습니다.`;
+    case 'item_equipped':
+      return `${event.itemName}을(를) 장착했습니다.`;
+    case 'item_dropped':
+      return `${event.itemName}을(를) 바닥에 내려놓았습니다.`;
     case 'victory_escaped':
-      return `승리! ${event.turn}턴 만에 탈출 계단을 통해 던전에서 무사히 빠져나왔습니다.`;
+      return `승리! ${event.turn}턴 만에 심연의 모든 층을 돌파하고 탈출했습니다.`;
     case 'defeat_slain':
       return `패배... ${event.turn}턴 만에 던전에서 쓰러졌습니다.`;
   }
@@ -76,7 +96,7 @@ export function App() {
     sessionRef.current.observe(),
   );
   const [statusMessage, setStatusMessage] = useState<string>(
-    '방향키/WASD 또는 타일 클릭으로 이동하세요. 노란 계단(>)에 도달하면 탈출할 수 있습니다.',
+    '방향키/WASD 또는 클릭으로 이동하세요. 자동 탐색(O), 휴식(R), 줍기(G)를 활용할 수 있습니다.',
   );
   const [hoverTile, setHoverTile] = useState<Coord | null>(null);
   const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>('normal');
@@ -86,12 +106,79 @@ export function App() {
     setObservation(result.observation);
     if (!result.ok) {
       setStatusMessage(result.message);
-    } else if (result.observation.onExit && result.observation.status === 'playing') {
-      setStatusMessage('탈출 계단 위입니다! Enter / > 키 또는 [계단 탈출] 버튼을 누르세요.');
+    } else if (
+      result.observation.onStairs === 'exit' &&
+      result.observation.status === 'playing'
+    ) {
+      setStatusMessage(
+        '탈출 계단 위입니다! Enter / > 키 또는 [탈출] 버튼을 누르세요.',
+      );
+    } else if (
+      result.observation.onStairs === 'down' &&
+      result.observation.status === 'playing'
+    ) {
+      setStatusMessage(
+        '내려가는 계단 위입니다! Enter / > 키 또는 [내려가기]를 누르세요.',
+      );
     } else if (result.events.length > 0) {
       const last = result.events[result.events.length - 1];
       if (last) setStatusMessage(formatEvent(last));
     }
+  }, []);
+
+  const handleAutoExplore = useCallback(() => {
+    const res = sessionRef.current.autoExplore();
+    setObservation(res.observation);
+    if (res.stoppedReason === 'new_threat_spotted') {
+      setStatusMessage('적을 발견하여 자동 탐색을 멈췄습니다!');
+    } else if (res.stoppedReason === 'item_spotted') {
+      setStatusMessage('아이템을 발견하여 멈췄습니다! [줍기 (G)]로 획득하세요.');
+    } else if (res.stoppedReason === 'fully_explored') {
+      setStatusMessage('현재 층의 모든 구역을 탐색했습니다.');
+    } else if (res.stoppedReason === 'took_damage') {
+      setStatusMessage('피해를 입어 자동 탐색을 멈췄습니다!');
+    } else {
+      setStatusMessage(`자동 탐색 종료 (${res.stepsTaken}턴 이동).`);
+    }
+  }, []);
+
+  const handleRest = useCallback(() => {
+    const res = sessionRef.current.rest();
+    setObservation(res.observation);
+    if (res.stoppedReason === 'healed_full') {
+      setStatusMessage('체력을 모두 회복했습니다.');
+    } else if (res.stoppedReason === 'new_threat_spotted') {
+      setStatusMessage('적이 시야에 나타나 휴식을 중단했습니다!');
+    } else if (res.stoppedReason === 'took_damage') {
+      setStatusMessage('공격을 받아 휴식을 중단했습니다!');
+    }
+  }, []);
+
+  const handleSave = useCallback(() => {
+    const ok = saveRunToBrowser(sessionRef.current.exportSave());
+    setStatusMessage(
+      ok
+        ? `현재 진행 상태를 브라우저에 저장했습니다 (턴 ${observation.turn}).`
+        : '저장에 실패했습니다.',
+    );
+  }, [observation.turn]);
+
+  const handleLoad = useCallback(() => {
+    const raw = loadRunFromBrowser();
+    if (!raw) {
+      setStatusMessage('저장된 게임 데이터가 없습니다.');
+      return;
+    }
+    const res = sessionRef.current.loadSave(raw);
+    if (!res.ok) {
+      setStatusMessage(res.message);
+      return;
+    }
+    setObservation(res.observation);
+    setSeedInput(res.observation.seed);
+    setStatusMessage(
+      `저장된 게임을 불러왔습니다 (지하 ${res.observation.currentFloor}층, 턴 ${res.observation.turn}).`,
+    );
   }, []);
 
   const handleNewRun = useCallback((nextSeed: string) => {
@@ -100,7 +187,7 @@ export function App() {
     const obs = sessionRef.current.reset(cleanSeed);
     setObservation(obs);
     setHoverTile(null);
-    setStatusMessage(`시드 "${cleanSeed}"로 새로운 던전을 시작했습니다.`);
+    setStatusMessage(`시드 "${cleanSeed}"로 새로운 3층 던전을 시작했습니다.`);
   }, []);
 
   const handleTileClick = useCallback(
@@ -108,8 +195,15 @@ export function App() {
       if (observation.status !== 'playing') return;
 
       if (sameCoord(coord, observation.player.pos)) {
-        if (observation.onExit) {
-          dispatchAction({ type: 'use_exit' });
+        if (observation.itemsHere.length > 0) {
+          dispatchAction({ type: 'pickup' });
+        } else if (
+          observation.onStairs === 'exit' ||
+          observation.onStairs === 'down'
+        ) {
+          dispatchAction({ type: 'descend' });
+        } else if (observation.onStairs === 'up') {
+          dispatchAction({ type: 'ascend' });
         } else {
           dispatchAction({ type: 'wait' });
         }
@@ -130,8 +224,6 @@ export function App() {
         setStatusMessage('공격을 받아 이동을 멈췄습니다!');
       } else if (multi.stoppedReason === 'unreachable') {
         setStatusMessage('알려진 경로로 도달할 수 없는 위치입니다.');
-      } else if (multi.observation.onExit && multi.observation.status === 'playing') {
-        setStatusMessage('탈출 계단에 도착했습니다! 계단을 클릭하거나 Enter 키로 탈출하세요.');
       } else if (multi.stepsTaken > 0) {
         setStatusMessage(`${multi.stepsTaken}칸 이동했습니다.`);
       }
@@ -139,7 +231,6 @@ export function App() {
     [observation, dispatchAction],
   );
 
-  // 키보드 입력 처리
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -165,25 +256,39 @@ export function App() {
         return;
       }
 
-      if (
-        e.code === 'Enter' ||
-        (e.key === '>' && e.shiftKey) ||
-        e.key === '>'
-      ) {
+      if (e.code === 'KeyO') {
         e.preventDefault();
-        dispatchAction({ type: 'use_exit' });
+        handleAutoExplore();
         return;
       }
 
       if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
-        handleNewRun(seedInput);
+        handleRest();
+        return;
+      }
+
+      if (e.code === 'KeyG') {
+        e.preventDefault();
+        dispatchAction({ type: 'pickup' });
+        return;
+      }
+
+      if (e.key === '<') {
+        e.preventDefault();
+        dispatchAction({ type: 'ascend' });
+        return;
+      }
+
+      if (e.code === 'Enter' || e.key === '>') {
+        e.preventDefault();
+        dispatchAction({ type: 'descend' });
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dispatchAction, handleNewRun, seedInput]);
+  }, [dispatchAction, handleAutoExplore, handleRest]);
 
   const previewPath = useMemo(() => {
     if (!hoverTile || observation.status !== 'playing') return [];
@@ -195,17 +300,27 @@ export function App() {
   const hoverInfo = useMemo(() => {
     if (!hoverTile) return null;
     const tile = observation.tiles[hoverTile.y]?.[hoverTile.x];
-    if (!tile || tile === 'unknown') return `(${hoverTile.x}, ${hoverTile.y}) 미탐색`;
+    if (!tile || tile === 'unknown') {
+      return `(${hoverTile.x}, ${hoverTile.y}) 미탐색`;
+    }
     const enemy = observation.visibleEnemies.find((e) =>
       sameCoord(e.pos, hoverTile),
     );
     if (enemy) {
       return `${enemy.name} (HP ${enemy.hp}/${enemy.maxHp}, 공격 ${enemy.attack})`;
     }
+    const gItem = observation.visibleGroundItems.find((g) =>
+      sameCoord(g.pos, hoverTile),
+    );
+    if (gItem) {
+      return `아이템: ${gItem.item.name} — ${gItem.item.description}`;
+    }
     if (sameCoord(hoverTile, observation.player.pos)) {
       return `${observation.player.name} (현재 위치)`;
     }
-    if (tile === 'stairs_exit') return '탈출 계단 (클릭 또는 Enter로 탈출)';
+    if (tile === 'stairs_exit') return '탈출 계단 (Enter / > 로 탈출)';
+    if (tile === 'stairs_down') return '내려가는 계단 (Enter / > 로 하강)';
+    if (tile === 'stairs_up') return '올라가는 계단 (< 로 상승)';
     if (tile === 'wall') return '단단한 석벽';
     return '던전 바닥';
   }, [hoverTile, observation]);
@@ -220,6 +335,9 @@ export function App() {
         <div className="brand">
           <h1>심연록 · Abyss Chronicle</h1>
           <span className="version-badge">v{observation.version}</span>
+          <span className="floor-badge">
+            지하 {observation.currentFloor} / {observation.totalFloors}층
+          </span>
         </div>
         <form
           className="seed-form"
@@ -235,14 +353,20 @@ export function App() {
             value={seedInput}
             onChange={(e) => setSeedInput(e.target.value)}
           />
-          <button type="submit">새 런 시작</button>
+          <button type="submit">새 런</button>
           <button
             type="button"
             onClick={() =>
               handleNewRun(`abyss-${Math.floor(Math.random() * 10000)}`)
             }
           >
-            무작위 시드
+            무작위
+          </button>
+          <button type="button" onClick={handleSave}>
+            저장
+          </button>
+          <button type="button" onClick={handleLoad}>
+            불러오기
           </button>
         </form>
       </header>
@@ -261,7 +385,9 @@ export function App() {
             onTileHover={setHoverTile}
           />
           <div className="viewport-footer">
-            <span>{hoverInfo ?? '타일 위에 마우스를 올리면 정보를 표시합니다.'}</span>
+            <span>
+              {hoverInfo ?? '타일 위에 마우스를 올리면 정보를 표시합니다.'}
+            </span>
             <div className="anim-controls">
               <span>애니메이션:</span>
               {(['normal', 'fast', 'instant'] as const).map((speed) => (
@@ -284,7 +410,9 @@ export function App() {
 
         <aside className="hud-panel">
           <div className="hud-card">
-            <h2>탐험가 상태</h2>
+            <h2>
+              탐험가 (Lv.{observation.player.level})
+            </h2>
             <div className="stat-row">
               <span>체력 (HP)</span>
               <strong>
@@ -295,18 +423,33 @@ export function App() {
               <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
             </div>
             <div className="stat-row">
-              <span>공격 / 방어</span>
+              <span>경험치 (XP)</span>
               <strong>
-                {observation.player.attack} / {observation.player.defense}
+                {observation.player.xp} / {observation.player.nextLevelXp}
               </strong>
             </div>
             <div className="stat-row">
-              <span>경과 턴</span>
-              <strong>{observation.turn}</strong>
+              <span>공격 / 방어</span>
+              <strong>
+                {observation.effectiveAttack} / {observation.effectiveDefense}
+              </strong>
             </div>
             <div className="stat-row">
-              <span>상태</span>
+              <span>장착 무기</span>
+              <strong>
+                {observation.player.equippedWeapon?.name ?? '맨손'}
+              </strong>
+            </div>
+            <div className="stat-row">
+              <span>장착 방어구</span>
+              <strong>
+                {observation.player.equippedArmor?.name ?? '없음'}
+              </strong>
+            </div>
+            <div className="stat-row">
+              <span>경과 턴 / 상태</span>
               <strong className={`status-tag status-${observation.status}`}>
+                {observation.turn}턴 ·{' '}
                 {observation.status === 'playing'
                   ? '탐험 중'
                   : observation.status === 'victory'
@@ -322,24 +465,103 @@ export function App() {
               <button
                 type="button"
                 disabled={observation.status !== 'playing'}
-                onClick={() => dispatchAction({ type: 'wait' })}
+                onClick={handleAutoExplore}
               >
-                대기 (Space / .)
+                자동 탐색 (O)
               </button>
               <button
                 type="button"
                 disabled={
-                  observation.status !== 'playing' || !observation.onExit
+                  observation.status !== 'playing' ||
+                  observation.visibleEnemies.length > 0 ||
+                  observation.player.hp >= observation.player.maxHp
                 }
-                className={observation.onExit ? 'highlight-btn' : ''}
-                onClick={() => dispatchAction({ type: 'use_exit' })}
+                onClick={handleRest}
               >
-                계단 탈출 (Enter / &gt;)
+                휴식 (R)
               </button>
+              <button
+                type="button"
+                disabled={observation.status !== 'playing'}
+                onClick={() => dispatchAction({ type: 'wait' })}
+              >
+                대기 (Space)
+              </button>
+              <button
+                type="button"
+                disabled={
+                  observation.status !== 'playing' ||
+                  observation.itemsHere.length === 0
+                }
+                className={
+                  observation.itemsHere.length > 0 ? 'highlight-btn' : ''
+                }
+                onClick={() => dispatchAction({ type: 'pickup' })}
+              >
+                줍기 (G)
+              </button>
+              {(observation.onStairs === 'down' ||
+                observation.onStairs === 'exit') && (
+                <button
+                  type="button"
+                  className="highlight-btn"
+                  disabled={observation.status !== 'playing'}
+                  onClick={() => dispatchAction({ type: 'descend' })}
+                >
+                  {observation.onStairs === 'exit'
+                    ? '던전 탈출 (>)'
+                    : '아래층으로 (>)'}
+                </button>
+              )}
+              {observation.onStairs === 'up' && (
+                <button
+                  type="button"
+                  disabled={observation.status !== 'playing'}
+                  onClick={() => dispatchAction({ type: 'ascend' })}
+                >
+                  위층으로 (&lt;)
+                </button>
+              )}
             </div>
-            <p className="help-text">
-              이동/공격: 방향키, WASD, QEZC(대각선) 또는 타일/적 클릭
-            </p>
+          </div>
+
+          <div className="hud-card">
+            <h2>가방 ({observation.player.inventory.length}/12)</h2>
+            {observation.player.inventory.length === 0 ? (
+              <p className="muted">가방이 비어 있습니다.</p>
+            ) : (
+              <ul className="inventory-list">
+                {observation.player.inventory.map((item) => (
+                  <li key={item.id}>
+                    <span title={item.description}>{item.name}</span>
+                    <div className="inv-actions">
+                      <button
+                        type="button"
+                        disabled={observation.status !== 'playing'}
+                        onClick={() =>
+                          dispatchAction(
+                            item.kind === 'consumable'
+                              ? { type: 'use_item', itemId: item.id }
+                              : { type: 'equip_item', itemId: item.id },
+                          )
+                        }
+                      >
+                        {item.kind === 'consumable' ? '사용' : '장착'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={observation.status !== 'playing'}
+                        onClick={() =>
+                          dispatchAction({ type: 'drop_item', itemId: item.id })
+                        }
+                      >
+                        버리기
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="hud-card">

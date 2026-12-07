@@ -1,6 +1,17 @@
+import {
+  ENEMY_TEMPLATES,
+  rollEnemyKindForDepth,
+  rollItemForDepth,
+} from './items.ts';
 import type { RngState } from './rng.ts';
 import { nextInt } from './rng.ts';
-import type { Coord, DungeonMap, TileKind } from './types.ts';
+import type {
+  Actor,
+  Coord,
+  DungeonMap,
+  GroundItem,
+  TileKind,
+} from './types.ts';
 import { DIRECTION_DELTAS, DIRECTIONS, sameCoord } from './types.ts';
 
 interface Room {
@@ -96,16 +107,19 @@ function computeReachableDistances(
 
 export interface GeneratedFloor {
   readonly map: DungeonMap;
-  readonly enemySpawns: readonly Coord[];
+  readonly enemies: readonly Actor[];
+  readonly groundItems: readonly GroundItem[];
   readonly nextRng: RngState;
 }
 
 /**
- * 시드 기반 RNG를 사용하여 방과 복도로 구성된 1층 던전을 생성합니다.
- * 시작 위치에서 탈출 계단까지 항상 도달 가능하도록 보장합니다.
+ * 시드 기반 RNG를 사용하여 지정된 깊이(depth)의 던전 층을 생성합니다.
+ * 시작 위치에서 하강/탈출 계단까지 항상 도달 가능하도록 보장합니다.
  */
 export function generateFloor(
   initialRng: RngState,
+  depth = 1,
+  totalFloors = 3,
   width = 32,
   height = 22,
 ): GeneratedFloor {
@@ -115,10 +129,14 @@ export function generateFloor(
   );
 
   const rooms: Room[] = [];
-  const maxAttempts = 40;
+  const maxAttempts = 45;
   const targetRooms = 7;
 
-  for (let attempt = 0; attempt < maxAttempts && rooms.length < targetRooms; attempt += 1) {
+  for (
+    let attempt = 0;
+    attempt < maxAttempts && rooms.length < targetRooms;
+    attempt += 1
+  ) {
     const wRes = nextInt(rng, 4, 7);
     rng = wRes.next;
     const hRes = nextInt(rng, 4, 6);
@@ -159,7 +177,6 @@ export function generateFloor(
     rooms.push(candidate);
   }
 
-  // 극단적인 경우 방이 2개 미만일 때를 대비한 안전장치
   if (rooms.length === 0) {
     const fallbackRoom: Room = {
       x: 2,
@@ -175,30 +192,95 @@ export function generateFloor(
   const startRoom = rooms[0]!;
   const startPos = startRoom.center;
 
-  // 시작 위치에서 가장 먼 도달 가능 타일을 탈출 계단으로 설정
+  let stairsUpPos: Coord | undefined;
+  if (depth > 1) {
+    stairsUpPos = startPos;
+    const startRow = tiles[startPos.y];
+    if (startRow) {
+      startRow[startPos.x] = 'stairs_up';
+    }
+  }
+
   const reachable = computeReachableDistances(tiles, startPos);
-  let exitPos: Coord = startPos;
+  let targetPos: Coord = startPos;
   let maxDist = -1;
   for (const entry of reachable.values()) {
     if (entry.dist > maxDist) {
       maxDist = entry.dist;
-      exitPos = entry.pos;
+      targetPos = entry.pos;
     }
   }
-  const exitRow = tiles[exitPos.y];
-  if (exitRow) {
-    exitRow[exitPos.x] = 'stairs_exit';
+
+  let stairsDownPos: Coord | undefined;
+  let exitPos: Coord | undefined;
+  const targetRow = tiles[targetPos.y];
+  if (depth < totalFloors) {
+    stairsDownPos = targetPos;
+    if (targetRow) {
+      targetRow[targetPos.x] = 'stairs_down';
+    }
+  } else {
+    exitPos = targetPos;
+    if (targetRow) {
+      targetRow[targetPos.x] = 'stairs_exit';
+    }
   }
 
-  // 시작 방을 제외한 다른 방에 고블린 스폰 (최대 4마리)
-  const enemySpawns: Coord[] = [];
-  for (let i = 1; i < rooms.length && enemySpawns.length < 4; i += 1) {
+  // 적 스폰 (층 깊이에 따라 4~5마리)
+  const enemies: Actor[] = [];
+  const maxEnemies = Math.min(3 + depth, 6);
+  for (let i = 1; i < rooms.length && enemies.length < maxEnemies; i += 1) {
     const room = rooms[i];
     if (!room) continue;
     const spawnPos = room.center;
-    if (!sameCoord(spawnPos, startPos) && !sameCoord(spawnPos, exitPos)) {
-      enemySpawns.push(spawnPos);
+    if (sameCoord(spawnPos, startPos) || sameCoord(spawnPos, targetPos)) {
+      continue;
     }
+    const rolled = rollEnemyKindForDepth(rng, depth);
+    rng = rolled.nextRng;
+    const tmpl = ENEMY_TEMPLATES[rolled.kind];
+    const index = enemies.length + 1;
+    enemies.push({
+      id: `f${depth}-${tmpl.kind}-${index}`,
+      kind: tmpl.kind,
+      name: `${tmpl.name} #${index}`,
+      pos: spawnPos,
+      hp: tmpl.maxHp,
+      maxHp: tmpl.maxHp,
+      attack: tmpl.attack,
+      defense: tmpl.defense,
+      fovRadius: tmpl.fovRadius,
+      level: depth,
+      xp: 0,
+      nextLevelXp: 0,
+      xpValue: tmpl.xpValue,
+      inventory: [],
+      equippedWeapon: null,
+      equippedArmor: null,
+    });
+  }
+
+  // 아이템 스폰 (각 층에 2~3개)
+  const groundItems: GroundItem[] = [];
+  const maxItems = 3;
+  for (let i = 1; i < rooms.length && groundItems.length < maxItems; i += 1) {
+    const room = rooms[i];
+    if (!room) continue;
+    const pos: Coord = { x: room.x + 1, y: room.y + 1 };
+    if (
+      sameCoord(pos, startPos) ||
+      sameCoord(pos, targetPos) ||
+      enemies.some((e) => sameCoord(e.pos, pos))
+    ) {
+      continue;
+    }
+    const rolledItem = rollItemForDepth(
+      rng,
+      depth,
+      `f${depth}-item-${groundItems.length + 1}`,
+    );
+    rng = rolledItem.nextRng;
+    groundItems.push({ item: rolledItem.item, pos });
   }
 
   return {
@@ -207,9 +289,12 @@ export function generateFloor(
       height,
       tiles,
       startPos,
+      stairsUpPos,
+      stairsDownPos,
       exitPos,
     },
-    enemySpawns,
+    enemies,
+    groundItems,
     nextRng: rng,
   };
 }

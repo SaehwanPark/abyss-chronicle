@@ -59,6 +59,15 @@ body {
   border: 1px solid var(--border);
 }
 
+.floor-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #2a241b;
+  color: var(--gold);
+  border: 1px solid #4a3f28;
+}
+
 .seed-form {
   display: flex;
   align-items: center;
@@ -221,18 +230,32 @@ button.highlight-btn {
 }
 
 .enemy-list,
+.inventory-list,
 .event-log {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.enemy-list li {
+.enemy-list li,
+.inventory-list li {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   padding: 4px 0;
   border-bottom: 1px solid #202634;
-  font-size: 0.875rem;
+  font-size: 0.85rem;
+  gap: 8px;
+}
+
+.inv-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.inv-actions button {
+  padding: 3px 8px;
+  font-size: 0.75rem;
 }
 
 .event-log {
