@@ -17,13 +17,22 @@ function renderAsciiMap(obs: PlayerObservation): string {
         rowStr += 'g';
         continue;
       }
+      const item = obs.visibleGroundItems.find(
+        (g) => g.pos.x === x && g.pos.y === y,
+      );
+      if (item) {
+        rowStr += item.item.kind === 'consumable' ? '!' : '/';
+        continue;
+      }
       const tile = obs.tiles[y]?.[x];
       if (tile === 'unknown') {
         rowStr += ' ';
       } else if (tile === 'wall') {
         rowStr += '#';
-      } else if (tile === 'stairs_exit') {
+      } else if (tile === 'stairs_exit' || tile === 'stairs_down') {
         rowStr += '>';
+      } else if (tile === 'stairs_up') {
+        rowStr += '<';
       } else {
         rowStr += obs.visible[y]?.[x] ? '.' : ',';
       }
@@ -52,7 +61,11 @@ function parseCommandToken(token: string): GameAction | null {
   const dir = dirAliases[t];
   if (dir) return { type: 'move', dir };
   if (t === 'wait' || t === '.') return { type: 'wait' };
-  if (t === 'exit' || t === 'use_exit' || t === '>') return { type: 'use_exit' };
+  if (t === 'exit' || t === 'use_exit' || t === '>' || t === 'descend') {
+    return { type: 'descend' };
+  }
+  if (t === '<' || t === 'ascend') return { type: 'ascend' };
+  if (t === 'pickup' || t === 'g') return { type: 'pickup' };
   return null;
 }
 

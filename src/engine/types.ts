@@ -32,10 +32,36 @@ export const DIRECTION_DELTAS: Record<Direction, Coord> = {
 };
 
 /** 지형 타일 종류 */
-export type TileKind = 'wall' | 'floor' | 'stairs_exit';
+export type TileKind =
+  | 'wall'
+  | 'floor'
+  | 'stairs_down'
+  | 'stairs_up'
+  | 'stairs_exit';
 
-/** 액터 종류 (Phase 0: 플레이어와 고블린) */
-export type ActorKind = 'player' | 'goblin';
+/** 아이템 분류 */
+export type ItemKind = 'consumable' | 'weapon' | 'armor';
+
+/** 아이템 인스턴스 */
+export interface ItemInstance {
+  readonly id: string;
+  readonly defId: string;
+  readonly name: string;
+  readonly kind: ItemKind;
+  readonly healAmount?: number | undefined;
+  readonly attackBonus?: number | undefined;
+  readonly defenseBonus?: number | undefined;
+  readonly description: string;
+}
+
+/** 바닥에 놓인 아이템 */
+export interface GroundItem {
+  readonly item: ItemInstance;
+  readonly pos: Coord;
+}
+
+/** 액터 종류 */
+export type ActorKind = 'player' | 'goblin' | 'orc' | 'skeleton';
 
 /** 액터 상태 */
 export interface Actor {
@@ -48,6 +74,14 @@ export interface Actor {
   readonly attack: number;
   readonly defense: number;
   readonly fovRadius: number;
+  readonly level: number;
+  readonly xp: number;
+  readonly nextLevelXp: number;
+  readonly xpValue?: number | undefined;
+  readonly lastSeenPlayerPos?: Coord | undefined;
+  readonly inventory: readonly ItemInstance[];
+  readonly equippedWeapon: ItemInstance | null;
+  readonly equippedArmor: ItemInstance | null;
 }
 
 /** 던전 층 맵 구조 */
@@ -56,7 +90,18 @@ export interface DungeonMap {
   readonly height: number;
   readonly tiles: readonly (readonly TileKind[])[];
   readonly startPos: Coord;
-  readonly exitPos: Coord;
+  readonly stairsUpPos?: Coord | undefined;
+  readonly stairsDownPos?: Coord | undefined;
+  readonly exitPos?: Coord | undefined;
+}
+
+/** 층별 상태 */
+export interface FloorState {
+  readonly depth: number;
+  readonly map: DungeonMap;
+  readonly enemies: readonly Actor[];
+  readonly groundItems: readonly GroundItem[];
+  readonly explored: readonly (readonly boolean[])[];
 }
 
 /** 게임 진행 상태 */
@@ -73,6 +118,11 @@ export type GameEvent =
     }
   | { readonly type: 'waited'; readonly actorId: string }
   | {
+      readonly type: 'rested';
+      readonly actorId: string;
+      readonly healed: number;
+    }
+  | {
       readonly type: 'attacked';
       readonly attackerId: string;
       readonly attackerName: string;
@@ -87,6 +137,44 @@ export type GameEvent =
       readonly actorName: string;
       readonly byActorId: string;
     }
+  | {
+      readonly type: 'xp_gained';
+      readonly amount: number;
+      readonly totalXp: number;
+    }
+  | {
+      readonly type: 'leveled_up';
+      readonly newLevel: number;
+      readonly maxHpBonus: number;
+      readonly attackBonus: number;
+    }
+  | {
+      readonly type: 'floor_changed';
+      readonly fromFloor: number;
+      readonly toFloor: number;
+    }
+  | {
+      readonly type: 'item_picked_up';
+      readonly itemId: string;
+      readonly itemName: string;
+    }
+  | {
+      readonly type: 'item_used';
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly healed: number;
+    }
+  | {
+      readonly type: 'item_equipped';
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly slot: 'weapon' | 'armor';
+    }
+  | {
+      readonly type: 'item_dropped';
+      readonly itemId: string;
+      readonly itemName: string;
+    }
   | { readonly type: 'victory_escaped'; readonly turn: number }
   | { readonly type: 'defeat_slain'; readonly turn: number };
 
@@ -94,7 +182,14 @@ export type GameEvent =
 export type GameAction =
   | { readonly type: 'move'; readonly dir: Direction }
   | { readonly type: 'wait' }
-  | { readonly type: 'use_exit' };
+  | { readonly type: 'rest_turn' }
+  | { readonly type: 'use_exit' }
+  | { readonly type: 'descend' }
+  | { readonly type: 'ascend' }
+  | { readonly type: 'pickup' }
+  | { readonly type: 'use_item'; readonly itemId: string }
+  | { readonly type: 'equip_item'; readonly itemId: string }
+  | { readonly type: 'drop_item'; readonly itemId: string };
 
 /** 명령 거부 사유 */
 export type RejectionReason =
@@ -102,6 +197,14 @@ export type RejectionReason =
   | 'out_of_bounds'
   | 'blocked_by_wall'
   | 'not_on_exit'
+  | 'no_stairs'
+  | 'no_item_here'
+  | 'inventory_full'
+  | 'item_not_found'
+  | 'item_not_usable'
+  | 'item_not_equippable'
+  | 'cannot_rest_in_danger'
+  | 'already_full_hp'
   | 'invalid_command';
 
 /** 명령 거부 결과 (턴과 RNG를 소비하지 않음) */
@@ -114,14 +217,15 @@ export interface GameRejection {
 /** 권위 있는 게임 상태 */
 export interface GameState {
   readonly version: string;
+  readonly schemaVersion: number;
   readonly seed: string;
   readonly rng: RngState;
   readonly turn: number;
   readonly status: GameStatus;
-  readonly map: DungeonMap;
+  readonly totalFloors: number;
+  readonly currentFloor: number;
+  readonly floors: readonly FloorState[];
   readonly player: Actor;
-  readonly enemies: readonly Actor[];
-  readonly explored: readonly (readonly boolean[])[];
   readonly visible: readonly (readonly boolean[])[];
   readonly eventLog: readonly GameEvent[];
 }
@@ -146,7 +250,10 @@ export function chebyshevDistance(a: Coord, b: Coord): number {
 }
 
 /** 좌표가 맵 범위 내인지 확인합니다. */
-export function inBounds(map: Pick<DungeonMap, 'width' | 'height'>, pos: Coord): boolean {
+export function inBounds(
+  map: Pick<DungeonMap, 'width' | 'height'>,
+  pos: Coord,
+): boolean {
   return pos.x >= 0 && pos.x < map.width && pos.y >= 0 && pos.y < map.height;
 }
 

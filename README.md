@@ -4,7 +4,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 [한국어 README](README.ko.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md)
 
-**Status: v0.1.0 (Phase 0 — Playable Foundation).** A playable 1-floor dungeon run is implemented across the browser client, headless CLI, and MCP adapter.
+**Status: v0.2.0 (Phase 1 — Dungeon Loop).** A playable 3-floor dungeon run with items, equipment, XP/leveling, safe auto-explore/rest, and versioned save/resume is implemented across the browser client, headless CLI, and MCP adapter.
 
 ## Build and Play
 

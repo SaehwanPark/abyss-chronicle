@@ -5,6 +5,7 @@ import {
   directionBetween,
   DIRECTIONS,
   findPath,
+  getCurrentFloorState,
   offsetCoord,
   sameCoord,
   stepGame,
@@ -13,22 +14,23 @@ import {
 } from '../src/engine/index.ts';
 
 function findWalkablePathOnMap(state: GameState, goal: Coord): Coord[] | null {
+  const floor = getCurrentFloorState(state);
   return findPath(
     state.player.pos,
     goal,
-    state.map.width,
-    state.map.height,
+    floor.map.width,
+    floor.map.height,
     (c) => {
-      const tile = state.map.tiles[c.y]?.[c.x];
+      const tile = floor.map.tiles[c.y]?.[c.x];
       return Boolean(tile && tile !== 'wall');
     },
   );
 }
 
-describe('Phase 0 엔진 및 세션 계약', () => {
+describe('Phase 0 엔진 및 세션 계약 (1층 모드 호환)', () => {
   it('동일 시드와 동일 액션 시퀀스는 완전히 동일한 상태와 이벤트를 생성한다', () => {
-    const s1 = new GameSession('det-seed-42');
-    const s2 = new GameSession('det-seed-42');
+    const s1 = new GameSession('det-seed-42', 1);
+    const s2 = new GameSession('det-seed-42', 1);
 
     const actions = [
       { type: 'wait' as const },
@@ -47,10 +49,9 @@ describe('Phase 0 엔진 및 세션 계약', () => {
   });
 
   it('거부된 명령은 턴, RNG, 이후 유효한 전이 결과를 변경하지 않는다', () => {
-    const clean = new GameSession('reject-seed');
-    const withReject = new GameSession('reject-seed');
+    const clean = new GameSession('reject-seed', 1);
+    const withReject = new GameSession('reject-seed', 1);
 
-    // 계단이 아닌 곳에서 탈출 시도 -> 거부
     const badExit = withReject.act({ type: 'use_exit' });
     expect(badExit.ok).toBe(false);
     if (!badExit.ok) {
@@ -59,14 +60,12 @@ describe('Phase 0 엔진 및 세션 계약', () => {
     expect(withReject.observe().turn).toBe(0);
     expect(withReject.exportState().rng).toEqual(clean.exportState().rng);
 
-    // 잘못된 스키마 입력 -> 거부
     const badSchema = withReject.act({ type: 'fly_away' });
     expect(badSchema.ok).toBe(false);
     if (!badSchema.ok) {
       expect(badSchema.reason).toBe('invalid_command');
     }
 
-    // 벽 방향 찾아 이동 시도 -> 거부
     const obs = withReject.observe();
     const wallDir = DIRECTIONS.find((dir) => {
       const c = offsetCoord(obs.player.pos, dir);
@@ -77,7 +76,6 @@ describe('Phase 0 엔진 및 세션 계약', () => {
       expect(badWall.ok).toBe(false);
     }
 
-    // 이후 동일한 유효 명령 실행 시 결과가 완전히 일치해야 함
     const rClean = clean.act({ type: 'wait' });
     const rReject = withReject.act({ type: 'wait' });
     expect(rReject).toEqual(rClean);
@@ -86,21 +84,23 @@ describe('Phase 0 엔진 및 세션 계약', () => {
   it.each(['seed-a', 'seed-b', 'seed-c', 'abyss-0', 'abyss-99'])(
     '생성된 던전(%s)은 시작 위치에서 탈출 계단까지 항상 도달 가능하다',
     (seed) => {
-      const state = createNewRun(seed);
-      const path = findWalkablePathOnMap(state, state.map.exitPos);
+      const state = createNewRun(seed, 1);
+      const floor = getCurrentFloorState(state);
+      const path = findWalkablePathOnMap(state, floor.map.exitPos!);
       expect(path).not.toBeNull();
       expect(path!.length).toBeGreaterThan(0);
     },
   );
 
   it('PlayerObservation은 미탐색 타일과 시야 밖 적 정보를 누출하지 않는다', () => {
-    const state = createNewRun('fog-check');
+    const state = createNewRun('fog-check', 1);
+    const floor = getCurrentFloorState(state);
     const obs = projectObservation(state);
 
     let hasUnknown = false;
     for (let y = 0; y < obs.mapHeight; y += 1) {
       for (let x = 0; x < obs.mapWidth; x += 1) {
-        if (!state.explored[y]?.[x]) {
+        if (!floor.explored[y]?.[x]) {
           expect(obs.tiles[y]?.[x]).toBe('unknown');
           hasUnknown = true;
         }
@@ -108,28 +108,25 @@ describe('Phase 0 엔진 및 세션 계약', () => {
     }
     expect(hasUnknown).toBe(true);
 
-    // 시야 밖 적은 visibleEnemies에 포함되지 않아야 함
     for (const enemy of obs.visibleEnemies) {
       expect(obs.visible[enemy.pos.y]?.[enemy.pos.x]).toBe(true);
     }
   });
 
   it('탈출 계단까지 이동하여 승리할 수 있고, 종료 후 명령은 거부된다', () => {
-    const session = new GameSession('victory-run');
-    const initialState = session.exportState();
-    const path = findWalkablePathOnMap(initialState, initialState.map.exitPos);
-    expect(path).not.toBeNull();
+    const session = new GameSession('victory-run', 1);
+    const initialFloor = getCurrentFloorState(session.exportState());
+    const exitPos = initialFloor.map.exitPos!;
 
-    // 계단까지 경로를 따라 이동 (도중 적이 막으면 공격으로 처치)
     let safety = 0;
     while (
-      !sameCoord(session.observe().player.pos, initialState.map.exitPos) &&
+      !sameCoord(session.observe().player.pos, exitPos) &&
       session.observe().status === 'playing' &&
       safety < 200
     ) {
       safety += 1;
       const curState = session.exportState();
-      const curPath = findWalkablePathOnMap(curState, curState.map.exitPos);
+      const curPath = findWalkablePathOnMap(curState, exitPos);
       expect(curPath).not.toBeNull();
       const nextStep = curPath![0]!;
       const dir = directionBetween(curState.player.pos, nextStep)!;
@@ -151,9 +148,9 @@ describe('Phase 0 엔진 및 세션 계약', () => {
   });
 
   it('플레이어가 적에게 패배하면 defeat 상태가 된다', () => {
-    const base = createNewRun('defeat-test');
-    const enemy = base.enemies[0]!;
-    // 플레이어를 적 바로 옆에 HP 1 상태로 배치한 결정적 픽스처
+    const base = createNewRun('defeat-test', 1);
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0]!;
     const nearDeath: GameState = {
       ...base,
       player: {

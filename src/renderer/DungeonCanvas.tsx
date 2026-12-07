@@ -42,6 +42,7 @@ export function DungeonCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
   const mapLayerRef = useRef<Graphics | null>(null);
+  const itemLayerRef = useRef<Graphics | null>(null);
   const pathLayerRef = useRef<Graphics | null>(null);
   const actorLayerRef = useRef<Container | null>(null);
   const actorGraphicsRef = useRef<Map<string, Graphics>>(new Map());
@@ -53,7 +54,6 @@ export function DungeonCanvas({
   const widthPx = observation.mapWidth * TILE_SIZE;
   const heightPx = observation.mapHeight * TILE_SIZE;
 
-  // PixiJS 앱 초기화
   useEffect(() => {
     const host = containerRef.current;
     if (!host) return;
@@ -81,15 +81,18 @@ export function DungeonCanvas({
         app.canvas.style.cursor = 'pointer';
 
         const mapLayer = new Graphics();
+        const itemLayer = new Graphics();
         const pathLayer = new Graphics();
         const actorLayer = new Container();
 
         app.stage.addChild(mapLayer);
+        app.stage.addChild(itemLayer);
         app.stage.addChild(pathLayer);
         app.stage.addChild(actorLayer);
 
         appRef.current = app;
         mapLayerRef.current = mapLayer;
+        itemLayerRef.current = itemLayer;
         pathLayerRef.current = pathLayer;
         actorLayerRef.current = actorLayer;
 
@@ -104,7 +107,10 @@ export function DungeonCanvas({
               actorTweensRef.current.delete(id);
               continue;
             }
-            const progress = Math.min(1, (now - tween.startTime) / tween.durationMs);
+            const progress = Math.min(
+              1,
+              (now - tween.startTime) / tween.durationMs,
+            );
             const eased = 1 - Math.pow(1 - progress, 2);
             gfx.x = tween.startX + (tween.targetX - tween.startX) * eased;
             gfx.y = tween.startY + (tween.targetY - tween.startY) * eased;
@@ -126,10 +132,11 @@ export function DungeonCanvas({
     };
   }, [widthPx, heightPx]);
 
-  // 맵 & 시야 렌더링
+  // 맵 & 바닥 아이템 렌더링
   useEffect(() => {
     const mapLayer = mapLayerRef.current;
-    if (!mapLayer) return;
+    const itemLayer = itemLayerRef.current;
+    if (!mapLayer || !itemLayer) return;
 
     mapLayer.clear();
     for (let y = 0; y < observation.mapHeight; y += 1) {
@@ -155,7 +162,6 @@ export function DungeonCanvas({
           mapLayer
             .rect(px, py, TILE_SIZE, TILE_SIZE)
             .fill(isVisible ? 0x243447 : 0x151c26);
-          // 계단 단차 표현
           for (let step = 0; step < 4; step += 1) {
             mapLayer
               .rect(
@@ -164,7 +170,25 @@ export function DungeonCanvas({
                 TILE_SIZE - 8 - step * 3,
                 3,
               )
-              .fill(isVisible ? 0xeacb6b : 0x8b7738);
+              .fill(isVisible ? 0xebcb8b : 0x8b7738);
+          }
+        } else if (tile === 'stairs_down') {
+          mapLayer
+            .rect(px, py, TILE_SIZE, TILE_SIZE)
+            .fill(isVisible ? 0x1e2736 : 0x121620);
+          for (let step = 0; step < 3; step += 1) {
+            mapLayer
+              .rect(px + 5 + step * 3, py + 6 + step * 5, TILE_SIZE - 10 - step * 3, 3)
+              .fill(isVisible ? 0x81a1c1 : 0x4c5d70);
+          }
+        } else if (tile === 'stairs_up') {
+          mapLayer
+            .rect(px, py, TILE_SIZE, TILE_SIZE)
+            .fill(isVisible ? 0x252d24 : 0x151914);
+          for (let step = 0; step < 3; step += 1) {
+            mapLayer
+              .rect(px + 5, py + 6 + step * 5, 8 + step * 4, 3)
+              .fill(isVisible ? 0xa3be8c : 0x5c6e4e);
           }
         } else {
           mapLayer
@@ -176,9 +200,36 @@ export function DungeonCanvas({
         }
       }
     }
+
+    itemLayer.clear();
+    for (const g of observation.visibleGroundItems) {
+      const px = g.pos.x * TILE_SIZE;
+      const py = g.pos.y * TILE_SIZE;
+      const isVisible = Boolean(observation.visible[g.pos.y]?.[g.pos.x]);
+      const alpha = isVisible ? 1 : 0.55;
+      if (g.item.kind === 'consumable') {
+        itemLayer
+          .circle(px + TILE_SIZE / 2, py + TILE_SIZE / 2 + 2, 5)
+          .fill({ color: 0xd08770, alpha });
+        itemLayer
+          .rect(px + TILE_SIZE / 2 - 2, py + 6, 4, 4)
+          .fill({ color: 0xeceff4, alpha });
+      } else if (g.item.kind === 'weapon') {
+        itemLayer
+          .rect(px + TILE_SIZE / 2 - 2, py + 6, 4, 14)
+          .fill({ color: 0x88c0d0, alpha });
+        itemLayer
+          .rect(px + 8, py + 16, 12, 3)
+          .fill({ color: 0xebcb8b, alpha });
+      } else {
+        itemLayer
+          .roundRect(px + 7, py + 7, 14, 14, 3)
+          .fill({ color: 0xb48ead, alpha });
+      }
+    }
   }, [observation]);
 
-  // 경로 미리보기 & 호버 하이라이트 렌더링
+  // 경로 미리보기 & 호버 하이라이트
   useEffect(() => {
     const pathLayer = pathLayerRef.current;
     if (!pathLayer) return;
@@ -199,7 +250,7 @@ export function DungeonCanvas({
     }
   }, [previewPath, hoverTile]);
 
-  // 액터(플레이어 & 시야 내 적) 렌더링 및 보간
+  // 액터 렌더링 및 보간
   useEffect(() => {
     const actorLayer = actorLayerRef.current;
     if (!actorLayer) return;
@@ -224,8 +275,23 @@ export function DungeonCanvas({
             color: 0xeceff4,
           });
           gfx.circle(TILE_SIZE / 2 + 3, TILE_SIZE / 2 - 2, 2).fill(0x1f2530);
+        } else if (actor.kind === 'orc') {
+          gfx.roundRect(4, 4, TILE_SIZE - 8, TILE_SIZE - 8, 4).fill(0xa3be8c);
+          gfx.roundRect(4, 4, TILE_SIZE - 8, TILE_SIZE - 8, 4).stroke({
+            width: 2,
+            color: 0xbf616a,
+          });
+          gfx.circle(10, 11, 2).fill(0xbf616a);
+          gfx.circle(18, 11, 2).fill(0xbf616a);
+        } else if (actor.kind === 'skeleton') {
+          gfx.circle(TILE_SIZE / 2, TILE_SIZE / 2, 9).fill(0xd8dee9);
+          gfx.circle(TILE_SIZE / 2, TILE_SIZE / 2, 9).stroke({
+            width: 1.5,
+            color: 0x4c566a,
+          });
+          gfx.circle(11, 12, 2).fill(0x0b0e14);
+          gfx.circle(17, 12, 2).fill(0x0b0e14);
         } else {
-          // 고블린 픽셀 실루엣
           gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).fill(0xbf616a);
           gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).stroke({
             width: 1.5,
