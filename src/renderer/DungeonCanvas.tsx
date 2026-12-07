@@ -478,6 +478,11 @@ export function DungeonCanvas({
       data-rendered-turn={
         rendererState.status === 'ready' ? observation.turn : undefined
       }
+      data-actor-count={
+        rendererState.status === 'ready'
+          ? 1 + observation.visibleEnemies.length
+          : undefined
+      }
     >
       <div
         ref={containerRef}
