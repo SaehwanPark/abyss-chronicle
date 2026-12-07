@@ -15,6 +15,10 @@ Load the relevant `SKILL.md` from `.agents/skills/` when its workflow matches th
 | Skill | Use for |
 | --- | --- |
 | [abyss-engine-contracts](.agents/skills/abyss-engine-contracts/SKILL.md) | Turn rules, deterministic transitions, or the shared command and observation boundary |
+| [abyss-content-authoring](.agents/skills/abyss-content-authoring/SKILL.md) | Data-defined gameplay, content validation, or procedural objective placement |
+| [abyss-headless-playtest](.agents/skills/abyss-headless-playtest/SKILL.md) | Seeded gameplay reproduction, CLI/MCP playtesting, or balance comparisons |
+| [abyss-browser-interaction](.agents/skills/abyss-browser-interaction/SKILL.md) | Keyboard and pointer parity, targeting, automation, or presentation timing |
+| [abyss-asset-provenance](.agents/skills/abyss-asset-provenance/SKILL.md) | Importing, replacing, or auditing tiles, sprites, effects, or audio |
 
 ## 2. Engineering rules
 
