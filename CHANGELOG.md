@@ -16,7 +16,20 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
+### 추가됨 (Added)
+- **Post-MVP Polish — DCSS 32×32 타일셋 및 연속적 턴 표현** (#15)
+  - 검증된 DCSS 32×32 CC0 타일셋 36종 도입 (`public/assets/dcss/`, `CREDITS.txt`) 및 타입드 시각 레지스트리 (`src/renderer/visualRegistry.ts`) (#13)
+  - 턴별 연속 이동 프레젠테이션, 공통 단일 턴 자동 진행 계약 (`stepAutoAction`), 1슬롯 입력 버퍼, `Esc`/수동 입력 취소 및 경계 스냅 (#12)
+  - 이벤트 기반 전투/환경 애니메이션(근접 돌진, 원거리 투사체, 피격 플래시, 피해/회복 수치, 사망 페이드, 레벨업 링 버스트) 및 사운드 쿨다운 통합 (#14)
+  - Playwright 브라우저 스모크 테스트 (`e2e/smoke.spec.ts`) 및 CI 연동 (#10)
+
+### 변경됨 (Changed)
+- 레벨업 시 MP·STA와 함께 HP도 새 최대치로 완전 회복 (`awardXp`) 및 이벤트 기반 자동 행동 안전성 강화 (`didPlayerTakeDamage`, 위협 시 원거리 자동 이동 차단) (#11)
+
 ### 수정됨 (Fixed)
+- `DungeonCanvas`의 비동기 `app.init()` 완료와 최신 `observation` 동기화를 연결해 첫 프레임 블랙 스크린 수정 및 로딩/실패 UI 제공 (#10)
 - `vitest` 및 `zod` 의존성 업그레이드로 `npm audit` 보안 취약점 해결 (#8)
 
 ## [1.0.0] - 2026-12-07

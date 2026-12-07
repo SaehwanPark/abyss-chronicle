@@ -4,7 +4,7 @@
 
 [English README](README.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md) · [콘텐츠 저작 가이드](docs/CONTENT_AUTHORING.md) · [애셋 출처](docs/ASSET_PROVENANCE.md)
 
-**현재 상태: v1.0.0 (공개 MVP 출시 완료).** 4종 직업, 3종 바이옴, YAML 기반 스킬/상태 이상/시나리오/선택적 조우, Web Audio 효과음, 미니맵, 브라우저 저장/불러오기 및 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
+**현재 상태: v1.1.0 (Post-MVP Polish).** 검증된 DCSS 32×32 CC0 타일셋, 턴별 연속 이동 및 전투 애니메이션, 레벨업 HP/MP/STA 완전 회복, 4종 직업, 3종 바이옴, YAML 기반 스킬/상태 이상/시나리오/선택적 조우, Web Audio 효과음, 미니맵, 브라우저 저장/불러오기 및 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
 
 ## 실행 및 테스트
 
@@ -13,6 +13,7 @@ npm install
 npm run dev        # 브라우저 개발 서버 실행 (Vite)
 npm run typecheck  # TypeScript 엄격 타입 검사
 npm test           # Vitest 계약 테스트 실행
+npm run test:e2e   # Playwright 브라우저 스모크 테스트 실행
 npm run build      # 프로덕션 정적 빌드 (dist/)
 npm run cli -- --seed abyss-0 --commands "e,e,wait"
 npm run mcp        # stdio MCP 서버 실행
@@ -38,8 +39,6 @@ DCSS의 그래픽 타일판과 디자인 철학, 디아블로의 직관적인 �
 - [AGENTS.md](AGENTS.md): 개발 계약, 테스트 및 자율 개발 워크플로.
 - [GitHub Issues](https://github.com/SaehwanPark/abyss-chronicle/issues): 버그 제보 및 기능 제안.
 - [Pull requests](https://github.com/SaehwanPark/abyss-chronicle/pulls): 구현 및 의사결정 기록.
-
-실행 및 빌드 방법은 첫 플레이 가능한 슬라이스가 머지된 후 추가한다.
 
 ## 라이선스
 
