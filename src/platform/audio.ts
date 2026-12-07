@@ -5,6 +5,9 @@ const MUTE_STORAGE_KEY = 'abyss-chronicle:muted';
 export type SoundEffectKind =
   | 'move'
   | 'attack'
+  | 'hit'
+  | 'death'
+  | 'level_up'
   | 'skill'
   | 'pickup'
   | 'stairs'
@@ -36,6 +39,7 @@ export function saveMutePreference(muted: boolean): void {
 export class SoundController {
   private ctx: AudioContext | null = null;
   private muted: boolean;
+  private lastPlayedAt = new Map<SoundEffectKind, number>();
 
   constructor(initialMuted = loadMutePreference()) {
     this.muted = initialMuted;
@@ -67,6 +71,11 @@ export class SoundController {
   }
 
   public play(kind: SoundEffectKind): void {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const prevMs = this.lastPlayedAt.get(kind) ?? 0;
+    if (nowMs - prevMs < 40) return;
+    this.lastPlayedAt.set(kind, nowMs);
+
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -94,6 +103,35 @@ export class SoundController {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
         osc.start(now);
         osc.stop(now + 0.095);
+        break;
+      case 'hit':
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(65, now + 0.07);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.start(now);
+        osc.stop(now + 0.075);
+        break;
+      case 'death':
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(200, now);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.16);
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now);
+        osc.stop(now + 0.17);
+        break;
+      case 'level_up':
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.setValueAtTime(554, now + 0.07);
+        osc.frequency.setValueAtTime(659, now + 0.14);
+        osc.frequency.setValueAtTime(880, now + 0.21);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        osc.start(now);
+        osc.stop(now + 0.35);
         break;
       case 'skill':
         osc.type = 'sine';
@@ -151,10 +189,22 @@ export class SoundController {
       this.play('victory');
     } else if (events.some((e) => e.type === 'defeat_slain')) {
       this.play('defeat');
+    } else if (events.some((e) => e.type === 'leveled_up')) {
+      this.play('level_up');
     } else if (events.some((e) => e.type === 'floor_changed')) {
       this.play('stairs');
+    } else if (events.some((e) => e.type === 'actor_died')) {
+      this.play('death');
     } else if (events.some((e) => e.type === 'skill_used')) {
       this.play('skill');
+    } else if (
+      events.some(
+        (e) =>
+          (e.type === 'attacked' && e.targetId === 'player') ||
+          e.type === 'terrain_triggered',
+      )
+    ) {
+      this.play('hit');
     } else if (events.some((e) => e.type === 'attacked')) {
       this.play('attack');
     } else if (
