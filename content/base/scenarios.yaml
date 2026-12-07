@@ -1,0 +1,71 @@
+version: 1
+scenarios:
+  - id: crypt_relic
+    name: "심연의 납골당: 고대 유물 회수"
+    description: "지하 3층 깊은 곳에 봉인된 심연의 성배를 회수하고 탈출 계단으로 생환하십시오."
+    totalFloors: 3
+    relicFloor: 3
+    relicName: "심연의 성배"
+    encounterIds:
+      - captive_alchemist
+      - blood_shrine
+      - cursed_cache
+
+encounters:
+  - id: blood_shrine
+    name: "피의 제단"
+    description: "오래된 붉은 제단이 맥동하고 있습니다. 피를 바치면 힘을 얻을 수 있습니다."
+    targetFloor: 1
+    choices:
+      - id: offer_blood
+        label: "피를 바친다 (HP -6, 공격력 +2, 철벽 3턴)"
+        hpCost: 6
+        staminaCost: 0
+        attackBonus: 2
+        grantStatusId: shielded
+        grantStatusDuration: 3
+        xpReward: 15
+      - id: ignore
+        label: "무시하고 지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: captive_alchemist
+    name: "갇힌 연금술사"
+    description: "철창에 갇힌 연금술사가 도움을 청합니다. 자물쇠를 부수면 보급품을 얻을 수 있습니다."
+    targetFloor: 2
+    choices:
+      - id: rescue
+        label: "구출한다 (스태미나 -3, 치유+마나 물약 획득)"
+        hpCost: 0
+        staminaCost: 3
+        grantItemIds:
+          - healing_potion
+          - mana_potion
+        xpReward: 20
+      - id: ignore
+        label: "그냥 지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: cursed_cache
+    name: "봉인된 무기고"
+    description: "독기 어린 봉인이 걸린 궤짝입니다. 강제로 열면 독에 걸리지만 강철 검을 얻습니다."
+    targetFloor: 3
+    choices:
+      - id: break_seal
+        label: "봉인을 푼다 (중독 3턴, 강철 검 획득)"
+        hpCost: 0
+        staminaCost: 0
+        inflictStatusId: poisoned
+        inflictStatusDuration: 3
+        grantItemIds:
+          - iron_sword
+        xpReward: 25
+      - id: ignore
+        label: "위험을 피한다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0

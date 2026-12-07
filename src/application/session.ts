@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { ContentPack, SkillDefinition } from '../content/schema.ts';
+import type {
+  ContentPack,
+  EncounterChoiceDefinition,
+  SkillDefinition,
+} from '../content/schema.ts';
 import {
   chebyshevDistance,
   createNewRun,
@@ -20,6 +24,7 @@ import {
   type Actor,
   type Coord,
   type Direction,
+  type FloorEncounter,
   type GameAction,
   type GameEvent,
   type GameRejection,
@@ -48,7 +53,8 @@ export interface LegalActionSummary {
     | 'use_item'
     | 'equip_item'
     | 'drop_item'
-    | 'use_skill';
+    | 'use_skill'
+    | 'interact';
   readonly label?: string;
 }
 
@@ -73,6 +79,10 @@ export interface PlayerObservation {
   readonly seed: string;
   readonly turn: number;
   readonly status: GameStatus;
+  readonly scenarioName: string;
+  readonly relicRequired: boolean;
+  readonly relicCollected: boolean;
+  readonly relicName: string;
   readonly currentFloor: number;
   readonly totalFloors: number;
   readonly mapWidth: number;
@@ -85,7 +95,12 @@ export interface PlayerObservation {
   readonly skills: readonly ObservedSkill[];
   readonly visibleEnemies: readonly Actor[];
   readonly visibleGroundItems: readonly GroundItem[];
+  readonly visibleEncounters: readonly FloorEncounter[];
+  readonly visibleRelicPos: Coord | null;
   readonly itemsHere: readonly ItemInstance[];
+  readonly relicHere: boolean;
+  readonly encounterHere: FloorEncounter | null;
+  readonly encounterChoicesHere: readonly EncounterChoiceDefinition[];
   readonly onExit: boolean;
   readonly onStairs: 'down' | 'up' | 'exit' | null;
   readonly recentEvents: readonly GameEvent[];
@@ -139,6 +154,10 @@ export const GameActionSchema = z.discriminatedUnion('type', [
       .object({ x: z.number().int(), y: z.number().int() })
       .optional(),
   }),
+  z.object({
+    type: z.literal('interact'),
+    choiceId: z.string().min(1).optional(),
+  }),
 ]);
 
 /** 게임 상태를 플레이어 관찰 객체로 투영합니다 (숨겨진 정보 차단). */
@@ -160,6 +179,28 @@ export function projectObservation(
   const visibleGroundItems = floor.groundItems.filter((g) =>
     Boolean(floor.explored[g.pos.y]?.[g.pos.x]),
   );
+
+  const visibleEncounters = floor.encounters.filter(
+    (enc) => !enc.resolved && Boolean(floor.explored[enc.pos.y]?.[enc.pos.x]),
+  );
+
+  const visibleRelicPos =
+    floor.relicPos &&
+    !state.relicCollected &&
+    Boolean(floor.explored[floor.relicPos.y]?.[floor.relicPos.x])
+      ? floor.relicPos
+      : null;
+
+  const relicHere = Boolean(
+    visibleRelicPos && sameCoord(visibleRelicPos, state.player.pos),
+  );
+
+  const encounterHere =
+    visibleEncounters.find((e) => sameCoord(e.pos, state.player.pos)) ?? null;
+
+  const encounterChoicesHere = encounterHere
+    ? (content.encounters.get(encounterHere.defId)?.choices ?? [])
+    : [];
 
   const itemsHere = visibleGroundItems
     .filter((g) => sameCoord(g.pos, state.player.pos))
@@ -252,12 +293,22 @@ export function projectObservation(
       }
     }
 
-    if (itemsHere.length > 0) {
+    if (itemsHere.length > 0 || relicHere) {
       legalActions.push({
         action: { type: 'pickup' },
         kind: 'pickup',
-        label: itemsHere[0]!.name,
+        label: relicHere ? state.relicName : itemsHere[0]!.name,
       });
+    }
+
+    if (encounterHere) {
+      for (const ch of encounterChoicesHere) {
+        legalActions.push({
+          action: { type: 'interact', choiceId: ch.id },
+          kind: 'interact',
+          label: ch.label,
+        });
+      }
     }
 
     for (const item of state.player.inventory) {
@@ -291,6 +342,10 @@ export function projectObservation(
     seed: state.seed,
     turn: state.turn,
     status: state.status,
+    scenarioName: state.scenarioName,
+    relicRequired: state.relicRequired,
+    relicCollected: state.relicCollected,
+    relicName: state.relicName,
     currentFloor: state.currentFloor,
     totalFloors: state.totalFloors,
     mapWidth: floor.map.width,
@@ -303,7 +358,12 @@ export function projectObservation(
     skills,
     visibleEnemies,
     visibleGroundItems,
+    visibleEncounters,
+    visibleRelicPos,
     itemsHere,
+    relicHere,
+    encounterHere,
+    encounterChoicesHere,
     onExit,
     onStairs,
     recentEvents: state.eventLog.slice(-recentEventLimit),

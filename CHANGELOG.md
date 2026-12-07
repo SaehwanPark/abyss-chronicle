@@ -16,6 +16,16 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
+### 추가됨 (Added)
+- **Phase 3 — 시나리오 및 미션 (Scenarios & Missions)**
+  - 데이터 정의 시나리오 및 선택적 지역 조우 스키마 (`content/base/scenarios.yaml`)
+  - 첫 번째 완전 시나리오 `crypt_relic` (지하 납골당의 고대 유물 회수 후 탈출)
+  - 목표(Objectives) 추적 및 필수 목표 미달성 시 탈출 거부 계약
+  - 트레이드오프가 있는 선택적 지역 조우(`captive_alchemist` 구출, `blood_shrine` 축복 제단, `cursed_cache` 저주받은 보관함) 및 `interact` 액션
+  - 시나리오/조우 도달 가능성 보장 및 미션 요약 HUD
+
 ## [0.3.0] - 2026-12-07
 
 ### 추가됨 (Added)

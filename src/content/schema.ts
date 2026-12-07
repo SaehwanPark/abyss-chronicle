@@ -76,11 +76,46 @@ export const ItemDefinitionSchema = z.object({
   description: z.string().min(1),
 });
 
+export const EncounterChoiceSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  hpCost: z.number().int().min(0),
+  staminaCost: z.number().int().min(0),
+  attackBonus: z.number().int().min(0).optional(),
+  grantStatusId: z.string().min(1).optional(),
+  grantStatusDuration: z.number().int().min(1).optional(),
+  inflictStatusId: z.string().min(1).optional(),
+  inflictStatusDuration: z.number().int().min(1).optional(),
+  grantItemIds: z.array(z.string().min(1)).optional(),
+  xpReward: z.number().int().min(0),
+});
+
+export const EncounterDefinitionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().min(1),
+  targetFloor: z.number().int().min(1),
+  choices: z.array(EncounterChoiceSchema).min(1),
+});
+
+export const ScenarioDefinitionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().min(1),
+  totalFloors: z.number().int().min(1),
+  relicFloor: z.number().int().min(1),
+  relicName: z.string().min(1),
+  encounterIds: z.array(z.string().min(1)),
+});
+
 export type StatusDefinition = z.infer<typeof StatusDefinitionSchema>;
 export type SkillEffect = z.infer<typeof SkillEffectSchema>;
 export type SkillDefinition = z.infer<typeof SkillDefinitionSchema>;
 export type EnemyDefinition = z.infer<typeof EnemyDefinitionSchema>;
 export type ContentItemDefinition = z.infer<typeof ItemDefinitionSchema>;
+export type EncounterChoiceDefinition = z.infer<typeof EncounterChoiceSchema>;
+export type EncounterDefinition = z.infer<typeof EncounterDefinitionSchema>;
+export type ScenarioDefinition = z.infer<typeof ScenarioDefinitionSchema>;
 
 export interface ContentPack {
   readonly version: string;
@@ -88,6 +123,8 @@ export interface ContentPack {
   readonly skills: ReadonlyMap<string, SkillDefinition>;
   readonly enemies: ReadonlyMap<string, EnemyDefinition>;
   readonly items: ReadonlyMap<string, ContentItemDefinition>;
+  readonly encounters: ReadonlyMap<string, EncounterDefinition>;
+  readonly scenarios: ReadonlyMap<string, ScenarioDefinition>;
 }
 
 export interface RawContentFiles {
@@ -95,6 +132,7 @@ export interface RawContentFiles {
   readonly skillsYaml: string;
   readonly enemiesYaml: string;
   readonly itemsYaml: string;
+  readonly scenariosYaml: string;
 }
 
 export class ContentValidationError extends Error {
@@ -193,11 +231,30 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
       items: z.array(ItemDefinitionSchema).min(1),
     }),
   );
+  const scenariosDoc = parseYamlFile(
+    'scenarios.yaml',
+    raw.scenariosYaml,
+    z.object({
+      version: z.number().int().min(1),
+      scenarios: z.array(ScenarioDefinitionSchema).min(1),
+      encounters: z.array(EncounterDefinitionSchema),
+    }),
+  );
 
   const statuses = indexById('statuses.yaml', 'statuses', statusesDoc.statuses);
   const skills = indexById('skills.yaml', 'skills', skillsDoc.skills);
   const enemies = indexById('enemies.yaml', 'enemies', enemiesDoc.enemies);
   const items = indexById('items.yaml', 'items', itemsDoc.items);
+  const encounters = indexById(
+    'scenarios.yaml',
+    'encounters',
+    scenariosDoc.encounters,
+  );
+  const scenarios = indexById(
+    'scenarios.yaml',
+    'scenarios',
+    scenariosDoc.scenarios,
+  );
 
   // 참조 무결성 및 타겟-효과 호환성 검증
   for (let i = 0; i < skillsDoc.skills.length; i += 1) {
@@ -240,11 +297,63 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
     }
   }
 
+  for (let i = 0; i < scenariosDoc.encounters.length; i += 1) {
+    const enc = scenariosDoc.encounters[i]!;
+    for (let j = 0; j < enc.choices.length; j += 1) {
+      const ch = enc.choices[j]!;
+      if (ch.grantStatusId && !statuses.has(ch.grantStatusId)) {
+        throw new ContentValidationError(
+          'scenarios.yaml',
+          `encounters[${i}].choices[${j}].grantStatusId`,
+          `존재하지 않는 상태 이상 참조입니다: "${ch.grantStatusId}"`,
+        );
+      }
+      if (ch.inflictStatusId && !statuses.has(ch.inflictStatusId)) {
+        throw new ContentValidationError(
+          'scenarios.yaml',
+          `encounters[${i}].choices[${j}].inflictStatusId`,
+          `존재하지 않는 상태 이상 참조입니다: "${ch.inflictStatusId}"`,
+        );
+      }
+      for (const itemId of ch.grantItemIds ?? []) {
+        if (!items.has(itemId)) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `encounters[${i}].choices[${j}].grantItemIds`,
+            `존재하지 않는 아이템 참조입니다: "${itemId}"`,
+          );
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < scenariosDoc.scenarios.length; i += 1) {
+    const sc = scenariosDoc.scenarios[i]!;
+    if (sc.relicFloor > sc.totalFloors) {
+      throw new ContentValidationError(
+        'scenarios.yaml',
+        `scenarios[${i}].relicFloor`,
+        'relicFloor는 totalFloors보다 클 수 없습니다.',
+      );
+    }
+    for (const encId of sc.encounterIds) {
+      if (!encounters.has(encId)) {
+        throw new ContentValidationError(
+          'scenarios.yaml',
+          `scenarios[${i}].encounterIds`,
+          `존재하지 않는 조우 참조입니다: "${encId}"`,
+        );
+      }
+    }
+  }
+
   return {
-    version: `${statusesDoc.version}.${skillsDoc.version}.${enemiesDoc.version}.${itemsDoc.version}`,
+    version: `${statusesDoc.version}.${skillsDoc.version}.${enemiesDoc.version}.${itemsDoc.version}.${scenariosDoc.version}`,
     statuses,
     skills,
     enemies,
     items,
+    encounters,
+    scenarios,
   };
 }

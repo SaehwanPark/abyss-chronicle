@@ -65,6 +65,16 @@ export interface GroundItem {
   readonly pos: Coord;
 }
 
+/** 층 내 선택적 지역 조우 */
+export interface FloorEncounter {
+  readonly id: string;
+  readonly defId: string;
+  readonly name: string;
+  readonly description: string;
+  readonly pos: Coord;
+  readonly resolved: boolean;
+}
+
 /** 활성 상태 이상 */
 export interface ActiveStatus {
   readonly statusId: string;
@@ -129,6 +139,8 @@ export interface FloorState {
   readonly map: DungeonMap;
   readonly enemies: readonly Actor[];
   readonly groundItems: readonly GroundItem[];
+  readonly encounters: readonly FloorEncounter[];
+  readonly relicPos?: Coord | undefined;
   readonly explored: readonly (readonly boolean[])[];
 }
 
@@ -249,6 +261,17 @@ export type GameEvent =
       readonly itemId: string;
       readonly itemName: string;
     }
+  | {
+      readonly type: 'relic_collected';
+      readonly relicName: string;
+    }
+  | {
+      readonly type: 'encounter_resolved';
+      readonly encounterId: string;
+      readonly encounterName: string;
+      readonly choiceId: string;
+      readonly choiceLabel: string;
+    }
   | { readonly type: 'victory_escaped'; readonly turn: number }
   | { readonly type: 'defeat_slain'; readonly turn: number };
 
@@ -268,6 +291,10 @@ export type GameAction =
       readonly type: 'use_skill';
       readonly skillId: string;
       readonly target?: Coord | undefined;
+    }
+  | {
+      readonly type: 'interact';
+      readonly choiceId?: string | undefined;
     };
 
 /** 명령 거부 사유 */
@@ -290,6 +317,8 @@ export type RejectionReason =
   | 'no_target'
   | 'out_of_range'
   | 'no_line_of_sight'
+  | 'objective_incomplete'
+  | 'no_encounter_here'
   | 'invalid_command';
 
 /** 명령 거부 결과 (턴과 RNG를 소비하지 않음) */
@@ -308,6 +337,11 @@ export interface GameState {
   readonly rng: RngState;
   readonly turn: number;
   readonly status: GameStatus;
+  readonly scenarioId: string;
+  readonly scenarioName: string;
+  readonly relicRequired: boolean;
+  readonly relicCollected: boolean;
+  readonly relicName: string;
   readonly totalFloors: number;
   readonly currentFloor: number;
   readonly floors: readonly FloorState[];

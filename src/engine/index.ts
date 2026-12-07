@@ -34,6 +34,7 @@ export {
   type Coord,
   type Direction,
   type DungeonMap,
+  type FloorEncounter,
   type FloorState,
   type GameAction,
   type GameEvent,

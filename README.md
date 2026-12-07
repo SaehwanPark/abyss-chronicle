@@ -4,7 +4,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 [한국어 README](README.ko.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md)
 
-**Status: v0.3.0 (Phase 2 — Tactical Depth).** YAML-defined skills, status effects, ranged combat, knockback, and tactical terrain hazards are implemented across engine, browser, CLI, and MCP.
+**Status: v0.4.0 (Phase 3 — Scenarios & Missions).** Implements the relic-recovery scenario (`crypt_relic`), objective gating, and optional tactical encounters with meaningful tradeoffs.
 
 ## Build and Play
 

@@ -50,6 +50,18 @@ items:
     minDepth: 1
     description: 회복
 `;
+    const baseScenarios = `
+version: 1
+scenarios:
+  - id: crypt_relic
+    name: 테스트 시나리오
+    description: 테스트
+    totalFloors: 1
+    relicFloor: 1
+    relicName: 성배
+    encounterIds: []
+encounters: []
+`;
 
     // 존재하지 않는 상태 이상 참조
     const missingStatusSkills = `
@@ -75,6 +87,7 @@ skills:
         skillsYaml: missingStatusSkills,
         enemiesYaml: baseEnemies,
         itemsYaml: baseItems,
+        scenariosYaml: baseScenarios,
       }),
     ).toThrowError(ContentValidationError);
 
@@ -84,6 +97,7 @@ skills:
         skillsYaml: missingStatusSkills,
         enemiesYaml: baseEnemies,
         itemsYaml: baseItems,
+        scenariosYaml: baseScenarios,
       });
     } catch (err) {
       expect(err).toBeInstanceOf(ContentValidationError);
@@ -114,6 +128,7 @@ skills:
         skillsYaml: selfKnockbackSkills,
         enemiesYaml: baseEnemies,
         itemsYaml: baseItems,
+        scenariosYaml: baseScenarios,
       }),
     ).toThrowError(ContentValidationError);
   });

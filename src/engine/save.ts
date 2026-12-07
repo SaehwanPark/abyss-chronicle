@@ -74,6 +74,15 @@ const TileKindSchema = z.enum([
   'spike_trap',
 ]);
 
+const FloorEncounterSchema = z.object({
+  id: z.string(),
+  defId: z.string(),
+  name: z.string(),
+  description: z.string(),
+  pos: CoordSchema,
+  resolved: z.boolean(),
+});
+
 const FloorStateSchema = z.object({
   depth: z.number().int().min(1),
   map: z.object({
@@ -92,6 +101,8 @@ const FloorStateSchema = z.object({
       pos: CoordSchema,
     }),
   ),
+  encounters: z.array(FloorEncounterSchema),
+  relicPos: CoordSchema.optional(),
   explored: z.array(z.array(z.boolean())),
 });
 
@@ -106,6 +117,11 @@ const SaveStateSchema = z.object({
   }),
   turn: z.number().int().min(0),
   status: z.enum(['playing', 'victory', 'defeat']),
+  scenarioId: z.string(),
+  scenarioName: z.string(),
+  relicRequired: z.boolean(),
+  relicCollected: z.boolean(),
+  relicName: z.string(),
   totalFloors: z.number().int().min(1),
   currentFloor: z.number().int().min(1),
   floors: z.array(FloorStateSchema).min(1),
