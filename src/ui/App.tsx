@@ -58,7 +58,7 @@ function formatEvent(event: GameEvent): string {
     case 'xp_gained':
       return `경험치 +${event.amount} 획득 (누적 ${event.totalXp}).`;
     case 'leveled_up':
-      return `레벨 업! Lv.${event.newLevel} 달성 (최대 HP +${event.maxHpBonus}, 공격력 +${event.attackBonus}).`;
+      return `레벨 업! Lv.${event.newLevel} 달성 (최대 HP +${event.maxHpBonus}, 공격력 +${event.attackBonus}, HP/MP/STA 완전 회복).`;
     case 'floor_changed':
       return `지하 ${event.fromFloor}층에서 지하 ${event.toFloor}층으로 이동했습니다.`;
     case 'item_picked_up':
@@ -329,7 +329,11 @@ export function App() {
       const multi = sessionRef.current.stepTowards(coord);
       setObservation(multi.observation);
       if (multi.stoppedReason === 'new_threat_spotted') {
-        setStatusMessage('새로운 적을 발견하여 이동을 멈췄습니다!');
+        setStatusMessage(
+          multi.stepsTaken === 0
+            ? '주변에 적이 있어 원거리 자동 이동을 시작하지 않았습니다.'
+            : '새로운 적을 발견하여 이동을 멈췄습니다!',
+        );
       } else if (multi.stoppedReason === 'took_damage') {
         setStatusMessage('공격을 받아 이동을 멈췄습니다!');
       } else if (multi.stoppedReason === 'unreachable') {
