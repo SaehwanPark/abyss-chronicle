@@ -150,6 +150,7 @@ export function App() {
   );
   const [runSeq, setRunSeq] = useState(1);
   const [transitionSeq, setTransitionSeq] = useState(0);
+  const [lastEvents, setLastEvents] = useState<readonly GameEvent[]>([]);
   const [isAutoStepping, setIsAutoStepping] = useState(false);
   const transitionSeqRef = useRef(0);
   const isPresentingRef = useRef(false);
@@ -292,6 +293,7 @@ export function App() {
 
     transitionSeqRef.current += 1;
     isPresentingRef.current = true;
+    setLastEvents(result.events);
     setTransitionSeq(transitionSeqRef.current);
   }, []);
 
@@ -320,6 +322,7 @@ export function App() {
       if (outcome.events.length > 0) {
         transitionSeqRef.current += 1;
         isPresentingRef.current = true;
+        setLastEvents(outcome.events);
         setTransitionSeq(transitionSeqRef.current);
       }
       return;
@@ -328,6 +331,7 @@ export function App() {
     autoCursorRef.current = outcome.cursor;
     transitionSeqRef.current += 1;
     isPresentingRef.current = true;
+    setLastEvents(outcome.events);
     setTransitionSeq(transitionSeqRef.current);
   }, [formatAutoStopMessage]);
 
@@ -431,6 +435,7 @@ export function App() {
     cancelAutoAction();
     isPresentingRef.current = false;
     transitionSeqRef.current = 0;
+    setLastEvents([]);
     setTransitionSeq(0);
     setRunSeq((s) => s + 1);
     setTargetingSkill(null);
@@ -451,6 +456,7 @@ export function App() {
       cancelAutoAction();
       isPresentingRef.current = false;
       transitionSeqRef.current = 0;
+      setLastEvents([]);
       setTransitionSeq(0);
       setRunSeq((s) => s + 1);
       setSeedInput(cleanSeed);
@@ -763,6 +769,7 @@ export function App() {
             observation={observation}
             sceneKey={`run-${runSeq}-f${observation.currentFloor}`}
             transitionSeq={transitionSeq}
+            lastEvents={lastEvents}
             isAutoStepping={isAutoStepping}
             reducedMotion={reducedMotion}
             previewPath={previewPath}

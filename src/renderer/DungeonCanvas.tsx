@@ -4,6 +4,7 @@ import {
   Container,
   Graphics,
   Sprite,
+  Text,
   Texture,
 } from 'pixi.js';
 import { useEffect, useRef, useState } from 'react';
@@ -50,6 +51,7 @@ interface DungeonCanvasProps {
   readonly observation: PlayerObservation;
   readonly sceneKey?: string;
   readonly transitionSeq?: number;
+  readonly lastEvents?: readonly GameEvent[];
   readonly isAutoStepping?: boolean;
   readonly reducedMotion?: boolean;
   readonly previewPath: readonly Coord[];
@@ -76,6 +78,53 @@ interface PooledTileCell {
   bg: Sprite;
   feature: Sprite;
 }
+
+type ActiveFx =
+  | {
+      kind: 'lunge';
+      target: Container;
+      baseX: number;
+      baseY: number;
+      dx: number;
+      dy: number;
+      startTime: number;
+      durationMs: number;
+    }
+  | {
+      kind: 'flash';
+      target: Container;
+      startTime: number;
+      durationMs: number;
+    }
+  | {
+      kind: 'projectile';
+      node: Graphics;
+      startX: number;
+      startY: number;
+      targetX: number;
+      targetY: number;
+      startTime: number;
+      durationMs: number;
+    }
+  | {
+      kind: 'float_text';
+      node: Text;
+      startY: number;
+      startTime: number;
+      durationMs: number;
+    }
+  | {
+      kind: 'death_fade';
+      node: Container;
+      startTime: number;
+      durationMs: number;
+    }
+  | {
+      kind: 'ring_burst';
+      node: Graphics;
+      startTime: number;
+      durationMs: number;
+    };
 
 async function preloadDcssTextures(): Promise<Map<TextureKey, Texture>> {
   const entries = Object.entries(DCSS_TEXTURE_PATHS) as [TextureKey, string][];
@@ -136,6 +185,7 @@ export function DungeonCanvas({
   observation,
   sceneKey = 'default',
   transitionSeq = 0,
+  lastEvents = [],
   isAutoStepping = false,
   reducedMotion = false,
   previewPath,
@@ -157,8 +207,11 @@ export function DungeonCanvas({
   const itemLayerRef = useRef<Container | null>(null);
   const pathLayerRef = useRef<Graphics | null>(null);
   const actorLayerRef = useRef<Container | null>(null);
+  const fxLayerRef = useRef<Container | null>(null);
   const actorContainersRef = useRef<Map<string, Container>>(new Map());
   const actorTweensRef = useRef<Map<string, SpriteTween>>(new Map());
+  const activeEffectsRef = useRef<ActiveFx[]>([]);
+  const lastFxSeqRef = useRef<number>(0);
   const lastSceneKeyRef = useRef<string>(sceneKey);
   const animSpeedRef = useRef<AnimationSpeed>(animationSpeed);
   const reducedMotionRef = useRef<boolean>(reducedMotion);
@@ -227,17 +280,20 @@ export function DungeonCanvas({
         const itemLayer = new Container();
         const pathLayer = new Graphics();
         const actorLayer = new Container();
+        const fxLayer = new Container();
 
         app.stage.addChild(mapLayer);
         app.stage.addChild(itemLayer);
         app.stage.addChild(pathLayer);
         app.stage.addChild(actorLayer);
+        app.stage.addChild(fxLayer);
 
         appRef.current = app;
         mapLayerRef.current = mapLayer;
         itemLayerRef.current = itemLayer;
         pathLayerRef.current = pathLayer;
         actorLayerRef.current = actorLayer;
+        fxLayerRef.current = fxLayer;
 
         app.ticker.add(() => {
           const now = performance.now();
@@ -269,6 +325,76 @@ export function DungeonCanvas({
           ) {
             flushPresentation(pendingPresentationRef.current.seq);
           }
+
+          // 전투/환경 비차단 이펙트 업데이트
+          if (activeEffectsRef.current.length > 0) {
+            const remaining: ActiveFx[] = [];
+            for (const fx of activeEffectsRef.current) {
+              const t = Math.min(1, (now - fx.startTime) / fx.durationMs);
+              if (fx.kind === 'lunge') {
+                if (fx.target.destroyed) continue;
+                const bell = Math.sin(t * Math.PI);
+                fx.target.x = fx.baseX + fx.dx * bell;
+                fx.target.y = fx.baseY + fx.dy * bell;
+                if (t >= 1) {
+                  fx.target.x = fx.baseX;
+                  fx.target.y = fx.baseY;
+                } else {
+                  remaining.push(fx);
+                }
+              } else if (fx.kind === 'flash') {
+                if (fx.target.destroyed) continue;
+                fx.target.tint = t < 1 ? 0xff6b6b : 0xffffff;
+                if (t < 1) remaining.push(fx);
+              } else if (fx.kind === 'projectile') {
+                if (fx.node.destroyed) continue;
+                fx.node.x = fx.startX + (fx.targetX - fx.startX) * t;
+                fx.node.y = fx.startY + (fx.targetY - fx.startY) * t;
+                if (t >= 1) {
+                  fx.node.parent?.removeChild(fx.node);
+                  fx.node.destroy();
+                } else {
+                  remaining.push(fx);
+                }
+              } else if (fx.kind === 'float_text') {
+                if (fx.node.destroyed) continue;
+                fx.node.y = fx.startY - 18 * t;
+                fx.node.alpha = 1 - Math.pow(t, 2);
+                if (t >= 1) {
+                  fx.node.parent?.removeChild(fx.node);
+                  fx.node.destroy();
+                } else {
+                  remaining.push(fx);
+                }
+              } else if (fx.kind === 'death_fade') {
+                if (fx.node.destroyed) continue;
+                fx.node.alpha = 1 - t;
+                const scale = 1 - 0.25 * t;
+                fx.node.scale.set(scale);
+                if (t >= 1) {
+                  fx.node.parent?.removeChild(fx.node);
+                  fx.node.destroy({
+                    children: true,
+                    texture: false,
+                    textureSource: false,
+                  });
+                } else {
+                  remaining.push(fx);
+                }
+              } else if (fx.kind === 'ring_burst') {
+                if (fx.node.destroyed) continue;
+                fx.node.scale.set(0.5 + 1.4 * t);
+                fx.node.alpha = 1 - t;
+                if (t >= 1) {
+                  fx.node.parent?.removeChild(fx.node);
+                  fx.node.destroy();
+                } else {
+                  remaining.push(fx);
+                }
+              }
+            }
+            activeEffectsRef.current = remaining;
+          }
         });
 
         setRendererState((prev) => ({
@@ -295,6 +421,8 @@ export function DungeonCanvas({
       itemLayerRef.current = null;
       pathLayerRef.current = null;
       actorLayerRef.current = null;
+      fxLayerRef.current = null;
+      activeEffectsRef.current = [];
       actorContainersRef.current.clear();
       actorTweensRef.current.clear();
       texturesRef.current.clear();
@@ -465,15 +593,25 @@ export function DungeonCanvas({
     }
   }, [previewPath, hoverTile, readyVersion]);
 
-  // 액터 렌더링 및 보간
+  // 액터 렌더링, 보간 및 이벤트 기반 전투/환경 이펙트
   useEffect(() => {
     const actorLayer = actorLayerRef.current;
-    if (readyVersion === 0 || !actorLayer) return;
+    const fxLayer = fxLayerRef.current;
+    if (readyVersion === 0 || !actorLayer || !fxLayer) return;
 
     const sceneChanged = lastSceneKeyRef.current !== sceneKey;
     if (sceneChanged) {
       lastSceneKeyRef.current = sceneKey;
+      lastFxSeqRef.current = 0;
       actorTweensRef.current.clear();
+      activeEffectsRef.current = [];
+      for (const child of fxLayer.removeChildren()) {
+        child.destroy({
+          children: true,
+          texture: false,
+          textureSource: false,
+        });
+      }
       for (const [id, container] of actorContainersRef.current.entries()) {
         actorLayer.removeChild(container);
         container.destroy({
@@ -543,16 +681,210 @@ export function DungeonCanvas({
       }
     }
 
+    const shouldPlayFx =
+      !sceneChanged &&
+      !reducedMotionRef.current &&
+      animSpeedRef.current !== 'instant' &&
+      transitionSeq > 0 &&
+      transitionSeq !== lastFxSeqRef.current;
+    const fxScale = animSpeedRef.current === 'fast' ? 0.5 : 1;
+
+    const diedPositions = new Map<string, { x: number; y: number }>();
+    const diedIds = new Set<string>();
+    if (shouldPlayFx) {
+      for (const ev of lastEvents) {
+        if (ev.type === 'actor_died') {
+          diedIds.add(ev.actorId);
+        }
+      }
+    }
+
     for (const [id, container] of actorContainersRef.current.entries()) {
       if (!activeIds.has(id)) {
         actorLayer.removeChild(container);
-        container.destroy({
-          children: true,
-          texture: false,
-          textureSource: false,
-        });
+        if (shouldPlayFx && diedIds.has(id)) {
+          diedPositions.set(id, { x: container.x, y: container.y });
+          fxLayer.addChild(container);
+          activeEffectsRef.current.push({
+            kind: 'death_fade',
+            node: container,
+            startTime: now,
+            durationMs: Math.round(160 * fxScale),
+          });
+        } else {
+          container.destroy({
+            children: true,
+            texture: false,
+            textureSource: false,
+          });
+        }
         actorContainersRef.current.delete(id);
         actorTweensRef.current.delete(id);
+      }
+    }
+
+    if (shouldPlayFx) {
+      lastFxSeqRef.current = transitionSeq;
+
+      const spawnFloatText = (
+        x: number,
+        y: number,
+        label: string,
+        color: number,
+        durationMs = Math.round(420 * fxScale),
+      ) => {
+        const text = new Text({
+          text: label,
+          style: {
+            fontSize: 12,
+            fontWeight: 'bold',
+            fill: color,
+            stroke: { color: 0x07090d, width: 3 },
+          },
+        });
+        text.x = x + TILE_SIZE / 2 - text.width / 2;
+        text.y = y - 2;
+        fxLayer.addChild(text);
+        activeEffectsRef.current.push({
+          kind: 'float_text',
+          node: text,
+          startY: text.y,
+          startTime: now,
+          durationMs,
+        });
+      };
+
+      const findActorPos = (id: string): { x: number; y: number } | null => {
+        const c = actorContainersRef.current.get(id);
+        if (c) return { x: c.x, y: c.y };
+        return diedPositions.get(id) ?? null;
+      };
+
+      for (const ev of lastEvents) {
+        if (ev.type === 'attacked') {
+          const attackerPos = findActorPos(ev.attackerId);
+          const targetPos = findActorPos(ev.targetId);
+          const attackerContainer = actorContainersRef.current.get(
+            ev.attackerId,
+          );
+          const targetContainer = actorContainersRef.current.get(ev.targetId);
+
+          if (attackerPos && targetPos) {
+            if (ev.isRanged) {
+              const bolt = new Graphics();
+              bolt.circle(0, 0, 4).fill(0xebcb8b);
+              bolt.circle(0, 0, 2).fill(0xffffff);
+              bolt.x = attackerPos.x + TILE_SIZE / 2;
+              bolt.y = attackerPos.y + TILE_SIZE / 2;
+              fxLayer.addChild(bolt);
+              activeEffectsRef.current.push({
+                kind: 'projectile',
+                node: bolt,
+                startX: bolt.x,
+                startY: bolt.y,
+                targetX: targetPos.x + TILE_SIZE / 2,
+                targetY: targetPos.y + TILE_SIZE / 2,
+                startTime: now,
+                durationMs: Math.round(140 * fxScale),
+              });
+            } else if (
+              attackerContainer &&
+              !actorTweensRef.current.has(ev.attackerId)
+            ) {
+              const dx = Math.sign(targetPos.x - attackerPos.x) * 10;
+              const dy = Math.sign(targetPos.y - attackerPos.y) * 10;
+              if (dx !== 0 || dy !== 0) {
+                activeEffectsRef.current.push({
+                  kind: 'lunge',
+                  target: attackerContainer,
+                  baseX: attackerContainer.x,
+                  baseY: attackerContainer.y,
+                  dx,
+                  dy,
+                  startTime: now,
+                  durationMs: Math.round(120 * fxScale),
+                });
+              }
+            }
+          }
+
+          if (targetContainer && ev.damage > 0) {
+            activeEffectsRef.current.push({
+              kind: 'flash',
+              target: targetContainer,
+              startTime: now,
+              durationMs: Math.round(80 * fxScale),
+            });
+          }
+          if (targetPos) {
+            spawnFloatText(
+              targetPos.x,
+              targetPos.y,
+              ev.damage > 0 ? `-${ev.damage}` : '0',
+              ev.targetId === 'player' ? 0xbf616a : 0xebcb8b,
+            );
+          }
+        } else if (ev.type === 'status_ticked' && ev.damage > 0) {
+          const pos = findActorPos(ev.targetId);
+          const targetContainer = actorContainersRef.current.get(ev.targetId);
+          if (targetContainer) {
+            activeEffectsRef.current.push({
+              kind: 'flash',
+              target: targetContainer,
+              startTime: now,
+              durationMs: Math.round(70 * fxScale),
+            });
+          }
+          if (pos) {
+            spawnFloatText(pos.x, pos.y, `-${ev.damage}`, 0xa3be8c);
+          }
+        } else if (ev.type === 'terrain_triggered' && ev.damage > 0) {
+          const pos = findActorPos(ev.actorId);
+          const targetContainer = actorContainersRef.current.get(ev.actorId);
+          if (targetContainer) {
+            activeEffectsRef.current.push({
+              kind: 'flash',
+              target: targetContainer,
+              startTime: now,
+              durationMs: Math.round(75 * fxScale),
+            });
+          }
+          if (pos) {
+            spawnFloatText(pos.x, pos.y, `-${ev.damage}`, 0xd08770);
+          }
+        } else if (
+          (ev.type === 'rested' || ev.type === 'item_used') &&
+          ev.healed > 0
+        ) {
+          const pos = findActorPos('player');
+          if (pos) {
+            spawnFloatText(pos.x, pos.y, `+${ev.healed}`, 0xa3be8c);
+          }
+        } else if (ev.type === 'leveled_up') {
+          const pos = findActorPos('player');
+          if (pos) {
+            const ring = new Graphics();
+            ring
+              .circle(0, 0, TILE_SIZE / 2)
+              .stroke({ width: 2.5, color: 0xebcb8b });
+            ring.x = pos.x + TILE_SIZE / 2;
+            ring.y = pos.y + TILE_SIZE / 2;
+            fxLayer.addChild(ring);
+            activeEffectsRef.current.push({
+              kind: 'ring_burst',
+              node: ring,
+              startTime: now,
+              durationMs: Math.round(360 * fxScale),
+            });
+            spawnFloatText(
+              pos.x,
+              pos.y - 6,
+              `Lv.${ev.newLevel}!`,
+              0xebcb8b,
+              Math.round(500 * fxScale),
+            );
+          }
+        }
       }
     }
 
@@ -578,7 +910,14 @@ export function DungeonCanvas({
         pendingPresentationRef.current = { seq: transitionSeq, timerId };
       }
     }
-  }, [observation, sceneKey, transitionSeq, isAutoStepping, readyVersion]);
+  }, [
+    observation,
+    sceneKey,
+    transitionSeq,
+    lastEvents,
+    isAutoStepping,
+    readyVersion,
+  ]);
 
   function coordFromPointerEvent(
     e: React.MouseEvent<HTMLDivElement>,
