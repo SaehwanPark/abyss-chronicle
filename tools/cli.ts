@@ -1,4 +1,5 @@
 import { GameSession, type PlayerObservation } from '../src/application/session.ts';
+import { getNodeContentPack } from '../src/content/nodePack.ts';
 import type { Direction, GameAction } from '../src/engine/index.ts';
 
 function renderAsciiMap(obs: PlayerObservation): string {
@@ -88,7 +89,7 @@ function main(): void {
     }
   }
 
-  const session = new GameSession(seed);
+  const session = new GameSession(seed, getNodeContentPack());
   const tokens = commandsRaw
     ? commandsRaw.split(',').map((s) => s.trim()).filter(Boolean)
     : [];

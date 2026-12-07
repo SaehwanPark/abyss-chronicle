@@ -190,6 +190,36 @@ export function DungeonCanvas({
               .rect(px + 5, py + 6 + step * 5, 8 + step * 4, 3)
               .fill(isVisible ? 0xa3be8c : 0x5c6e4e);
           }
+        } else if (tile === 'fire_trap') {
+          mapLayer
+            .rect(px, py, TILE_SIZE, TILE_SIZE)
+            .fill(isVisible ? 0x3b1f1c : 0x211210);
+          mapLayer
+            .circle(px + TILE_SIZE / 2, py + TILE_SIZE / 2, 7)
+            .fill(isVisible ? 0xd08770 : 0x73493c);
+        } else if (tile === 'poison_cloud') {
+          mapLayer
+            .rect(px, py, TILE_SIZE, TILE_SIZE)
+            .fill(isVisible ? 0x1d2e22 : 0x111a14);
+          mapLayer
+            .circle(px + TILE_SIZE / 2 - 3, py + TILE_SIZE / 2, 6)
+            .fill({ color: 0xa3be8c, alpha: isVisible ? 0.65 : 0.35 });
+          mapLayer
+            .circle(px + TILE_SIZE / 2 + 4, py + TILE_SIZE / 2 + 2, 5)
+            .fill({ color: 0x8fbcbb, alpha: isVisible ? 0.55 : 0.3 });
+        } else if (tile === 'spike_trap') {
+          mapLayer
+            .rect(px, py, TILE_SIZE, TILE_SIZE)
+            .fill(isVisible ? 0x2a242c : 0x181519);
+          mapLayer
+            .rect(px + 7, py + 7, 4, 4)
+            .fill(isVisible ? 0xd8dee9 : 0x6b707a);
+          mapLayer
+            .rect(px + 17, py + 7, 4, 4)
+            .fill(isVisible ? 0xd8dee9 : 0x6b707a);
+          mapLayer
+            .rect(px + 12, py + 16, 4, 4)
+            .fill(isVisible ? 0xd8dee9 : 0x6b707a);
         } else {
           mapLayer
             .rect(px, py, TILE_SIZE, TILE_SIZE)
@@ -283,14 +313,26 @@ export function DungeonCanvas({
           });
           gfx.circle(10, 11, 2).fill(0xbf616a);
           gfx.circle(18, 11, 2).fill(0xbf616a);
-        } else if (actor.kind === 'skeleton') {
+        } else if (actor.kind === 'skeleton' || actor.kind === 'skeleton_mage') {
           gfx.circle(TILE_SIZE / 2, TILE_SIZE / 2, 9).fill(0xd8dee9);
           gfx.circle(TILE_SIZE / 2, TILE_SIZE / 2, 9).stroke({
             width: 1.5,
-            color: 0x4c566a,
+            color: actor.kind === 'skeleton_mage' ? 0xb48ead : 0x4c566a,
           });
-          gfx.circle(11, 12, 2).fill(0x0b0e14);
-          gfx.circle(17, 12, 2).fill(0x0b0e14);
+          gfx.circle(11, 12, 2).fill(
+            actor.kind === 'skeleton_mage' ? 0xd08770 : 0x0b0e14,
+          );
+          gfx.circle(17, 12, 2).fill(
+            actor.kind === 'skeleton_mage' ? 0xd08770 : 0x0b0e14,
+          );
+        } else if (actor.kind === 'goblin_archer') {
+          gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).fill(0xd08770);
+          gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).stroke({
+            width: 1.5,
+            color: 0xa3be8c,
+          });
+          gfx.circle(10, 12, 2).fill(0xeceff4);
+          gfx.circle(18, 12, 2).fill(0xeceff4);
         } else {
           gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).fill(0xbf616a);
           gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).stroke({

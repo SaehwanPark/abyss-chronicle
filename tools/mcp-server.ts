@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { GameActionSchema, GameSession } from '../src/application/session.ts';
+import { getNodeContentPack } from '../src/content/nodePack.ts';
 
 const sessions = new Map<string, GameSession>();
 let nextSessionCounter = 1;
@@ -70,7 +71,7 @@ export function createAbyssMcpServer(): McpServer {
     async ({ seed }) => {
       const sessionId = `session-${nextSessionCounter}`;
       nextSessionCounter += 1;
-      const session = new GameSession(seed);
+      const session = new GameSession(seed, getNodeContentPack());
       sessions.set(sessionId, session);
       return {
         content: [

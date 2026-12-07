@@ -1,7 +1,18 @@
+import type { ContentPack } from '../content/schema.ts';
 import { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
-import { createRng } from './rng.ts';
+import { createRng, nextFloat, type RngState } from './rng.ts';
+import {
+  applyStatusToActor,
+  applyTerrainEffect,
+  effectiveAttack,
+  effectiveDefense,
+  isActorStunned,
+  resolveKnockback,
+  tickActorStatuses,
+  tickCooldownsAndResources,
+} from './tactics.ts';
 import type {
   Actor,
   Coord,
@@ -20,8 +31,8 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '0.2.0';
-export const SAVE_SCHEMA_VERSION = 1;
+export const ENGINE_VERSION = '0.3.0';
+export const SAVE_SCHEMA_VERSION = 2;
 export const MAX_INVENTORY_SIZE = 12;
 
 function reject(
@@ -31,16 +42,15 @@ function reject(
   return { ok: false, reason, message };
 }
 
-export function effectiveAttack(actor: Actor): number {
-  return actor.attack + (actor.equippedWeapon?.attackBonus ?? 0);
-}
-
-export function effectiveDefense(actor: Actor): number {
-  return actor.defense + (actor.equippedArmor?.defenseBonus ?? 0);
-}
-
-function computeDamage(attacker: Actor, defender: Actor): number {
-  return Math.max(1, effectiveAttack(attacker) - effectiveDefense(defender));
+function computeDamage(
+  attacker: Actor,
+  defender: Actor,
+  content: ContentPack,
+): number {
+  return Math.max(
+    1,
+    effectiveAttack(attacker) - effectiveDefense(defender, content),
+  );
 }
 
 function createEmptyExplored(width: number, height: number): boolean[][] {
@@ -85,6 +95,10 @@ function awardXp(
       maxHp: updated.maxHp + maxHpBonus,
       hp: Math.min(updated.maxHp + maxHpBonus, updated.hp + maxHpBonus),
       attack: updated.attack + attackBonus,
+      maxStamina: updated.maxStamina + 1,
+      stamina: updated.maxStamina + 1,
+      maxMana: updated.maxMana + 1,
+      mana: updated.maxMana + 1,
       nextLevelXp: newLevel * 30,
     };
     events.push({
@@ -98,13 +112,17 @@ function awardXp(
   return updated;
 }
 
-/** 주어진 시드로 다층(기본 3층) 던전 런 상태를 생성합니다. */
-export function createNewRun(seed: string, totalFloors = 3): GameState {
+/** 주어진 시드와 콘텐츠 팩으로 다층(기본 3층) 던전 런 상태를 생성합니다. */
+export function createNewRun(
+  seed: string,
+  content: ContentPack,
+  totalFloors = 3,
+): GameState {
   let rng = createRng(seed);
   const floors: FloorState[] = [];
 
   for (let depth = 1; depth <= totalFloors; depth += 1) {
-    const generated = generateFloor(rng, depth, totalFloors);
+    const generated = generateFloor(rng, content, depth, totalFloors);
     rng = generated.nextRng;
     floors.push({
       depth,
@@ -119,29 +137,41 @@ export function createNewRun(seed: string, totalFloors = 3): GameState {
   }
 
   const firstFloor = floors[0]!;
+  const starterPotionDef = content.items.get('healing_potion');
+  const starterInventory: ItemInstance[] = starterPotionDef
+    ? [
+        {
+          id: 'starter-potion',
+          defId: starterPotionDef.id,
+          name: starterPotionDef.name,
+          kind: starterPotionDef.kind,
+          healAmount: starterPotionDef.healAmount,
+          description: starterPotionDef.description,
+        },
+      ]
+    : [];
+
   const player: Actor = {
     id: 'player',
     kind: 'player',
     name: '모험가',
     pos: firstFloor.map.startPos,
-    hp: 26,
-    maxHp: 26,
+    hp: 28,
+    maxHp: 28,
+    stamina: 10,
+    maxStamina: 10,
+    mana: 10,
+    maxMana: 10,
     attack: 5,
     defense: 1,
     fovRadius: 7,
     level: 1,
     xp: 0,
     nextLevelXp: 30,
-    inventory: [
-      {
-        id: 'starter-potion',
-        defId: 'healing_potion',
-        name: '치유 물약',
-        kind: 'consumable',
-        healAmount: 10,
-        description: 'HP를 10 회복합니다.',
-      },
-    ],
+    skills: ['shield_bash', 'firebolt', 'poison_dart', 'iron_guard'],
+    cooldowns: {},
+    statuses: [],
+    inventory: starterInventory,
     equippedWeapon: null,
     equippedArmor: null,
   };
@@ -155,6 +185,7 @@ export function createNewRun(seed: string, totalFloors = 3): GameState {
   return {
     version: ENGINE_VERSION,
     schemaVersion: SAVE_SCHEMA_VERSION,
+    contentVersion: content.version,
     seed,
     rng,
     turn: 0,
@@ -171,6 +202,7 @@ export function createNewRun(seed: string, totalFloors = 3): GameState {
 /** 현재 층의 적 턴을 ID 순으로 결정적 실행합니다. */
 function runEnemyTurns(
   state: GameState,
+  content: ContentPack,
   turnEvents: GameEvent[],
 ): { player: Actor; enemies: Actor[]; status: GameState['status'] } {
   const floor = getCurrentFloorState(state);
@@ -179,8 +211,31 @@ function runEnemyTurns(
   let status: GameState['status'] = state.status;
 
   for (let i = 0; i < enemies.length; i += 1) {
-    const enemy = enemies[i];
+    let enemy = enemies[i];
     if (!enemy || enemy.hp <= 0 || status !== 'playing') continue;
+
+    // 상태 이상 틱 처리
+    enemy = tickActorStatuses(enemy, content, turnEvents);
+    enemies[i] = enemy;
+    if (enemy.hp <= 0) {
+      turnEvents.push({
+        type: 'actor_died',
+        actorId: enemy.id,
+        actorName: enemy.name,
+        byActorId: 'status',
+      });
+      player = awardXp(player, enemy.xpValue ?? 10, turnEvents);
+      continue;
+    }
+
+    if (isActorStunned(enemy, content)) {
+      turnEvents.push({
+        type: 'actor_stunned',
+        actorId: enemy.id,
+        actorName: enemy.name,
+      });
+      continue;
+    }
 
     const dist = chebyshevDistance(enemy.pos, player.pos);
     const seesPlayer =
@@ -195,9 +250,18 @@ function runEnemyTurns(
       continue;
     }
 
-    if (seesPlayer && dist === 1) {
-      const damage = computeDamage(enemy, player);
-      const nextHp = Math.max(0, player.hp - damage);
+    // 근접 또는 원거리 공격 판정
+    const rangedRange = enemy.rangedRange ?? 0;
+    const canRanged = seesPlayer && dist > 1 && rangedRange >= dist;
+    if (seesPlayer && (dist === 1 || canRanged)) {
+      const rawDmg = canRanged
+        ? Math.max(
+            1,
+            (enemy.rangedDamage ?? enemy.attack) -
+              effectiveDefense(player, content),
+          )
+        : computeDamage(enemy, player, content);
+      const nextHp = Math.max(0, player.hp - rawDmg);
       player = { ...player, hp: nextHp };
       turnEvents.push({
         type: 'attacked',
@@ -205,9 +269,24 @@ function runEnemyTurns(
         attackerName: enemy.name,
         targetId: player.id,
         targetName: player.name,
-        damage,
+        damage: rawDmg,
         targetHpAfter: nextHp,
+        isRanged: canRanged,
       });
+
+      if (
+        nextHp > 0 &&
+        canRanged &&
+        enemy.inflictStatusId &&
+        enemy.inflictDuration
+      ) {
+        player = applyStatusToActor(
+          player,
+          enemy.inflictStatusId,
+          enemy.inflictDuration,
+          turnEvents,
+        );
+      }
 
       if (nextHp <= 0) {
         turnEvents.push({
@@ -257,7 +336,7 @@ function runEnemyTurns(
         !seesPlayer && sameCoord(nextStep, targetPos)
           ? undefined
           : enemies[i]!.lastSeenPlayerPos;
-      enemies[i] = {
+      let movedEnemy: Actor = {
         ...enemies[i]!,
         pos: nextStep,
         lastSeenPlayerPos: clearedLastSeen,
@@ -268,10 +347,26 @@ function runEnemyTurns(
         from,
         to: nextStep,
       });
+      const steppedTile = floor.map.tiles[nextStep.y]?.[nextStep.x] ?? 'floor';
+      movedEnemy = applyTerrainEffect(movedEnemy, steppedTile, turnEvents);
+      if (movedEnemy.hp <= 0) {
+        turnEvents.push({
+          type: 'actor_died',
+          actorId: movedEnemy.id,
+          actorName: movedEnemy.name,
+          byActorId: 'terrain',
+        });
+        player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents);
+      }
+      enemies[i] = movedEnemy;
     }
   }
 
-  return { player, enemies, status };
+  return {
+    player,
+    enemies: enemies.filter((e) => e.hp > 0),
+    status,
+  };
 }
 
 function transitionFloor(
@@ -320,12 +415,13 @@ function transitionFloor(
 }
 
 /**
- * 순수 상태 전이 함수: stepGame(state, action) -> { ok: true, state, events } | GameRejection
+ * 순수 상태 전이 함수: stepGame(state, action, content) -> { ok: true, state, events } | GameRejection
  * 잘못된 입력(거부)은 턴이나 RNG 상태를 절대 변경하지 않습니다.
  */
 export function stepGame(
   state: GameState,
   action: GameAction,
+  content: ContentPack,
 ): GameStepResult {
   if (state.status !== 'playing') {
     return reject('game_over', '게임이 이미 종료되었습니다.');
@@ -333,18 +429,38 @@ export function stepGame(
 
   const floor = getCurrentFloorState(state);
   const turnEvents: GameEvent[] = [];
+  let rng: RngState = state.rng;
   let player = state.player;
   let enemies = [...floor.enemies];
-  let groundItems = [...floor.groundItems];
+  const groundItems = [...floor.groundItems];
+
+  const playerStunned = isActorStunned(player, content);
+  if (playerStunned && action.type !== 'wait') {
+    return reject(
+      'cannot_rest_in_danger',
+      '기절 상태에서는 대기(Space/.)만 할 수 있습니다.',
+    );
+  }
 
   if (action.type === 'wait') {
-    turnEvents.push({ type: 'waited', actorId: player.id });
+    if (playerStunned) {
+      turnEvents.push({
+        type: 'actor_stunned',
+        actorId: player.id,
+        actorName: player.name,
+      });
+    } else {
+      turnEvents.push({ type: 'waited', actorId: player.id });
+    }
   } else if (action.type === 'rest_turn') {
     const enemyInSight = enemies.some(
       (e) => e.hp > 0 && Boolean(state.visible[e.pos.y]?.[e.pos.x]),
     );
     if (enemyInSight) {
-      return reject('cannot_rest_in_danger', '적이 보이는 상태에서는 휴식할 수 없습니다.');
+      return reject(
+        'cannot_rest_in_danger',
+        '적이 보이는 상태에서는 휴식할 수 없습니다.',
+      );
     }
     if (player.hp >= player.maxHp) {
       return reject('already_full_hp', '이미 체력이 가득 차 있습니다.');
@@ -378,7 +494,10 @@ export function stepGame(
       }
       return transitionFloor(state, state.currentFloor + 1, destPos);
     }
-    return reject('not_on_exit', '내려가는 계단이나 탈출 계단 위에 있지 않습니다.');
+    return reject(
+      'not_on_exit',
+      '내려가는 계단이나 탈출 계단 위에 있지 않습니다.',
+    );
   } else if (action.type === 'ascend') {
     if (
       floor.map.stairsUpPos &&
@@ -422,13 +541,21 @@ export function stepGame(
       return reject('item_not_usable', '사용할 수 없는 아이템입니다.');
     }
     const healAmount = item.healAmount ?? 0;
+    const manaAmount = item.manaAmount ?? 0;
     const nextHp = Math.min(player.maxHp, player.hp + healAmount);
     const actualHealed = nextHp - player.hp;
-    const nextInventory = player.inventory.filter((i) => i.id !== item.id);
+    const nextMana = Math.min(player.maxMana, player.mana + manaAmount);
+    const nextStatuses = item.cleansesStatuses
+      ? player.statuses.filter(
+          (s) => s.statusId !== 'poisoned' && s.statusId !== 'burning',
+        )
+      : player.statuses;
     player = {
       ...player,
       hp: nextHp,
-      inventory: nextInventory,
+      mana: nextMana,
+      statuses: nextStatuses,
+      inventory: player.inventory.filter((i) => i.id !== item.id),
     };
     turnEvents.push({
       type: 'item_used',
@@ -485,6 +612,150 @@ export function stepGame(
       itemId: item.id,
       itemName: item.name,
     });
+  } else if (action.type === 'use_skill') {
+    const skillDef = content.skills.get(action.skillId);
+    if (!skillDef || !player.skills.includes(action.skillId)) {
+      return reject('skill_not_found', '보유하지 않았거나 알 수 없는 스킬입니다.');
+    }
+    const cd = player.cooldowns[skillDef.id] ?? 0;
+    if (cd > 0) {
+      return reject(
+        'skill_on_cooldown',
+        `${skillDef.name} 재사용 대기 중입니다 (${cd}턴 남음).`,
+      );
+    }
+    if (player.stamina < skillDef.cost.stamina) {
+      return reject(
+        'insufficient_resource',
+        `스태미나가 부족합니다 (필요: ${skillDef.cost.stamina}).`,
+      );
+    }
+    if (player.mana < skillDef.cost.mana) {
+      return reject(
+        'insufficient_resource',
+        `마나가 부족합니다 (필요: ${skillDef.cost.mana}).`,
+      );
+    }
+
+    let targetIndex = -1;
+    if (skillDef.target !== 'self') {
+      if (!action.target) {
+        return reject('no_target', '스킬 대상을 지정해야 합니다.');
+      }
+      const dist = chebyshevDistance(player.pos, action.target);
+      if (dist === 0 || dist > skillDef.range) {
+        return reject(
+          'out_of_range',
+          `사거리 밖입니다 (최대 사거리: ${skillDef.range}).`,
+        );
+      }
+      if (
+        skillDef.requiresLos &&
+        !hasLineOfSight(floor.map, player.pos, action.target)
+      ) {
+        return reject('no_line_of_sight', '시선이 가로막혀 있습니다.');
+      }
+      targetIndex = enemies.findIndex(
+        (e) => e.hp > 0 && sameCoord(e.pos, action.target!),
+      );
+      if (targetIndex === -1) {
+        return reject('no_target', '지정한 위치에 적이 없습니다.');
+      }
+    }
+
+    // 자원 및 쿨다운 차감 (자원 자연 회복이 턴 말에 1 일어나므로 +1 보정 없이 그대로 차감 후 턴 말 회복)
+    player = {
+      ...player,
+      stamina: player.stamina - skillDef.cost.stamina,
+      mana: player.mana - skillDef.cost.mana,
+      cooldowns: {
+        ...player.cooldowns,
+        [skillDef.id]: skillDef.cooldown + 1,
+      },
+    };
+    turnEvents.push({
+      type: 'skill_used',
+      actorId: player.id,
+      skillId: skillDef.id,
+      skillName: skillDef.name,
+      targetPos: action.target,
+    });
+
+    for (const effect of skillDef.effects) {
+      if (effect.type === 'heal') {
+        const nextHp = Math.min(player.maxHp, player.hp + effect.amount);
+        player = { ...player, hp: nextHp };
+      } else if (effect.type === 'apply_status') {
+        const roll = nextFloat(rng);
+        rng = roll.next;
+        if (roll.value <= effect.probability) {
+          if (skillDef.target === 'self') {
+            player = applyStatusToActor(
+              player,
+              effect.statusId,
+              effect.duration,
+              turnEvents,
+            );
+          } else if (targetIndex !== -1 && enemies[targetIndex]) {
+            enemies[targetIndex] = applyStatusToActor(
+              enemies[targetIndex]!,
+              effect.statusId,
+              effect.duration,
+              turnEvents,
+            );
+          }
+        }
+      } else if (effect.type === 'damage' && targetIndex !== -1 && enemies[targetIndex]) {
+        const target = enemies[targetIndex]!;
+        const base =
+          effect.flatDamage !== undefined
+            ? effect.flatDamage
+            : Math.round(effectiveAttack(player) * (effect.powerMultiplier ?? 1));
+        const dmg = Math.max(1, base - effectiveDefense(target, content));
+        const nextHp = Math.max(0, target.hp - dmg);
+        enemies[targetIndex] = { ...target, hp: nextHp };
+        turnEvents.push({
+          type: 'attacked',
+          attackerId: player.id,
+          attackerName: player.name,
+          targetId: target.id,
+          targetName: target.name,
+          damage: dmg,
+          targetHpAfter: nextHp,
+          isRanged: skillDef.target === 'ranged_enemy',
+        });
+      } else if (effect.type === 'knockback' && targetIndex !== -1 && enemies[targetIndex]) {
+        const target = enemies[targetIndex]!;
+        if (target.hp > 0) {
+          const blocked = [
+            player.pos,
+            ...enemies
+              .filter((e) => e.id !== target.id && e.hp > 0)
+              .map((e) => e.pos),
+          ];
+          enemies[targetIndex] = resolveKnockback(
+            player.pos,
+            target,
+            effect.distance,
+            floor,
+            blocked,
+            turnEvents,
+          );
+        }
+      }
+    }
+
+    if (targetIndex !== -1 && enemies[targetIndex] && enemies[targetIndex]!.hp <= 0) {
+      const dead = enemies[targetIndex]!;
+      turnEvents.push({
+        type: 'actor_died',
+        actorId: dead.id,
+        actorName: dead.name,
+        byActorId: player.id,
+      });
+      enemies = enemies.filter((e) => e.hp > 0);
+      player = awardXp(player, dead.xpValue ?? 10, turnEvents);
+    }
   } else if (action.type === 'move') {
     const dest = offsetCoord(player.pos, action.dir);
     if (!inBounds(floor.map, dest)) {
@@ -500,7 +771,7 @@ export function stepGame(
     );
     if (targetIndex !== -1) {
       const target = enemies[targetIndex]!;
-      const damage = computeDamage(player, target);
+      const damage = computeDamage(player, target, content);
       const nextHp = Math.max(0, target.hp - damage);
       enemies[targetIndex] = { ...target, hp: nextHp };
       turnEvents.push({
@@ -532,12 +803,45 @@ export function stepGame(
         from,
         to: dest,
       });
+      player = applyTerrainEffect(player, destTile, turnEvents);
     }
   } else {
     return reject('invalid_command', '알 수 없는 명령입니다.');
   }
 
+  // 플레이어 상태 이상 틱 및 자원/쿨다운 갱신
+  player = tickActorStatuses(player, content, turnEvents);
+  player = tickCooldownsAndResources(player);
+
   const nextTurn = state.turn + 1;
+  if (player.hp <= 0) {
+    turnEvents.push({
+      type: 'actor_died',
+      actorId: player.id,
+      actorName: player.name,
+      byActorId: 'hazard',
+    });
+    turnEvents.push({ type: 'defeat_slain', turn: nextTurn });
+    const updatedFloor: FloorState = {
+      ...floor,
+      enemies,
+      groundItems,
+    };
+    return {
+      ok: true,
+      state: {
+        ...state,
+        rng,
+        turn: nextTurn,
+        status: 'defeat',
+        player,
+        floors: replaceCurrentFloor(state, updatedFloor),
+        eventLog: [...state.eventLog, ...turnEvents],
+      },
+      events: turnEvents,
+    };
+  }
+
   const visible = computeFov(floor.map, player.pos, player.fovRadius);
   const explored = mergeExplored(floor.explored, visible);
 
@@ -550,13 +854,14 @@ export function stepGame(
 
   const intermediateState: GameState = {
     ...state,
+    rng,
     turn: nextTurn,
     player,
     visible,
     floors: replaceCurrentFloor(state, updatedFloor),
   };
 
-  const enemyOutcome = runEnemyTurns(intermediateState, turnEvents);
+  const enemyOutcome = runEnemyTurns(intermediateState, content, turnEvents);
 
   const finalFloor: FloorState = {
     ...updatedFloor,

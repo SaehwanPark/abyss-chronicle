@@ -258,6 +258,36 @@ button.highlight-btn {
   font-size: 0.75rem;
 }
 
+.status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.status-pill {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #3a2328;
+  border: 1px solid var(--danger);
+  color: #f4c2c2;
+}
+
+.skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skill-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+}
+
 .event-log {
   max-height: 200px;
   overflow-y: auto;

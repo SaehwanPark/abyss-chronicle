@@ -13,18 +13,36 @@ const ItemInstanceSchema = z.object({
   name: z.string(),
   kind: z.enum(['consumable', 'weapon', 'armor']),
   healAmount: z.number().optional(),
+  manaAmount: z.number().optional(),
+  cleansesStatuses: z.boolean().optional(),
   attackBonus: z.number().optional(),
   defenseBonus: z.number().optional(),
   description: z.string(),
 });
 
+const ActiveStatusSchema = z.object({
+  statusId: z.string(),
+  remainingTurns: z.number().int().min(1),
+});
+
 const ActorSchema = z.object({
   id: z.string(),
-  kind: z.enum(['player', 'goblin', 'orc', 'skeleton']),
+  kind: z.enum([
+    'player',
+    'goblin',
+    'goblin_archer',
+    'orc',
+    'skeleton',
+    'skeleton_mage',
+  ]),
   name: z.string(),
   pos: CoordSchema,
   hp: z.number().int().min(0),
   maxHp: z.number().int().min(1),
+  stamina: z.number().int().min(0),
+  maxStamina: z.number().int().min(0),
+  mana: z.number().int().min(0),
+  maxMana: z.number().int().min(0),
   attack: z.number().int(),
   defense: z.number().int(),
   fovRadius: z.number().int().min(1),
@@ -33,6 +51,13 @@ const ActorSchema = z.object({
   nextLevelXp: z.number().int().min(0),
   xpValue: z.number().int().optional(),
   lastSeenPlayerPos: CoordSchema.optional(),
+  rangedRange: z.number().int().optional(),
+  rangedDamage: z.number().int().optional(),
+  inflictStatusId: z.string().optional(),
+  inflictDuration: z.number().int().optional(),
+  skills: z.array(z.string()),
+  cooldowns: z.record(z.number().int()),
+  statuses: z.array(ActiveStatusSchema),
   inventory: z.array(ItemInstanceSchema),
   equippedWeapon: ItemInstanceSchema.nullable(),
   equippedArmor: ItemInstanceSchema.nullable(),
@@ -44,6 +69,9 @@ const TileKindSchema = z.enum([
   'stairs_down',
   'stairs_up',
   'stairs_exit',
+  'fire_trap',
+  'poison_cloud',
+  'spike_trap',
 ]);
 
 const FloorStateSchema = z.object({
@@ -70,6 +98,7 @@ const FloorStateSchema = z.object({
 const SaveStateSchema = z.object({
   version: z.string(),
   schemaVersion: z.number().int(),
+  contentVersion: z.string(),
   seed: z.string().min(1),
   rng: z.object({
     seed: z.string(),

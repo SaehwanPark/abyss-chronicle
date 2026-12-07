@@ -1,0 +1,78 @@
+version: 1
+skills:
+  - id: shield_bash
+    name: 방패 밀치기
+    description: 인접한 적을 강타해 밀쳐내고 높은 확률로 기절시킵니다.
+    target: adjacent_enemy
+    range: 1
+    requiresLos: true
+    cost:
+      stamina: 4
+      mana: 0
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        powerMultiplier: 0.9
+      - type: knockback
+        distance: 1
+      - type: apply_status
+        statusId: stunned
+        duration: 1
+        probability: 0.7
+
+  - id: firebolt
+    name: 화염 탄환
+    description: 시야 내 적에게 화염 구체를 발사해 피해와 화상을 입힙니다.
+    target: ranged_enemy
+    range: 5
+    requiresLos: true
+    cost:
+      stamina: 0
+      mana: 4
+    cooldown: 2
+    effects:
+      - type: damage
+        damageType: fire
+        flatDamage: 7
+      - type: apply_status
+        statusId: burning
+        duration: 3
+        probability: 0.6
+
+  - id: poison_dart
+    name: 독침 사격
+    description: 날카로운 독침을 쏴 적을 중독시킵니다.
+    target: ranged_enemy
+    range: 4
+    requiresLos: true
+    cost:
+      stamina: 3
+      mana: 0
+    cooldown: 2
+    effects:
+      - type: damage
+        damageType: physical
+        flatDamage: 3
+      - type: apply_status
+        statusId: poisoned
+        duration: 4
+        probability: 0.85
+
+  - id: iron_guard
+    name: 철벽 방어
+    description: 자세를 가다듬어 방어력을 높이고 약간의 체력을 회복합니다.
+    target: self
+    range: 0
+    requiresLos: false
+    cost:
+      stamina: 3
+      mana: 0
+    cooldown: 4
+    effects:
+      - type: apply_status
+        statusId: shielded
+        duration: 3
+        probability: 1.0
+      - type: heal
+        amount: 2
