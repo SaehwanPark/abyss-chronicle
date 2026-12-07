@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from 'pixi.js';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
 import type { Coord } from '../engine/index.ts';
 
@@ -10,6 +10,11 @@ export const ANIMATION_DURATION_MS: Record<AnimationSpeed, number> = {
   fast: 35,
   instant: 0,
 };
+
+export type RendererStatus =
+  | { readonly status: 'loading' }
+  | { readonly status: 'ready'; readonly sceneVersion: number }
+  | { readonly status: 'error'; readonly message: string };
 
 interface DungeonCanvasProps {
   readonly observation: PlayerObservation;
@@ -49,10 +54,19 @@ export function DungeonCanvas({
   const actorTweensRef = useRef<Map<string, SpriteTween>>(new Map());
   const animSpeedRef = useRef<AnimationSpeed>(animationSpeed);
 
+  const [rendererState, setRendererState] = useState<RendererStatus>({
+    status: 'loading',
+  });
+
   animSpeedRef.current = animationSpeed;
 
   const widthPx = observation.mapWidth * TILE_SIZE;
   const heightPx = observation.mapHeight * TILE_SIZE;
+  const sizeRef = useRef({ width: widthPx, height: heightPx });
+  sizeRef.current = { width: widthPx, height: heightPx };
+
+  const readyVersion =
+    rendererState.status === 'ready' ? rendererState.sceneVersion : 0;
 
   useEffect(() => {
     const host = containerRef.current;
@@ -60,11 +74,12 @@ export function DungeonCanvas({
 
     let destroyed = false;
     const app = new Application();
+    setRendererState({ status: 'loading' });
 
     void app
       .init({
-        width: widthPx,
-        height: heightPx,
+        width: sizeRef.current.width,
+        height: sizeRef.current.height,
         backgroundColor: 0x0b0e14,
         antialias: false,
         resolution: window.devicePixelRatio || 1,
@@ -72,11 +87,11 @@ export function DungeonCanvas({
       })
       .then(() => {
         if (destroyed) {
-          app.destroy(true);
+          app.destroy(true, { children: true });
           return;
         }
-        host.innerHTML = '';
-        host.appendChild(app.canvas);
+        app.renderer.resize(sizeRef.current.width, sizeRef.current.height);
+        host.replaceChildren(app.canvas);
         app.canvas.style.display = 'block';
         app.canvas.style.cursor = 'pointer';
 
@@ -119,24 +134,46 @@ export function DungeonCanvas({
             }
           }
         });
+
+        setRendererState((prev) => ({
+          status: 'ready',
+          sceneVersion: prev.status === 'ready' ? prev.sceneVersion + 1 : 1,
+        }));
+      })
+      .catch((error: unknown) => {
+        if (destroyed) return;
+        const message =
+          error instanceof Error ? error.message : '알 수 없는 렌더러 오류';
+        setRendererState({ status: 'error', message });
       });
 
     return () => {
       destroyed = true;
+      mapLayerRef.current = null;
+      itemLayerRef.current = null;
+      pathLayerRef.current = null;
+      actorLayerRef.current = null;
       actorGraphicsRef.current.clear();
       actorTweensRef.current.clear();
       if (appRef.current) {
-        appRef.current.destroy(true);
+        appRef.current.destroy(true, { children: true });
         appRef.current = null;
       }
+      host.replaceChildren();
     };
-  }, [widthPx, heightPx]);
+  }, []);
+
+  useEffect(() => {
+    const app = appRef.current;
+    if (!app || readyVersion === 0) return;
+    app.renderer.resize(widthPx, heightPx);
+  }, [widthPx, heightPx, readyVersion]);
 
   // 맵 & 바닥 아이템 렌더링
   useEffect(() => {
     const mapLayer = mapLayerRef.current;
     const itemLayer = itemLayerRef.current;
-    if (!mapLayer || !itemLayer) return;
+    if (readyVersion === 0 || !mapLayer || !itemLayer) return;
 
     mapLayer.clear();
     for (let y = 0; y < observation.mapHeight; y += 1) {
@@ -291,12 +328,12 @@ export function DungeonCanvas({
         .poly([rx, ry - 8, rx + 8, ry, rx, ry + 8, rx - 8, ry])
         .fill({ color: 0xebcb8b, alpha: isVisible ? 1 : 0.6 });
     }
-  }, [observation]);
+  }, [observation, readyVersion]);
 
   // 경로 미리보기 & 호버 하이라이트
   useEffect(() => {
     const pathLayer = pathLayerRef.current;
-    if (!pathLayer) return;
+    if (readyVersion === 0 || !pathLayer) return;
 
     pathLayer.clear();
     for (const c of previewPath) {
@@ -312,12 +349,12 @@ export function DungeonCanvas({
         .rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2)
         .stroke({ width: 2, color: 0xebcb8b, alpha: 0.85 });
     }
-  }, [previewPath, hoverTile]);
+  }, [previewPath, hoverTile, readyVersion]);
 
   // 액터 렌더링 및 보간
   useEffect(() => {
     const actorLayer = actorLayerRef.current;
-    if (!actorLayer) return;
+    if (readyVersion === 0 || !actorLayer) return;
 
     const activeIds = new Set<string>();
     const actors = [observation.player, ...observation.visibleEnemies];
@@ -414,7 +451,7 @@ export function DungeonCanvas({
         actorTweensRef.current.delete(id);
       }
     }
-  }, [observation]);
+  }, [observation, readyVersion]);
 
   function coordFromPointerEvent(
     e: React.MouseEvent<HTMLDivElement>,
@@ -435,18 +472,42 @@ export function DungeonCanvas({
 
   return (
     <div
-      ref={containerRef}
-      className="dungeon-canvas-host"
+      className="dungeon-viewport-frame"
       style={{ width: widthPx, height: heightPx }}
-      aria-label="던전 맵 뷰포트"
-      onClick={(e) => {
-        const coord = coordFromPointerEvent(e);
-        if (coord) onTileClick(coord);
-      }}
-      onMouseMove={(e) => {
-        onTileHover(coordFromPointerEvent(e));
-      }}
-      onMouseLeave={() => onTileHover(null)}
-    />
+      data-renderer-status={rendererState.status}
+      data-rendered-turn={
+        rendererState.status === 'ready' ? observation.turn : undefined
+      }
+      data-actor-count={
+        rendererState.status === 'ready'
+          ? 1 + observation.visibleEnemies.length
+          : undefined
+      }
+    >
+      <div
+        ref={containerRef}
+        className="dungeon-canvas-host"
+        style={{ width: widthPx, height: heightPx }}
+        aria-label="던전 맵 뷰포트"
+        onClick={(e) => {
+          const coord = coordFromPointerEvent(e);
+          if (coord) onTileClick(coord);
+        }}
+        onMouseMove={(e) => {
+          onTileHover(coordFromPointerEvent(e));
+        }}
+        onMouseLeave={() => onTileHover(null)}
+      />
+      {rendererState.status === 'loading' ? (
+        <div className="dungeon-canvas-overlay" role="status">
+          던전 화면을 초기화하는 중...
+        </div>
+      ) : null}
+      {rendererState.status === 'error' ? (
+        <div className="dungeon-canvas-overlay error" role="alert">
+          렌더러 초기화 실패: {rendererState.message}
+        </div>
+      ) : null}
+    </div>
   );
 }
