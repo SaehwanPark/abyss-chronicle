@@ -16,6 +16,9 @@
 
 ## [Unreleased]
 
+### 수정됨 (Fixed)
+- `vitest` 및 `zod` 의존성 업그레이드로 `npm audit` 보안 취약점 해결 (#8)
+
 ## [1.0.0] - 2026-12-07
 
 ### 추가됨 (Added)
