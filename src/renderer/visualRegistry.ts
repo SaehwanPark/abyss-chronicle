@@ -1,0 +1,163 @@
+import type { BiomeKind, ItemKind, TileKind } from '../engine/index.ts';
+
+/**
+ * DCSS 32×32 CC0 타일셋 기반 시각 매핑 레지스트리.
+ * 엔진 도메인 로직이나 Pixi 런타임 타입에 의존하지 않는 순수 데이터 매핑입니다.
+ */
+export const DCSS_TEXTURE_PATHS = {
+  // Biomes - floors & walls
+  floor_crypt_0: './assets/dcss/floor/crypt_0.png',
+  floor_crypt_1: './assets/dcss/floor/crypt_1.png',
+  wall_crypt: './assets/dcss/wall/crypt.png',
+
+  floor_fungal_0: './assets/dcss/floor/fungal_0.png',
+  floor_fungal_1: './assets/dcss/floor/fungal_1.png',
+  wall_fungal: './assets/dcss/wall/fungal.png',
+
+  floor_obsidian_0: './assets/dcss/floor/obsidian_0.png',
+  floor_obsidian_1: './assets/dcss/floor/obsidian_1.png',
+  wall_obsidian: './assets/dcss/wall/obsidian.png',
+
+  // Terrain features & interactables
+  stairs_down: './assets/dcss/dngn/stairs_down.png',
+  stairs_up: './assets/dcss/dngn/stairs_up.png',
+  stairs_exit: './assets/dcss/dngn/stairs_exit.png',
+  fire_trap: './assets/dcss/dngn/fire_trap.png',
+  poison_cloud: './assets/dcss/dngn/poison_cloud.png',
+  spike_trap: './assets/dcss/dngn/spike_trap.png',
+  encounter: './assets/dcss/dngn/encounter.png',
+  relic: './assets/dcss/item/relic.png',
+
+  // Player classes
+  class_warrior: './assets/dcss/actor/warrior.png',
+  class_pyromancer: './assets/dcss/actor/pyromancer.png',
+  class_rogue: './assets/dcss/actor/rogue.png',
+  class_paladin: './assets/dcss/actor/paladin.png',
+
+  // Enemies
+  enemy_goblin: './assets/dcss/actor/goblin.png',
+  enemy_goblin_archer: './assets/dcss/actor/goblin_archer.png',
+  enemy_orc: './assets/dcss/actor/orc.png',
+  enemy_skeleton: './assets/dcss/actor/skeleton.png',
+  enemy_skeleton_mage: './assets/dcss/actor/skeleton_mage.png',
+  enemy_abyss_warden: './assets/dcss/actor/abyss_warden.png',
+
+  // Items
+  item_healing_potion: './assets/dcss/item/healing_potion.png',
+  item_greater_healing_potion: './assets/dcss/item/greater_healing_potion.png',
+  item_mana_potion: './assets/dcss/item/mana_potion.png',
+  item_antidote_herb: './assets/dcss/item/antidote_herb.png',
+  item_rusty_dagger: './assets/dcss/item/rusty_dagger.png',
+  item_iron_sword: './assets/dcss/item/iron_sword.png',
+  item_battle_axe: './assets/dcss/item/battle_axe.png',
+  item_leather_armor: './assets/dcss/item/leather_armor.png',
+  item_chain_mail: './assets/dcss/item/chain_mail.png',
+} as const;
+
+export type TextureKey = keyof typeof DCSS_TEXTURE_PATHS;
+
+const BIOME_FLOORS: Record<BiomeKind, readonly [TextureKey, TextureKey]> = {
+  crypt: ['floor_crypt_0', 'floor_crypt_1'],
+  fungal_cavern: ['floor_fungal_0', 'floor_fungal_1'],
+  obsidian_sanctum: ['floor_obsidian_0', 'floor_obsidian_1'],
+};
+
+const BIOME_WALLS: Record<BiomeKind, TextureKey> = {
+  crypt: 'wall_crypt',
+  fungal_cavern: 'wall_fungal',
+  obsidian_sanctum: 'wall_obsidian',
+};
+
+const FEATURE_TILE_KEYS: Partial<Record<TileKind, TextureKey>> = {
+  stairs_down: 'stairs_down',
+  stairs_up: 'stairs_up',
+  stairs_exit: 'stairs_exit',
+  fire_trap: 'fire_trap',
+  poison_cloud: 'poison_cloud',
+  spike_trap: 'spike_trap',
+};
+
+const CLASS_TEXTURE_KEYS: Record<string, TextureKey> = {
+  warrior: 'class_warrior',
+  pyromancer: 'class_pyromancer',
+  rogue: 'class_rogue',
+  paladin: 'class_paladin',
+};
+
+const ENEMY_TEXTURE_KEYS: Record<string, TextureKey> = {
+  goblin: 'enemy_goblin',
+  goblin_archer: 'enemy_goblin_archer',
+  orc: 'enemy_orc',
+  skeleton: 'enemy_skeleton',
+  skeleton_mage: 'enemy_skeleton_mage',
+  abyss_warden: 'enemy_abyss_warden',
+};
+
+const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
+  healing_potion: 'item_healing_potion',
+  greater_healing_potion: 'item_greater_healing_potion',
+  mana_potion: 'item_mana_potion',
+  antidote_herb: 'item_antidote_herb',
+  rusty_dagger: 'item_rusty_dagger',
+  iron_sword: 'item_iron_sword',
+  battle_axe: 'item_battle_axe',
+  leather_armor: 'item_leather_armor',
+  chain_mail: 'item_chain_mail',
+};
+
+const ITEM_KIND_FALLBACK: Record<ItemKind, TextureKey> = {
+  consumable: 'item_healing_potion',
+  weapon: 'item_iron_sword',
+  armor: 'item_leather_armor',
+};
+
+/** 엔진 RNG를 소비하지 않는 결정적 좌표 해시로 바닥 타일 변형을 선택합니다. */
+export function deterministicTileVariant(
+  seed: string,
+  floor: number,
+  x: number,
+  y: number,
+): 0 | 1 {
+  let h = (floor * 73856093) ^ (x * 19349663) ^ (y * 83492791);
+  for (let i = 0; i < seed.length; i += 1) {
+    h = (Math.imul(h ^ seed.charCodeAt(i), 2654435761) >>> 0);
+  }
+  return (h & 7) === 0 ? 1 : 0;
+}
+
+export function resolveFloorTextureKey(
+  biome: BiomeKind,
+  seed: string,
+  floor: number,
+  x: number,
+  y: number,
+): TextureKey {
+  const variants = BIOME_FLOORS[biome];
+  const idx = deterministicTileVariant(seed, floor, x, y);
+  return variants[idx];
+}
+
+export function resolveWallTextureKey(biome: BiomeKind): TextureKey {
+  return BIOME_WALLS[biome];
+}
+
+export function resolveFeatureTextureKey(tile: TileKind): TextureKey | null {
+  return FEATURE_TILE_KEYS[tile] ?? null;
+}
+
+export function resolveActorTextureKey(
+  kind: string,
+  classId?: string,
+): TextureKey {
+  if (kind === 'player') {
+    return (classId && CLASS_TEXTURE_KEYS[classId]) || 'class_warrior';
+  }
+  return ENEMY_TEXTURE_KEYS[kind] ?? 'enemy_goblin';
+}
+
+export function resolveItemTextureKey(
+  defId: string,
+  kind: ItemKind,
+): TextureKey {
+  return ITEM_DEF_TEXTURE_KEYS[defId] ?? ITEM_KIND_FALLBACK[kind];
+}

@@ -1,0 +1,22 @@
+Dungeon Crawl Stone Soup (DCSS) 32x32 CC0 Tiles
+==============================================
+
+Source repository: https://github.com/crawl/tiles
+Release directory: releases/Nov-2015
+Upstream commit:   a6ea1655db5c044829d9eea19a232fa6fcac87b0
+License:           CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+
+All 36 PNG files in this directory were verified not to appear in upstream
+TILES_UNDER_UNKNOWN_LICENSE.md and are redistributed under CC0-1.0.
+
+Original DCSS / rltiles contributors (per upstream ARTISTS.md):
+Eino Keskitalo, David Lawrence Ramsey, Enne Walker, Poor_Yurik, Stefan O'Rear,
+Jude Brown, Ixtli, Robert Vollmert, abrahamwl, dshaligram, Jesse Luehrs,
+David Ploog, Mitsuhiro Itakura, coolio, Denzi, Adam Borowski, Porkchop,
+Johanna Ploog, Jinhlk, rsaarelm, Totaku, Purge, LoginError, zebez, n78291,
+Charles Otto, ontoclasm, Neil Moore, Chris Hamons (donblas), CanOfWorms,
+minmay, gammafunk, Steve Melenchuk (Grunt), Curio, Raphael Langella,
+Brendan Hickey, Nicholas Feinberg, Shmuale Mark, Edgar A. Bering IV,
+Florian Diebold, dolphin.
+
+See docs/ASSET_PROVENANCE.md for the per-file mapping and SHA-256 checksums.
