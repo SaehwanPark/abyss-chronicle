@@ -4,7 +4,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 [한국어 README](README.ko.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md) · [Content authoring](docs/CONTENT_AUTHORING.md) · [Asset provenance](docs/ASSET_PROVENANCE.md)
 
-**Status: v1.0.0 (Public MVP).** Full playable release featuring 4 classes, 3 biomes, YAML-driven skills/statuses/scenarios/encounters, Web Audio SFX, minimap, browser save/resume, and headless CLI/MCP/playtest tooling.
+**Status: v1.1.0 (Post-MVP Polish).** Full playable release featuring verified DCSS 32×32 CC0 tileset, turn-by-turn continuous movement & combat animations, level-up full recovery, 4 classes, 3 biomes, YAML-driven skills/statuses/scenarios/encounters, Web Audio SFX, minimap, browser save/resume, and headless CLI/MCP/playtest tooling.
 
 ## Build and Play
 
@@ -13,6 +13,7 @@ npm install
 npm run dev        # Start browser dev server (Vite)
 npm run typecheck  # Run strict TypeScript check
 npm test           # Run Vitest contract tests
+npm run test:e2e   # Run Playwright browser smoke tests
 npm run build      # Build static bundle (dist/)
 npm run cli -- --seed abyss-0 --commands "e,e,wait"
 npm run mcp        # Start stdio MCP server
@@ -38,8 +39,6 @@ The first milestone is a small but complete dungeon run, not a general-purpose g
 - [AGENTS.md](AGENTS.md): engineering contracts, testing, and autonomous development workflow.
 - [GitHub Issues](https://github.com/SaehwanPark/abyss-chronicle/issues): bugs and feature requests.
 - [Pull requests](https://github.com/SaehwanPark/abyss-chronicle/pulls): ongoing implementation and decisions.
-
-Build and play instructions will be added when the first runnable slice is merged.
 
 ## License
 
