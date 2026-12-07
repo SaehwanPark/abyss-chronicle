@@ -1,6 +1,6 @@
 {
   "name": "abyss-chronicle",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Abyss Chronicle (심연록) — browser-native turn-based roguelike RPG",
   "type": "module",
