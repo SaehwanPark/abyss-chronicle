@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import type { ContentPack, SkillDefinition } from '../content/schema.ts';
 import {
+  chebyshevDistance,
   createNewRun,
   deserializeSave,
   DIRECTION_DELTAS,
@@ -9,6 +11,7 @@ import {
   effectiveDefense,
   findPath,
   getCurrentFloorState,
+  hasLineOfSight,
   inBounds,
   offsetCoord,
   sameCoord,
@@ -44,16 +47,29 @@ export interface LegalActionSummary {
     | 'pickup'
     | 'use_item'
     | 'equip_item'
-    | 'drop_item';
+    | 'drop_item'
+    | 'use_skill';
   readonly label?: string;
+}
+
+export interface ObservedSkill {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly target: SkillDefinition['target'];
+  readonly range: number;
+  readonly staminaCost: number;
+  readonly manaCost: number;
+  readonly cooldownRemaining: number;
+  readonly usableNow: boolean;
 }
 
 /**
  * 플레이어와 동등한 관찰(Observation) 객체.
- * 시야 밖 적, 미탐색 타일, 미탐색 층, 내부 RNG 상태 등 숨겨진 정보를 절대 포함하지 않습니다.
  */
 export interface PlayerObservation {
   readonly version: string;
+  readonly contentVersion: string;
   readonly seed: string;
   readonly turn: number;
   readonly status: GameStatus;
@@ -66,6 +82,7 @@ export interface PlayerObservation {
   readonly player: Actor;
   readonly effectiveAttack: number;
   readonly effectiveDefense: number;
+  readonly skills: readonly ObservedSkill[];
   readonly visibleEnemies: readonly Actor[];
   readonly visibleGroundItems: readonly GroundItem[];
   readonly itemsHere: readonly ItemInstance[];
@@ -115,11 +132,19 @@ export const GameActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('use_item'), itemId: z.string().min(1) }),
   z.object({ type: z.literal('equip_item'), itemId: z.string().min(1) }),
   z.object({ type: z.literal('drop_item'), itemId: z.string().min(1) }),
+  z.object({
+    type: z.literal('use_skill'),
+    skillId: z.string().min(1),
+    target: z
+      .object({ x: z.number().int(), y: z.number().int() })
+      .optional(),
+  }),
 ]);
 
 /** 게임 상태를 플레이어 관찰 객체로 투영합니다 (숨겨진 정보 차단). */
 export function projectObservation(
   state: GameState,
+  content: ContentPack,
   recentEventLimit = 14,
 ): PlayerObservation {
   const floor = getCurrentFloorState(state);
@@ -152,6 +177,27 @@ export function projectObservation(
 
   const onExit = onStairs === 'exit';
   const legalActions: LegalActionSummary[] = [];
+  const skills: ObservedSkill[] = [];
+
+  for (const skillId of state.player.skills) {
+    const def = content.skills.get(skillId);
+    if (!def) continue;
+    const cd = state.player.cooldowns[skillId] ?? 0;
+    const hasResource =
+      state.player.stamina >= def.cost.stamina &&
+      state.player.mana >= def.cost.mana;
+    skills.push({
+      id: def.id,
+      name: def.name,
+      description: def.description,
+      target: def.target,
+      range: def.range,
+      staminaCost: def.cost.stamina,
+      manaCost: def.cost.mana,
+      cooldownRemaining: cd,
+      usableNow: state.status === 'playing' && cd === 0 && hasResource,
+    });
+  }
 
   if (state.status === 'playing') {
     for (const dir of DIRECTIONS) {
@@ -179,6 +225,31 @@ export function projectObservation(
 
     if (visibleEnemies.length === 0 && state.player.hp < state.player.maxHp) {
       legalActions.push({ action: { type: 'rest_turn' }, kind: 'rest_turn' });
+    }
+
+    for (const sk of skills) {
+      if (!sk.usableNow) continue;
+      if (sk.target === 'self') {
+        legalActions.push({
+          action: { type: 'use_skill', skillId: sk.id },
+          kind: 'use_skill',
+          label: sk.name,
+        });
+      } else {
+        for (const enemy of visibleEnemies) {
+          const dist = chebyshevDistance(state.player.pos, enemy.pos);
+          if (
+            dist <= sk.range &&
+            hasLineOfSight(floor.map, state.player.pos, enemy.pos)
+          ) {
+            legalActions.push({
+              action: { type: 'use_skill', skillId: sk.id, target: enemy.pos },
+              kind: 'use_skill',
+              label: `${sk.name} -> ${enemy.name}`,
+            });
+          }
+        }
+      }
     }
 
     if (itemsHere.length > 0) {
@@ -216,6 +287,7 @@ export function projectObservation(
 
   return {
     version: state.version,
+    contentVersion: state.contentVersion,
     seed: state.seed,
     turn: state.turn,
     status: state.status,
@@ -227,7 +299,8 @@ export function projectObservation(
     visible: state.visible,
     player: state.player,
     effectiveAttack: effectiveAttack(state.player),
-    effectiveDefense: effectiveDefense(state.player),
+    effectiveDefense: effectiveDefense(state.player, content),
+    skills,
     visibleEnemies,
     visibleGroundItems,
     itemsHere,
@@ -257,7 +330,6 @@ export function findKnownPath(
   );
 }
 
-/** 알려진 타일 중에서 미탐색 타일('unknown')과 인접한 가장 가까운 탐색 경계 타일을 BFS로 찾습니다. */
 function findNearestExplorationTarget(obs: PlayerObservation): Coord | null {
   const visited = new Set<string>([`${obs.player.pos.x},${obs.player.pos.y}`]);
   const queue: Coord[] = [obs.player.pos];
@@ -273,8 +345,7 @@ function findNearestExplorationTarget(obs: PlayerObservation): Coord | null {
       if (nx < 0 || nx >= obs.mapWidth || ny < 0 || ny >= obs.mapHeight) {
         continue;
       }
-      const nTile = obs.tiles[ny]?.[nx];
-      if (nTile === 'unknown') {
+      if (obs.tiles[ny]?.[nx] === 'unknown') {
         touchesUnknown = true;
         break;
       }
@@ -311,28 +382,26 @@ function findNearestExplorationTarget(obs: PlayerObservation): Coord | null {
  */
 export class GameSession {
   private state: GameState;
+  private readonly content: ContentPack;
 
-  constructor(seed: string, totalFloors = 3) {
-    this.state = createNewRun(seed, totalFloors);
+  constructor(seed: string, content: ContentPack, totalFloors = 3) {
+    this.content = content;
+    this.state = createNewRun(seed, content, totalFloors);
   }
 
-  /** 새로운 시드로 런을 초기화합니다. */
   public reset(seed: string, totalFloors = 3): PlayerObservation {
-    this.state = createNewRun(seed, totalFloors);
+    this.state = createNewRun(seed, this.content, totalFloors);
     return this.observe();
   }
 
-  /** 현재 플레이어 관찰 정보를 반환합니다. */
   public observe(): PlayerObservation {
-    return projectObservation(this.state);
+    return projectObservation(this.state, this.content);
   }
 
-  /** 현재 허용된 행동 목록을 반환합니다. */
   public legalActions(): readonly LegalActionSummary[] {
     return this.observe().legalActions;
   }
 
-  /** 커서 이후의 도메인 이벤트를 반환합니다. */
   public getEvents(cursor = 0): {
     readonly events: readonly GameEvent[];
     readonly nextCursor: number;
@@ -347,7 +416,6 @@ export class GameSession {
     };
   }
 
-  /** 경계 검증을 거쳐 단일 행동을 실행합니다. */
   public act(rawAction: unknown): SessionActionResult {
     const parsed = GameActionSchema.safeParse(rawAction);
     if (!parsed.success) {
@@ -359,7 +427,7 @@ export class GameSession {
       };
     }
 
-    const result = stepGame(this.state, parsed.data);
+    const result = stepGame(this.state, parsed.data, this.content);
     if (!result.ok) {
       return {
         ...result,
@@ -375,7 +443,6 @@ export class GameSession {
     };
   }
 
-  /** 알려진 타일 경로를 따라 목표 지점까지 안전하게 다중 스텝 이동합니다. */
   public stepTowards(target: Coord, maxSteps = 40): MultiStepResult {
     const collectedEvents: GameEvent[] = [];
     let stepsTaken = 0;
@@ -485,10 +552,6 @@ export class GameSession {
     };
   }
 
-  /**
-   * 안전한 자동 탐색: 알려진 미탐색 경계를 향해 한 칸씩 이동하며
-   * 적 발견, 피해, 발밑 아이템 발견, 또는 탐색 완료 시 즉시 중단합니다.
-   */
   public autoExplore(maxSteps = 80): MultiStepResult {
     const collectedEvents: GameEvent[] = [];
     let stepsTaken = 0;
@@ -599,10 +662,6 @@ export class GameSession {
     };
   }
 
-  /**
-   * 안전한 휴식: 적이 시야에 없을 때 체력이 가득 찰 때까지 턴을 보내며 회복합니다.
-   * 적 발견, 피해, 회복 완료 시 즉시 중단합니다.
-   */
   public rest(maxTurns = 40): MultiStepResult {
     const collectedEvents: GameEvent[] = [];
     let stepsTaken = 0;
@@ -690,12 +749,10 @@ export class GameSession {
     };
   }
 
-  /** 현재 런을 직렬화하여 저장 문자열을 반환합니다. */
   public exportSave(): string {
     return serializeSave(this.state);
   }
 
-  /** 저장 문자열을 검증하고 현재 세션에 복원합니다. */
   public loadSave(
     raw: string,
   ):
@@ -709,7 +766,6 @@ export class GameSession {
     return { ok: true, observation: this.observe() };
   }
 
-  /** 권위 있는 내부 상태를 직렬화용으로 내보냅니다 (테스트 전용). */
   public exportState(): GameState {
     return this.state;
   }

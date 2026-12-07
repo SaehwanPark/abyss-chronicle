@@ -31,13 +31,16 @@ export const DIRECTION_DELTAS: Record<Direction, Coord> = {
   nw: { x: -1, y: -1 },
 };
 
-/** 지형 타일 종류 */
+/** 지형 타일 종류 (전술적 위험 지형 포함) */
 export type TileKind =
   | 'wall'
   | 'floor'
   | 'stairs_down'
   | 'stairs_up'
-  | 'stairs_exit';
+  | 'stairs_exit'
+  | 'fire_trap'
+  | 'poison_cloud'
+  | 'spike_trap';
 
 /** 아이템 분류 */
 export type ItemKind = 'consumable' | 'weapon' | 'armor';
@@ -49,6 +52,8 @@ export interface ItemInstance {
   readonly name: string;
   readonly kind: ItemKind;
   readonly healAmount?: number | undefined;
+  readonly manaAmount?: number | undefined;
+  readonly cleansesStatuses?: boolean | undefined;
   readonly attackBonus?: number | undefined;
   readonly defenseBonus?: number | undefined;
   readonly description: string;
@@ -60,8 +65,20 @@ export interface GroundItem {
   readonly pos: Coord;
 }
 
+/** 활성 상태 이상 */
+export interface ActiveStatus {
+  readonly statusId: string;
+  readonly remainingTurns: number;
+}
+
 /** 액터 종류 */
-export type ActorKind = 'player' | 'goblin' | 'orc' | 'skeleton';
+export type ActorKind =
+  | 'player'
+  | 'goblin'
+  | 'goblin_archer'
+  | 'orc'
+  | 'skeleton'
+  | 'skeleton_mage';
 
 /** 액터 상태 */
 export interface Actor {
@@ -71,6 +88,10 @@ export interface Actor {
   readonly pos: Coord;
   readonly hp: number;
   readonly maxHp: number;
+  readonly stamina: number;
+  readonly maxStamina: number;
+  readonly mana: number;
+  readonly maxMana: number;
   readonly attack: number;
   readonly defense: number;
   readonly fovRadius: number;
@@ -79,6 +100,13 @@ export interface Actor {
   readonly nextLevelXp: number;
   readonly xpValue?: number | undefined;
   readonly lastSeenPlayerPos?: Coord | undefined;
+  readonly rangedRange?: number | undefined;
+  readonly rangedDamage?: number | undefined;
+  readonly inflictStatusId?: string | undefined;
+  readonly inflictDuration?: number | undefined;
+  readonly skills: readonly string[];
+  readonly cooldowns: Readonly<Record<string, number>>;
+  readonly statuses: readonly ActiveStatus[];
   readonly inventory: readonly ItemInstance[];
   readonly equippedWeapon: ItemInstance | null;
   readonly equippedArmor: ItemInstance | null;
@@ -130,6 +158,52 @@ export type GameEvent =
       readonly targetName: string;
       readonly damage: number;
       readonly targetHpAfter: number;
+      readonly isRanged?: boolean | undefined;
+    }
+  | {
+      readonly type: 'skill_used';
+      readonly actorId: string;
+      readonly skillId: string;
+      readonly skillName: string;
+      readonly targetPos?: Coord | undefined;
+    }
+  | {
+      readonly type: 'knocked_back';
+      readonly targetId: string;
+      readonly targetName: string;
+      readonly from: Coord;
+      readonly to: Coord;
+    }
+  | {
+      readonly type: 'status_applied';
+      readonly targetId: string;
+      readonly targetName: string;
+      readonly statusId: string;
+      readonly duration: number;
+    }
+  | {
+      readonly type: 'status_ticked';
+      readonly targetId: string;
+      readonly targetName: string;
+      readonly statusId: string;
+      readonly damage: number;
+    }
+  | {
+      readonly type: 'status_expired';
+      readonly targetId: string;
+      readonly statusId: string;
+    }
+  | {
+      readonly type: 'actor_stunned';
+      readonly actorId: string;
+      readonly actorName: string;
+    }
+  | {
+      readonly type: 'terrain_triggered';
+      readonly actorId: string;
+      readonly actorName: string;
+      readonly terrain: 'fire_trap' | 'poison_cloud' | 'spike_trap';
+      readonly damage: number;
     }
   | {
       readonly type: 'actor_died';
@@ -189,7 +263,12 @@ export type GameAction =
   | { readonly type: 'pickup' }
   | { readonly type: 'use_item'; readonly itemId: string }
   | { readonly type: 'equip_item'; readonly itemId: string }
-  | { readonly type: 'drop_item'; readonly itemId: string };
+  | { readonly type: 'drop_item'; readonly itemId: string }
+  | {
+      readonly type: 'use_skill';
+      readonly skillId: string;
+      readonly target?: Coord | undefined;
+    };
 
 /** 명령 거부 사유 */
 export type RejectionReason =
@@ -205,6 +284,12 @@ export type RejectionReason =
   | 'item_not_equippable'
   | 'cannot_rest_in_danger'
   | 'already_full_hp'
+  | 'skill_not_found'
+  | 'skill_on_cooldown'
+  | 'insufficient_resource'
+  | 'no_target'
+  | 'out_of_range'
+  | 'no_line_of_sight'
   | 'invalid_command';
 
 /** 명령 거부 결과 (턴과 RNG를 소비하지 않음) */
@@ -218,6 +303,7 @@ export interface GameRejection {
 export interface GameState {
   readonly version: string;
   readonly schemaVersion: number;
+  readonly contentVersion: string;
   readonly seed: string;
   readonly rng: RngState;
   readonly turn: number;

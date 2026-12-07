@@ -1,0 +1,57 @@
+version: 1
+items:
+  - id: healing_potion
+    name: 치유 물약
+    kind: consumable
+    healAmount: 10
+    minDepth: 1
+    description: HP를 10 회복합니다.
+  - id: greater_healing_potion
+    name: 상급 치유 물약
+    kind: consumable
+    healAmount: 20
+    minDepth: 2
+    description: HP를 20 회복합니다.
+  - id: mana_potion
+    name: 마나 물약
+    kind: consumable
+    manaAmount: 6
+    minDepth: 1
+    description: 마나를 6 회복합니다.
+  - id: antidote_herb
+    name: 해독 약초
+    kind: consumable
+    healAmount: 4
+    cleansesStatuses: true
+    minDepth: 1
+    description: 중독과 화상을 해제하고 HP를 4 회복합니다.
+  - id: rusty_dagger
+    name: 녹슨 단검
+    kind: weapon
+    attackBonus: 2
+    minDepth: 1
+    description: 공격력 +2.
+  - id: iron_sword
+    name: 강철 검
+    kind: weapon
+    attackBonus: 4
+    minDepth: 2
+    description: 공격력 +4.
+  - id: battle_axe
+    name: 전투 도끼
+    kind: weapon
+    attackBonus: 6
+    minDepth: 3
+    description: 공격력 +6.
+  - id: leather_armor
+    name: 가죽 갑옷
+    kind: armor
+    defenseBonus: 1
+    minDepth: 1
+    description: 방어력 +1.
+  - id: chain_mail
+    name: 사슬 갑옷
+    kind: armor
+    defenseBonus: 3
+    minDepth: 2
+    description: 방어력 +3.

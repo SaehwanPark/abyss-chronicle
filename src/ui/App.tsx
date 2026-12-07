@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   findKnownPath,
   GameSession,
+  type ObservedSkill,
   type PlayerObservation,
 } from '../application/session.ts';
+import { getBrowserContentPack } from '../content/browserPack.ts';
 import {
   directionBetween,
   sameCoord,
@@ -34,7 +36,21 @@ function formatEvent(event: GameEvent): string {
     case 'rested':
       return `휴식하여 체력을 ${event.healed} 회복했습니다.`;
     case 'attacked':
-      return `${event.attackerName}이(가) ${event.targetName}에게 ${event.damage}의 피해를 입혔습니다 (남은 HP: ${event.targetHpAfter}).`;
+      return `${event.attackerName}이(가) ${event.targetName}에게 ${event.isRanged ? '원거리 ' : ''}${event.damage}의 피해를 입혔습니다 (남은 HP: ${event.targetHpAfter}).`;
+    case 'skill_used':
+      return `${event.skillName} 스킬을 사용했습니다!`;
+    case 'knocked_back':
+      return `${event.targetName}이(가) (${event.to.x}, ${event.to.y})로 밀려났습니다!`;
+    case 'status_applied':
+      return `${event.targetName}에게 [${event.statusId}] 상태가 ${event.duration}턴간 적용되었습니다.`;
+    case 'status_ticked':
+      return `${event.targetName}이(가) [${event.statusId}] 효과로 ${event.damage}의 피해를 입었습니다.`;
+    case 'status_expired':
+      return `[${event.statusId}] 상태가 해제되었습니다.`;
+    case 'actor_stunned':
+      return `${event.actorName}은(는) 기절하여 행동할 수 없습니다!`;
+    case 'terrain_triggered':
+      return `${event.actorName}이(가) 위험 지형(${event.terrain})을 밟아 ${event.damage}의 피해를 입었습니다!`;
     case 'actor_died':
       return `${event.actorName}이(가) 쓰러졌습니다!`;
     case 'xp_gained':
@@ -90,13 +106,19 @@ const KEY_TO_DIRECTION: Record<string, Direction> = {
 };
 
 export function App() {
+  const contentPack = useMemo(() => getBrowserContentPack(), []);
   const [seedInput, setSeedInput] = useState('abyss-0');
-  const sessionRef = useRef<GameSession>(new GameSession('abyss-0'));
+  const sessionRef = useRef<GameSession>(
+    new GameSession('abyss-0', contentPack),
+  );
   const [observation, setObservation] = useState<PlayerObservation>(() =>
     sessionRef.current.observe(),
   );
+  const [targetingSkill, setTargetingSkill] = useState<ObservedSkill | null>(
+    null,
+  );
   const [statusMessage, setStatusMessage] = useState<string>(
-    '방향키/WASD 또는 클릭으로 이동하세요. 자동 탐색(O), 휴식(R), 줍기(G)를 활용할 수 있습니다.',
+    '방향키/WASD 또는 클릭으로 이동하세요. 스킬(1~4), 자동 탐색(O), 휴식(R), 줍기(G)를 사용할 수 있습니다.',
   );
   const [hoverTile, setHoverTile] = useState<Coord | null>(null);
   const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>('normal');
@@ -104,6 +126,7 @@ export function App() {
   const dispatchAction = useCallback((action: GameAction) => {
     const result = sessionRef.current.act(action);
     setObservation(result.observation);
+    setTargetingSkill(null);
     if (!result.ok) {
       setStatusMessage(result.message);
     } else if (
@@ -111,14 +134,14 @@ export function App() {
       result.observation.status === 'playing'
     ) {
       setStatusMessage(
-        '탈출 계단 위입니다! Enter / > 키 또는 [탈출] 버튼을 누르세요.',
+        '탈출 계단 위입니다! Enter / > 키 또는 [던전 탈출] 버튼을 누르세요.',
       );
     } else if (
       result.observation.onStairs === 'down' &&
       result.observation.status === 'playing'
     ) {
       setStatusMessage(
-        '내려가는 계단 위입니다! Enter / > 키 또는 [내려가기]를 누르세요.',
+        '내려가는 계단 위입니다! Enter / > 키 또는 [아래층으로]를 누르세요.',
       );
     } else if (result.events.length > 0) {
       const last = result.events[result.events.length - 1];
@@ -126,7 +149,30 @@ export function App() {
     }
   }, []);
 
+  const activateSkillSlot = useCallback(
+    (skill: ObservedSkill) => {
+      if (!skill.usableNow) {
+        setStatusMessage(
+          skill.cooldownRemaining > 0
+            ? `${skill.name}은(는) ${skill.cooldownRemaining}턴 후 사용 가능합니다.`
+            : `${skill.name}을(를) 사용할 자원이 부족합니다.`,
+        );
+        return;
+      }
+      if (skill.target === 'self') {
+        dispatchAction({ type: 'use_skill', skillId: skill.id });
+        return;
+      }
+      setTargetingSkill(skill);
+      setStatusMessage(
+        `[${skill.name}] 타겟팅 모드: 사거리(${skill.range}) 내의 적을 클릭하세요 (Esc로 취소).`,
+      );
+    },
+    [dispatchAction],
+  );
+
   const handleAutoExplore = useCallback(() => {
+    setTargetingSkill(null);
     const res = sessionRef.current.autoExplore();
     setObservation(res.observation);
     if (res.stoppedReason === 'new_threat_spotted') {
@@ -143,6 +189,7 @@ export function App() {
   }, []);
 
   const handleRest = useCallback(() => {
+    setTargetingSkill(null);
     const res = sessionRef.current.rest();
     setObservation(res.observation);
     if (res.stoppedReason === 'healed_full') {
@@ -174,6 +221,7 @@ export function App() {
       setStatusMessage(res.message);
       return;
     }
+    setTargetingSkill(null);
     setObservation(res.observation);
     setSeedInput(res.observation.seed);
     setStatusMessage(
@@ -184,6 +232,7 @@ export function App() {
   const handleNewRun = useCallback((nextSeed: string) => {
     const cleanSeed = nextSeed.trim() || 'abyss-0';
     setSeedInput(cleanSeed);
+    setTargetingSkill(null);
     const obs = sessionRef.current.reset(cleanSeed);
     setObservation(obs);
     setHoverTile(null);
@@ -193,6 +242,15 @@ export function App() {
   const handleTileClick = useCallback(
     (coord: Coord) => {
       if (observation.status !== 'playing') return;
+
+      if (targetingSkill) {
+        dispatchAction({
+          type: 'use_skill',
+          skillId: targetingSkill.id,
+          target: coord,
+        });
+        return;
+      }
 
       if (sameCoord(coord, observation.player.pos)) {
         if (observation.itemsHere.length > 0) {
@@ -228,7 +286,7 @@ export function App() {
         setStatusMessage(`${multi.stepsTaken}칸 이동했습니다.`);
       }
     },
-    [observation, dispatchAction],
+    [observation, targetingSkill, dispatchAction],
   );
 
   useEffect(() => {
@@ -240,6 +298,28 @@ export function App() {
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT')
       ) {
+        return;
+      }
+
+      if (e.code === 'Escape' && targetingSkill) {
+        e.preventDefault();
+        setTargetingSkill(null);
+        setStatusMessage('스킬 타겟팅을 취소했습니다 (턴 미소비).');
+        return;
+      }
+
+      if (
+        e.code === 'Digit1' ||
+        e.code === 'Digit2' ||
+        e.code === 'Digit3' ||
+        e.code === 'Digit4'
+      ) {
+        const idx = Number(e.code.replace('Digit', '')) - 1;
+        const skill = observation.skills[idx];
+        if (skill) {
+          e.preventDefault();
+          activateSkillSlot(skill);
+        }
         return;
       }
 
@@ -288,14 +368,23 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dispatchAction, handleAutoExplore, handleRest]);
+  }, [
+    targetingSkill,
+    observation.skills,
+    activateSkillSlot,
+    dispatchAction,
+    handleAutoExplore,
+    handleRest,
+  ]);
 
   const previewPath = useMemo(() => {
-    if (!hoverTile || observation.status !== 'playing') return [];
+    if (targetingSkill || !hoverTile || observation.status !== 'playing') {
+      return [];
+    }
     const tile = observation.tiles[hoverTile.y]?.[hoverTile.x];
     if (!tile || tile === 'unknown' || tile === 'wall') return [];
     return findKnownPath(observation, hoverTile) ?? [];
-  }, [hoverTile, observation]);
+  }, [hoverTile, observation, targetingSkill]);
 
   const hoverInfo = useMemo(() => {
     if (!hoverTile) return null;
@@ -318,6 +407,9 @@ export function App() {
     if (sameCoord(hoverTile, observation.player.pos)) {
       return `${observation.player.name} (현재 위치)`;
     }
+    if (tile === 'fire_trap') return '화염 함정 (밟으면 화염 피해 + 화상)';
+    if (tile === 'poison_cloud') return '독가스 구름 (밟으면 독 피해 + 중독)';
+    if (tile === 'spike_trap') return '가시 함정 (밟으면 물리 피해 + 기절)';
     if (tile === 'stairs_exit') return '탈출 계단 (Enter / > 로 탈출)';
     if (tile === 'stairs_down') return '내려가는 계단 (Enter / > 로 하강)';
     if (tile === 'stairs_up') return '올라가는 계단 (< 로 상승)';
@@ -410,9 +502,7 @@ export function App() {
 
         <aside className="hud-panel">
           <div className="hud-card">
-            <h2>
-              탐험가 (Lv.{observation.player.level})
-            </h2>
+            <h2>탐험가 (Lv.{observation.player.level})</h2>
             <div className="stat-row">
               <span>체력 (HP)</span>
               <strong>
@@ -423,9 +513,10 @@ export function App() {
               <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
             </div>
             <div className="stat-row">
-              <span>경험치 (XP)</span>
+              <span>스태미나 / 마나</span>
               <strong>
-                {observation.player.xp} / {observation.player.nextLevelXp}
+                ST {observation.player.stamina}/{observation.player.maxStamina}{' '}
+                · MP {observation.player.mana}/{observation.player.maxMana}
               </strong>
             </div>
             <div className="stat-row">
@@ -435,27 +526,49 @@ export function App() {
               </strong>
             </div>
             <div className="stat-row">
-              <span>장착 무기</span>
+              <span>경험치 (XP)</span>
               <strong>
-                {observation.player.equippedWeapon?.name ?? '맨손'}
+                {observation.player.xp} / {observation.player.nextLevelXp}
               </strong>
             </div>
-            <div className="stat-row">
-              <span>장착 방어구</span>
-              <strong>
-                {observation.player.equippedArmor?.name ?? '없음'}
-              </strong>
-            </div>
-            <div className="stat-row">
-              <span>경과 턴 / 상태</span>
-              <strong className={`status-tag status-${observation.status}`}>
-                {observation.turn}턴 ·{' '}
-                {observation.status === 'playing'
-                  ? '탐험 중'
-                  : observation.status === 'victory'
-                    ? '탈출 성공!'
-                    : '패배'}
-              </strong>
+            {observation.player.statuses.length > 0 && (
+              <div className="status-pills">
+                {observation.player.statuses.map((st) => (
+                  <span key={st.statusId} className="status-pill">
+                    {contentPack.statuses.get(st.statusId)?.name ?? st.statusId}{' '}
+                    ({st.remainingTurns})
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="hud-card">
+            <h2>스킬 (단축키 1~4)</h2>
+            <div className="skill-list">
+              {observation.skills.map((skill, idx) => (
+                <button
+                  key={skill.id}
+                  type="button"
+                  className={
+                    targetingSkill?.id === skill.id ? 'highlight-btn' : ''
+                  }
+                  disabled={!skill.usableNow}
+                  title={skill.description}
+                  onClick={() => activateSkillSlot(skill)}
+                >
+                  <span>
+                    [{idx + 1}] {skill.name}
+                  </span>
+                  <span className="muted">
+                    {skill.cooldownRemaining > 0
+                      ? `쿨 ${skill.cooldownRemaining}턴`
+                      : skill.staminaCost > 0
+                        ? `ST ${skill.staminaCost}`
+                        : `MP ${skill.manaCost}`}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
 
@@ -513,15 +626,6 @@ export function App() {
                     : '아래층으로 (>)'}
                 </button>
               )}
-              {observation.onStairs === 'up' && (
-                <button
-                  type="button"
-                  disabled={observation.status !== 'playing'}
-                  onClick={() => dispatchAction({ type: 'ascend' })}
-                >
-                  위층으로 (&lt;)
-                </button>
-              )}
             </div>
           </div>
 
@@ -571,7 +675,19 @@ export function App() {
             ) : (
               <ul className="enemy-list">
                 {observation.visibleEnemies.map((enemy) => (
-                  <li key={enemy.id}>
+                  <li
+                    key={enemy.id}
+                    onClick={() => {
+                      if (targetingSkill) {
+                        dispatchAction({
+                          type: 'use_skill',
+                          skillId: targetingSkill.id,
+                          target: enemy.pos,
+                        });
+                      }
+                    }}
+                    style={{ cursor: targetingSkill ? 'crosshair' : 'default' }}
+                  >
                     <span>{enemy.name}</span>
                     <span>
                       HP {enemy.hp}/{enemy.maxHp}

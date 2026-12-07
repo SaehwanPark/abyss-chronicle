@@ -1,0 +1,26 @@
+version: 1
+statuses:
+  - id: stunned
+    name: 기절
+    description: 충격으로 인해 다음 턴에 행동할 수 없습니다.
+    preventsAction: true
+    damagePerTurn: 0
+    defenseBonus: 0
+  - id: poisoned
+    name: 중독
+    description: 매 턴 독 피해를 입습니다.
+    preventsAction: false
+    damagePerTurn: 2
+    defenseBonus: 0
+  - id: burning
+    name: 화상
+    description: 매 턴 화염 피해를 입습니다.
+    preventsAction: false
+    damagePerTurn: 3
+    defenseBonus: 0
+  - id: shielded
+    name: 철벽
+    description: 방어 태세를 유지하여 방어력이 +3 증가합니다.
+    preventsAction: false
+    damagePerTurn: 0
+    defenseBonus: 3

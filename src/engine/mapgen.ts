@@ -1,12 +1,9 @@
-import {
-  ENEMY_TEMPLATES,
-  rollEnemyKindForDepth,
-  rollItemForDepth,
-} from './items.ts';
+import type { ContentPack } from '../content/schema.ts';
 import type { RngState } from './rng.ts';
-import { nextInt } from './rng.ts';
+import { nextInt, pick } from './rng.ts';
 import type {
   Actor,
+  ActorKind,
   Coord,
   DungeonMap,
   GroundItem,
@@ -72,7 +69,6 @@ function carveVertical(
   }
 }
 
-/** BFS로 시작 위치에서 도달 가능한 모든 바닥 타일과 최단 거리를 계산합니다. */
 function computeReachableDistances(
   tiles: readonly (readonly TileKind[])[],
   start: Coord,
@@ -112,12 +108,18 @@ export interface GeneratedFloor {
   readonly nextRng: RngState;
 }
 
+const HAZARD_TILES: readonly TileKind[] = [
+  'fire_trap',
+  'poison_cloud',
+  'spike_trap',
+];
+
 /**
- * 시드 기반 RNG를 사용하여 지정된 깊이(depth)의 던전 층을 생성합니다.
- * 시작 위치에서 하강/탈출 계단까지 항상 도달 가능하도록 보장합니다.
+ * 시드 기반 RNG와 검증된 ContentPack을 사용하여 지정된 깊이(depth)의 던전 층을 생성합니다.
  */
 export function generateFloor(
   initialRng: RngState,
+  content: ContentPack,
   depth = 1,
   totalFloors = 3,
   width = 32,
@@ -226,44 +228,93 @@ export function generateFloor(
     }
   }
 
-  // 적 스폰 (층 깊이에 따라 4~5마리)
+  // 적 스폰 (ContentPack의 enemies 풀에서 깊이에 맞는 적 선택)
+  const eligibleEnemies = [...content.enemies.values()].filter(
+    (e) => e.minDepth <= depth,
+  );
   const enemies: Actor[] = [];
   const maxEnemies = Math.min(3 + depth, 6);
-  for (let i = 1; i < rooms.length && enemies.length < maxEnemies; i += 1) {
+
+  for (
+    let i = 1;
+    i < rooms.length && enemies.length < maxEnemies && eligibleEnemies.length > 0;
+    i += 1
+  ) {
     const room = rooms[i];
     if (!room) continue;
     const spawnPos = room.center;
     if (sameCoord(spawnPos, startPos) || sameCoord(spawnPos, targetPos)) {
       continue;
     }
-    const rolled = rollEnemyKindForDepth(rng, depth);
-    rng = rolled.nextRng;
-    const tmpl = ENEMY_TEMPLATES[rolled.kind];
+    const pickedEnemy = pick(rng, eligibleEnemies);
+    rng = pickedEnemy.next;
+    const def = pickedEnemy.value;
     const index = enemies.length + 1;
     enemies.push({
-      id: `f${depth}-${tmpl.kind}-${index}`,
-      kind: tmpl.kind,
-      name: `${tmpl.name} #${index}`,
+      id: `f${depth}-${def.id}-${index}`,
+      kind: def.id as ActorKind,
+      name: `${def.name} #${index}`,
       pos: spawnPos,
-      hp: tmpl.maxHp,
-      maxHp: tmpl.maxHp,
-      attack: tmpl.attack,
-      defense: tmpl.defense,
-      fovRadius: tmpl.fovRadius,
+      hp: def.maxHp,
+      maxHp: def.maxHp,
+      stamina: 10,
+      maxStamina: 10,
+      mana: 10,
+      maxMana: 10,
+      attack: def.attack,
+      defense: def.defense,
+      fovRadius: def.fovRadius,
       level: depth,
       xp: 0,
       nextLevelXp: 0,
-      xpValue: tmpl.xpValue,
+      xpValue: def.xpValue,
+      rangedRange: def.rangedRange,
+      rangedDamage: def.rangedDamage,
+      inflictStatusId: def.inflictStatusId,
+      inflictDuration: def.inflictDuration,
+      skills: [],
+      cooldowns: {},
+      statuses: [],
       inventory: [],
       equippedWeapon: null,
       equippedArmor: null,
     });
   }
 
-  // 아이템 스폰 (각 층에 2~3개)
+  // 위험 지형(함정/독가스) 배치 (방 모서리 부근, 최대 3개)
+  for (let i = 1; i < rooms.length && i <= 3; i += 1) {
+    const room = rooms[i];
+    if (!room) continue;
+    const hx = room.x + room.w - 2;
+    const hy = room.y + 1;
+    const pos = { x: hx, y: hy };
+    if (
+      sameCoord(pos, startPos) ||
+      sameCoord(pos, targetPos) ||
+      enemies.some((e) => sameCoord(e.pos, pos))
+    ) {
+      continue;
+    }
+    const hazardPick = pick(rng, HAZARD_TILES);
+    rng = hazardPick.next;
+    const row = tiles[hy];
+    if (row && row[hx] === 'floor') {
+      row[hx] = hazardPick.value;
+    }
+  }
+
+  // 아이템 스폰
+  const eligibleItems = [...content.items.values()].filter(
+    (item) => item.minDepth <= depth,
+  );
   const groundItems: GroundItem[] = [];
   const maxItems = 3;
-  for (let i = 1; i < rooms.length && groundItems.length < maxItems; i += 1) {
+
+  for (
+    let i = 1;
+    i < rooms.length && groundItems.length < maxItems && eligibleItems.length > 0;
+    i += 1
+  ) {
     const room = rooms[i];
     if (!room) continue;
     const pos: Coord = { x: room.x + 1, y: room.y + 1 };
@@ -274,13 +325,24 @@ export function generateFloor(
     ) {
       continue;
     }
-    const rolledItem = rollItemForDepth(
-      rng,
-      depth,
-      `f${depth}-item-${groundItems.length + 1}`,
-    );
-    rng = rolledItem.nextRng;
-    groundItems.push({ item: rolledItem.item, pos });
+    const itemPick = pick(rng, eligibleItems);
+    rng = itemPick.next;
+    const def = itemPick.value;
+    groundItems.push({
+      item: {
+        id: `f${depth}-item-${groundItems.length + 1}`,
+        defId: def.id,
+        name: def.name,
+        kind: def.kind,
+        healAmount: def.healAmount,
+        manaAmount: def.manaAmount,
+        cleansesStatuses: def.cleansesStatuses,
+        attackBonus: def.attackBonus,
+        defenseBonus: def.defenseBonus,
+        description: def.description,
+      },
+      pos,
+    });
   }
 
   return {

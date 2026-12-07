@@ -1,0 +1,54 @@
+version: 1
+enemies:
+  - id: goblin
+    name: 고블린
+    maxHp: 10
+    attack: 3
+    defense: 0
+    fovRadius: 6
+    xpValue: 10
+    minDepth: 1
+    rangedRange: 0
+    rangedDamage: 0
+  - id: goblin_archer
+    name: 고블린 궁수
+    maxHp: 9
+    attack: 2
+    defense: 0
+    fovRadius: 7
+    xpValue: 14
+    minDepth: 1
+    rangedRange: 4
+    rangedDamage: 3
+  - id: orc
+    name: 오크 전사
+    maxHp: 16
+    attack: 5
+    defense: 1
+    fovRadius: 6
+    xpValue: 20
+    minDepth: 2
+    rangedRange: 0
+    rangedDamage: 0
+  - id: skeleton
+    name: 해골 병사
+    maxHp: 20
+    attack: 6
+    defense: 2
+    fovRadius: 7
+    xpValue: 30
+    minDepth: 2
+    rangedRange: 0
+    rangedDamage: 0
+  - id: skeleton_mage
+    name: 해골 마법사
+    maxHp: 15
+    attack: 3
+    defense: 1
+    fovRadius: 7
+    xpValue: 35
+    minDepth: 3
+    rangedRange: 5
+    rangedDamage: 5
+    inflictStatusId: burning
+    inflictDuration: 2
