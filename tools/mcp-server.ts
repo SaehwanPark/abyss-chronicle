@@ -1,0 +1,227 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { GameActionSchema, GameSession } from '../src/application/session.ts';
+
+const sessions = new Map<string, GameSession>();
+let nextSessionCounter = 1;
+
+function getOrFail(sessionId: string): GameSession | null {
+  return sessions.get(sessionId) ?? null;
+}
+
+function compactObservation(session: GameSession) {
+  const obs = session.observe();
+  return {
+    version: obs.version,
+    seed: obs.seed,
+    turn: obs.turn,
+    status: obs.status,
+    mapSize: { width: obs.mapWidth, height: obs.mapHeight },
+    player: obs.player,
+    visibleEnemies: obs.visibleEnemies,
+    onExit: obs.onExit,
+    recentEvents: obs.recentEvents,
+    legalActions: obs.legalActions,
+    asciiMap: obs.tiles
+      .map((row, y) =>
+        row
+          .map((tile, x) => {
+            if (obs.player.pos.x === x && obs.player.pos.y === y) return '@';
+            if (obs.visibleEnemies.some((e) => e.pos.x === x && e.pos.y === y)) {
+              return 'g';
+            }
+            if (tile === 'unknown') return ' ';
+            if (tile === 'wall') return '#';
+            if (tile === 'stairs_exit') return '>';
+            return obs.visible[y]?.[x] ? '.' : ',';
+          })
+          .join(''),
+      )
+      .join('\n'),
+  };
+}
+
+export function createAbyssMcpServer(): McpServer {
+  const server = new McpServer({
+    name: 'abyss-chronicle',
+    version: '0.1.0',
+  });
+
+  server.tool(
+    'new_run',
+    '지정한 시드로 새로운 심연록 던전 런 세션을 생성합니다.',
+    {
+      seed: z.string().min(1).default('abyss-0'),
+    },
+    async ({ seed }) => {
+      const sessionId = `session-${nextSessionCounter}`;
+      nextSessionCounter += 1;
+      const session = new GameSession(seed);
+      sessions.set(sessionId, session);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              { sessionId, observation: compactObservation(session) },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    'observe',
+    '플레이어 시점의 현재 던전 관찰 상태를 반환합니다 (숨겨진 정보 제외).',
+    {
+      sessionId: z.string().min(1),
+    },
+    async ({ sessionId }) => {
+      const session = getOrFail(sessionId);
+      if (!session) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `세션을 찾을 수 없습니다: ${sessionId}` }],
+        };
+      }
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(compactObservation(session), null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    'legal_actions',
+    '현재 턴에 실행 가능한 행동 목록을 반환합니다.',
+    {
+      sessionId: z.string().min(1),
+    },
+    async ({ sessionId }) => {
+      const session = getOrFail(sessionId);
+      if (!session) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `세션을 찾을 수 없습니다: ${sessionId}` }],
+        };
+      }
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(session.legalActions(), null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    'act',
+    '세션에 단일 플레이어 행동을 전달하고 결과 및 갱신된 관찰을 반환합니다.',
+    {
+      sessionId: z.string().min(1),
+      action: GameActionSchema,
+    },
+    async ({ sessionId, action }) => {
+      const session = getOrFail(sessionId);
+      if (!session) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `세션을 찾을 수 없습니다: ${sessionId}` }],
+        };
+      }
+      const res = session.act(action);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                ok: res.ok,
+                ...(res.ok
+                  ? { events: res.events }
+                  : { reason: res.reason, message: res.message }),
+                observation: compactObservation(session),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    'get_events',
+    '커서 이후 발생한 도메인 이벤트 목록을 조회합니다.',
+    {
+      sessionId: z.string().min(1),
+      cursor: z.number().int().min(0).default(0),
+    },
+    async ({ sessionId, cursor }) => {
+      const session = getOrFail(sessionId);
+      if (!session) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `세션을 찾을 수 없습니다: ${sessionId}` }],
+        };
+      }
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(session.getEvents(cursor), null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    'end_run',
+    '세션을 종료하고 메모리에서 정리합니다.',
+    {
+      sessionId: z.string().min(1),
+    },
+    async ({ sessionId }) => {
+      const deleted = sessions.delete(sessionId);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({ sessionId, ended: deleted }),
+          },
+        ],
+      };
+    },
+  );
+
+  return server;
+}
+
+async function main(): Promise<void> {
+  const server = createAbyssMcpServer();
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}
+
+const isEntryPoint =
+  typeof process !== 'undefined' &&
+  process.argv[1]?.endsWith('mcp-server.ts');
+
+if (isEntryPoint) {
+  main().catch((err: unknown) => {
+    process.stderr.write(`MCP 서버 오류: ${String(err)}\n`);
+    process.exit(1);
+  });
+}
