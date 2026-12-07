@@ -2,9 +2,21 @@
 
 A browser-native, open-source dungeon-crawling roguelike RPG with traditional tactical depth, modern controls, and data-driven content.
 
-[한국어 README](README.ko.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md)
+[한국어 README](README.ko.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md)
 
-**Status: pre-alpha / design and repository bootstrap.** There is no playable build yet. The features below describe the intended game, not implemented functionality.
+**Status: v0.1.0 (Phase 0 — Playable Foundation).** A playable 1-floor dungeon run is implemented across the browser client, headless CLI, and MCP adapter.
+
+## Build and Play
+
+```bash
+npm install
+npm run dev        # Start browser dev server (Vite)
+npm run typecheck  # Run strict TypeScript check
+npm test           # Run Vitest contract tests
+npm run build      # Build static bundle (dist/)
+npm run cli -- --seed abyss-0 --commands "e,e,wait"
+npm run mcp        # Start stdio MCP server
+```
 
 ## Vision
 

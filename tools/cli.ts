@@ -1,0 +1,122 @@
+import { GameSession, type PlayerObservation } from '../src/application/session.ts';
+import type { Direction, GameAction } from '../src/engine/index.ts';
+
+function renderAsciiMap(obs: PlayerObservation): string {
+  const lines: string[] = [];
+  for (let y = 0; y < obs.mapHeight; y += 1) {
+    let rowStr = '';
+    for (let x = 0; x < obs.mapWidth; x += 1) {
+      if (obs.player.pos.x === x && obs.player.pos.y === y) {
+        rowStr += '@';
+        continue;
+      }
+      const enemy = obs.visibleEnemies.find(
+        (e) => e.pos.x === x && e.pos.y === y,
+      );
+      if (enemy) {
+        rowStr += 'g';
+        continue;
+      }
+      const tile = obs.tiles[y]?.[x];
+      if (tile === 'unknown') {
+        rowStr += ' ';
+      } else if (tile === 'wall') {
+        rowStr += '#';
+      } else if (tile === 'stairs_exit') {
+        rowStr += '>';
+      } else {
+        rowStr += obs.visible[y]?.[x] ? '.' : ',';
+      }
+    }
+    lines.push(rowStr);
+  }
+  return lines.join('\n');
+}
+
+function parseCommandToken(token: string): GameAction | null {
+  const t = token.trim().toLowerCase();
+  const dirAliases: Record<string, Direction> = {
+    n: 'n',
+    ne: 'ne',
+    e: 'e',
+    se: 'se',
+    s: 's',
+    sw: 'sw',
+    w: 'w',
+    nw: 'nw',
+    up: 'n',
+    down: 's',
+    left: 'w',
+    right: 'e',
+  };
+  const dir = dirAliases[t];
+  if (dir) return { type: 'move', dir };
+  if (t === 'wait' || t === '.') return { type: 'wait' };
+  if (t === 'exit' || t === 'use_exit' || t === '>') return { type: 'use_exit' };
+  return null;
+}
+
+function main(): void {
+  const args = process.argv.slice(2);
+  let seed = 'abyss-0';
+  let commandsRaw = '';
+  let jsonMode = false;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--seed' && args[i + 1]) {
+      seed = args[i + 1]!;
+      i += 1;
+    } else if (arg === '--commands' && args[i + 1]) {
+      commandsRaw = args[i + 1]!;
+      i += 1;
+    } else if (arg === '--json') {
+      jsonMode = true;
+    }
+  }
+
+  const session = new GameSession(seed);
+  const tokens = commandsRaw
+    ? commandsRaw.split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
+
+  const rejections: Array<{ token: string; reason: string; message: string }> = [];
+
+  for (const token of tokens) {
+    const action = parseCommandToken(token);
+    if (!action) {
+      rejections.push({
+        token,
+        reason: 'invalid_command',
+        message: `알 수 없는 명령 토큰: ${token}`,
+      });
+      continue;
+    }
+    const res = session.act(action);
+    if (!res.ok) {
+      rejections.push({
+        token,
+        reason: res.reason,
+        message: res.message,
+      });
+    }
+  }
+
+  const obs = session.observe();
+  if (jsonMode) {
+    process.stdout.write(
+      JSON.stringify({ observation: obs, rejections }, null, 2) + '\n',
+    );
+    return;
+  }
+
+  process.stdout.write(
+    `[심연록 CLI] 시드=${obs.seed} | 턴=${obs.turn} | 상태=${obs.status} | HP=${obs.player.hp}/${obs.player.maxHp}\n`,
+  );
+  process.stdout.write(renderAsciiMap(obs) + '\n');
+  if (rejections.length > 0) {
+    process.stdout.write(`거부된 명령: ${JSON.stringify(rejections)}\n`);
+  }
+}
+
+main();

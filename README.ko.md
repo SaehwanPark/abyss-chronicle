@@ -2,9 +2,21 @@
 
 전통적 로그라이크의 전술적 깊이와 현대적인 조작 경험, 데이터 주도형 콘텐츠를 결합하는 오픈소스 브라우저 던전 탐색 RPG.
 
-[English README](README.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md)
+[English README](README.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md)
 
-**현재 상태: 개발 초기 / 설계 및 저장소 초기화 단계.** 아직 플레이 가능한 빌드는 없으며 아래는 구현 목표다.
+**현재 상태: v0.1.0 (Phase 0 — 플레이 가능한 기반 구현 완료).** 브라우저와 헤드리스 CLI/MCP 환경에서 1층 던전 탐색, 근접 전투, 계단 탈출 런을 플레이할 수 있습니다.
+
+## 실행 및 테스트
+
+```bash
+npm install
+npm run dev        # 브라우저 개발 서버 실행 (Vite)
+npm run typecheck  # TypeScript 엄격 타입 검사
+npm test           # Vitest 계약 테스트 실행
+npm run build      # 프로덕션 정적 빌드 (dist/)
+npm run cli -- --seed abyss-0 --commands "e,e,wait"
+npm run mcp        # stdio MCP 서버 실행
+```
 
 ## 지향점
 

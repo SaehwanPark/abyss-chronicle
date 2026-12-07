@@ -1,0 +1,257 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0e14;
+  --panel: #151922;
+  --border: #2a3140;
+  --text: #eceff4;
+  --muted: #9aa5b8;
+  --accent: #88c0d0;
+  --gold: #ebcb8b;
+  --danger: #bf616a;
+  --success: #a3be8c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+.app-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.version-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #232a38;
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.seed-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.seed-form input {
+  background: #0f131a;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  width: 140px;
+}
+
+button {
+  background: #232a38;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.active {
+  background: #2e3b4e;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+button.highlight-btn {
+  background: #3a331d;
+  border-color: var(--gold);
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.game-layout {
+  display: grid;
+  grid-template-columns: auto 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .game-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.viewport-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.status-banner {
+  background: #10141c;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 0.9rem;
+  color: var(--gold);
+}
+
+.dungeon-canvas-host {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.viewport-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  gap: 12px;
+}
+
+.anim-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hud-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.hud-card h2 {
+  margin: 0 0 10px 0;
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 0.9rem;
+}
+
+.hp-bar-track {
+  height: 8px;
+  background: #0f131a;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.hp-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--danger), var(--success));
+  transition: width 120ms ease;
+}
+
+.status-tag.status-victory {
+  color: var(--success);
+}
+
+.status-tag.status-defeat {
+  color: var(--danger);
+}
+
+.action-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.help-text {
+  margin: 8px 0 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.enemy-list,
+.event-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.enemy-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-bottom: 1px solid #202634;
+  font-size: 0.875rem;
+}
+
+.event-log {
+  max-height: 200px;
+  overflow-y: auto;
+  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.event-log li {
+  color: #d8dee9;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #1e2430;
+}
+
+.muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
