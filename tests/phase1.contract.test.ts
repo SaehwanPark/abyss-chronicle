@@ -434,4 +434,30 @@ describe('Phase 1 던전 루프 계약', () => {
     const badLoad = deserializeSave(JSON.stringify(parsed));
     expect(badLoad.ok).toBe(false);
   });
+
+  it('stepAutoAction과 배치 autoExplore의 결정성·이벤트·종료 사유가 일치한다', () => {
+    const s1 = new GameSession('auto-step-parity', content, 2);
+    const batch = s1.autoExplore(20);
+
+    const s2 = new GameSession('auto-step-parity', content, 2);
+    let cursor = s2.createAutoCursor({ kind: 'auto_explore', maxSteps: 20 });
+    const collected = [];
+    let finalStopped: string | null = null;
+    let finalSteps = 0;
+    while (true) {
+      const step = s2.stepAutoAction(cursor);
+      collected.push(...step.events);
+      if (step.done) {
+        finalStopped = step.stoppedReason;
+        finalSteps = step.stepsTaken;
+        break;
+      }
+      cursor = step.cursor;
+    }
+
+    expect(finalStopped).toBe(batch.stoppedReason);
+    expect(finalSteps).toBe(batch.stepsTaken);
+    expect(collected).toEqual(batch.events);
+    expect(s2.exportState()).toEqual(s1.exportState());
+  });
 });
