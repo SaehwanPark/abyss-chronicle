@@ -127,6 +127,7 @@ export function generateFloor(
   totalFloors = 3,
   placeRelic = false,
   encounterIds: readonly string[] = [],
+  bossEnemyId?: string,
   width = 32,
   height = 22,
 ): GeneratedFloor {
@@ -367,6 +368,56 @@ export function generateFloor(
       row[fallbackPos.x] = 'floor';
     }
     relicPos = fallbackPos;
+  }
+
+  // 시나리오 보스 배치 (지정된 보스 ID가 있을 경우 유물 근처 방의 빈 타일에 배치)
+  if (bossEnemyId) {
+    const bossDef = content.enemies.get(bossEnemyId);
+    if (bossDef) {
+      const bossRoom = rooms[Math.max(0, rooms.length - 2)] ?? startRoom;
+      const candidates: Coord[] = [
+        bossRoom.center,
+        { x: bossRoom.x + 1, y: bossRoom.y + 1 },
+        { x: bossRoom.x + bossRoom.w - 2, y: bossRoom.y + bossRoom.h - 2 },
+      ];
+      const bossPos = candidates.find(
+        (c) =>
+          tiles[c.y]?.[c.x] === 'floor' &&
+          !sameCoord(c, startPos) &&
+          !enemies.some((e) => sameCoord(e.pos, c)),
+      );
+      if (bossPos) {
+        enemies.push({
+          id: `f${depth}-boss-${bossDef.id}`,
+          kind: bossDef.id as ActorKind,
+          name: `[보스] ${bossDef.name}`,
+          pos: bossPos,
+          hp: bossDef.maxHp,
+          maxHp: bossDef.maxHp,
+          stamina: 15,
+          maxStamina: 15,
+          mana: 15,
+          maxMana: 15,
+          attack: bossDef.attack,
+          defense: bossDef.defense,
+          fovRadius: bossDef.fovRadius,
+          level: depth + 1,
+          xp: 0,
+          nextLevelXp: 0,
+          xpValue: bossDef.xpValue,
+          rangedRange: bossDef.rangedRange,
+          rangedDamage: bossDef.rangedDamage,
+          inflictStatusId: bossDef.inflictStatusId,
+          inflictDuration: bossDef.inflictDuration,
+          skills: [],
+          cooldowns: {},
+          statuses: [],
+          inventory: [],
+          equippedWeapon: null,
+          equippedArmor: null,
+        });
+      }
+    }
   }
 
   // 선택적 조우 배치

@@ -15,6 +15,7 @@ import {
 } from './tactics.ts';
 import type {
   Actor,
+  BiomeKind,
   Coord,
   FloorState,
   GameAction,
@@ -31,8 +32,8 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '0.4.0';
-export const SAVE_SCHEMA_VERSION = 3;
+export const ENGINE_VERSION = '0.5.0';
+export const SAVE_SCHEMA_VERSION = 4;
 export const MAX_INVENTORY_SIZE = 12;
 
 function reject(
@@ -112,14 +113,22 @@ function awardXp(
   return updated;
 }
 
-/** 주어진 시드와 콘텐츠 팩으로 시나리오 기반 던전 런 상태를 생성합니다. */
+function biomeForDepth(depth: number): BiomeKind {
+  if (depth <= 1) return 'crypt';
+  if (depth === 2) return 'fungal_cavern';
+  return 'obsidian_sanctum';
+}
+
+/** 주어진 시드, 콘텐츠 팩, 시나리오 및 직업으로 던전 런 상태를 생성합니다. */
 export function createNewRun(
   seed: string,
   content: ContentPack,
   totalFloorsOverride?: number,
   scenarioId = 'crypt_relic',
+  classId = 'warrior',
 ): GameState {
   const scenario = content.scenarios.get(scenarioId);
+  const classDef = content.classes.get(classId);
   const totalFloors = totalFloorsOverride ?? scenario?.totalFloors ?? 3;
   const relicRequired = Boolean(scenario && totalFloors >= scenario.relicFloor);
   const relicFloor = scenario?.relicFloor ?? totalFloors;
@@ -130,6 +139,8 @@ export function createNewRun(
 
   for (let depth = 1; depth <= totalFloors; depth += 1) {
     const placeRelic = relicRequired && depth === relicFloor;
+    const bossId =
+      depth === relicFloor && totalFloors >= 2 ? scenario?.bossEnemyId : undefined;
     const generated = generateFloor(
       rng,
       content,
@@ -137,10 +148,12 @@ export function createNewRun(
       totalFloors,
       placeRelic,
       encounterIds,
+      bossId,
     );
     rng = generated.nextRng;
     floors.push({
       depth,
+      biome: biomeForDepth(depth),
       map: generated.map,
       enemies: generated.enemies,
       groundItems: generated.groundItems,
@@ -154,43 +167,67 @@ export function createNewRun(
   }
 
   const firstFloor = floors[0]!;
-  const starterPotionDef = content.items.get('healing_potion');
-  const starterInventory: ItemInstance[] = starterPotionDef
-    ? [
-        {
-          id: 'starter-potion',
-          defId: starterPotionDef.id,
-          name: starterPotionDef.name,
-          kind: starterPotionDef.kind,
-          healAmount: starterPotionDef.healAmount,
-          description: starterPotionDef.description,
-        },
-      ]
-    : [];
+  const starterInventory: ItemInstance[] = [];
+  let equippedWeapon: ItemInstance | null = null;
+  let equippedArmor: ItemInstance | null = null;
+
+  const startingItemIds = classDef?.startingItemIds ?? ['healing_potion'];
+  startingItemIds.forEach((itemId, idx) => {
+    const def = content.items.get(itemId);
+    if (!def) return;
+    const inst: ItemInstance = {
+      id: idx === 0 && itemId === 'healing_potion' ? 'starter-potion' : `starter-${itemId}-${idx}`,
+      defId: def.id,
+      name: def.name,
+      kind: def.kind,
+      healAmount: def.healAmount,
+      manaAmount: def.manaAmount,
+      cleansesStatuses: def.cleansesStatuses,
+      attackBonus: def.attackBonus,
+      defenseBonus: def.defenseBonus,
+      description: def.description,
+    };
+    if (inst.kind === 'weapon' && !equippedWeapon) {
+      equippedWeapon = inst;
+    } else if (inst.kind === 'armor' && !equippedArmor) {
+      equippedArmor = inst;
+    } else {
+      starterInventory.push(inst);
+    }
+  });
+
+  const maxHp = classDef?.maxHp ?? 28;
+  const maxStamina = classDef?.maxStamina ?? 10;
+  const maxMana = classDef?.maxMana ?? 10;
 
   const player: Actor = {
     id: 'player',
     kind: 'player',
-    name: '모험가',
+    name: classDef?.name ?? '모험가',
     pos: firstFloor.map.startPos,
-    hp: 28,
-    maxHp: 28,
-    stamina: 10,
-    maxStamina: 10,
-    mana: 10,
-    maxMana: 10,
-    attack: 5,
-    defense: 1,
+    hp: maxHp,
+    maxHp,
+    stamina: maxStamina,
+    maxStamina,
+    mana: maxMana,
+    maxMana,
+    attack: classDef?.attack ?? 5,
+    defense: classDef?.defense ?? 1,
     fovRadius: 7,
     level: 1,
     xp: 0,
     nextLevelXp: 30,
-    skills: ['shield_bash', 'firebolt', 'poison_dart', 'iron_guard'],
+    skills: classDef?.skillIds ?? [
+      'shield_bash',
+      'firebolt',
+      'poison_dart',
+      'iron_guard',
+    ],
     cooldowns: {},
     statuses: [],
     inventory: starterInventory,
-    equippedWeapon: null,
-    equippedArmor: null,
+    equippedWeapon,
+    equippedArmor,
   };
 
   const visible = computeFov(firstFloor.map, player.pos, player.fovRadius);
@@ -207,6 +244,8 @@ export function createNewRun(
     rng,
     turn: 0,
     status: 'playing',
+    classId: classDef?.id ?? 'warrior',
+    className: classDef?.name ?? '모험가',
     scenarioId: scenario?.id ?? 'sandbox',
     scenarioName: scenario?.name ?? '심연 탐색',
     relicRequired,

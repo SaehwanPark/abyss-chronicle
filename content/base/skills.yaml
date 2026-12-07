@@ -76,3 +76,54 @@ skills:
         probability: 1.0
       - type: heal
         amount: 2
+
+  - id: cleave_strike
+    name: 가르기 강타
+    description: 인접한 적에게 강력한 물리 일격을 가합니다.
+    target: adjacent_enemy
+    range: 1
+    requiresLos: true
+    cost:
+      stamina: 5
+      mana: 0
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        powerMultiplier: 1.5
+
+  - id: flame_nova
+    name: 화염 작렬
+    description: 시야 내 적에게 강력한 화염 폭발과 확정 화상을 입힙니다.
+    target: ranged_enemy
+    range: 4
+    requiresLos: true
+    cost:
+      stamina: 0
+      mana: 6
+    cooldown: 4
+    effects:
+      - type: damage
+        damageType: fire
+        flatDamage: 9
+      - type: apply_status
+        statusId: burning
+        duration: 3
+        probability: 1.0
+
+  - id: holy_smite
+    name: 신성한 일격
+    description: 인접한 적을 타격하면서 자신의 체력을 4 회복합니다.
+    target: adjacent_enemy
+    range: 1
+    requiresLos: true
+    cost:
+      stamina: 2
+      mana: 3
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        powerMultiplier: 1.25
+      - type: heal
+        amount: 4

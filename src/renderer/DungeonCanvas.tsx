@@ -151,10 +151,17 @@ export function DungeonCanvas({
           continue;
         }
 
+        const biomePalette =
+          observation.biome === 'fungal_cavern'
+            ? { wall: 0x2d4039, wallVis: 0x3b574c, floor: 0x16201c, floorVis: 0x202e28 }
+            : observation.biome === 'obsidian_sanctum'
+              ? { wall: 0x2c243b, wallVis: 0x43355c, floor: 0x15111c, floorVis: 0x211b2e }
+              : { wall: 0x1e222a, wallVis: 0x3b4252, floor: 0x12151c, floorVis: 0x1f2530 };
+
         if (tile === 'wall') {
           mapLayer
             .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? 0x3b4252 : 0x1e222a);
+            .fill(isVisible ? biomePalette.wallVis : biomePalette.wall);
           mapLayer
             .rect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 8)
             .fill(isVisible ? 0x4c566a : 0x262b35);
@@ -223,7 +230,7 @@ export function DungeonCanvas({
         } else {
           mapLayer
             .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? 0x1f2530 : 0x12151c);
+            .fill(isVisible ? biomePalette.floorVis : biomePalette.floor);
           mapLayer
             .rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2)
             .stroke({ width: 1, color: isVisible ? 0x2b3240 : 0x181c24 });
@@ -352,6 +359,14 @@ export function DungeonCanvas({
           gfx.circle(17, 12, 2).fill(
             actor.kind === 'skeleton_mage' ? 0xd08770 : 0x0b0e14,
           );
+        } else if (actor.kind === 'abyss_warden') {
+          gfx.roundRect(3, 3, TILE_SIZE - 6, TILE_SIZE - 6, 4).fill(0x5e35b1);
+          gfx.roundRect(3, 3, TILE_SIZE - 6, TILE_SIZE - 6, 4).stroke({
+            width: 2.5,
+            color: 0xebcb8b,
+          });
+          gfx.circle(10, 11, 2.5).fill(0xebcb8b);
+          gfx.circle(18, 11, 2.5).fill(0xebcb8b);
         } else if (actor.kind === 'goblin_archer') {
           gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).fill(0xd08770);
           gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).stroke({

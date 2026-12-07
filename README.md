@@ -4,7 +4,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 [한국어 README](README.ko.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md)
 
-**Status: v0.4.0 (Phase 3 — Scenarios & Missions).** Implements the relic-recovery scenario (`crypt_relic`), objective gating, and optional tactical encounters with meaningful tradeoffs.
+**Status: v0.5.0 (Phase 4 — Content & Balance).** Adds 4 playable classes, 3 floor biomes, the Abyss Warden boss, 2 scenarios, and a headless paired-seed policy simulator (`npm run playtest`).
 
 ## Build and Play
 

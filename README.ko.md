@@ -4,7 +4,7 @@
 
 [English README](README.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md)
 
-**현재 상태: v0.4.0 (Phase 3 — 시나리오 및 미션 시스템 구현 완료).** 유물 회수 시나리오(`crypt_relic`), 필수 목표 검증, 트레이드오프가 있는 선택적 지역 조우를 지원합니다.
+**현재 상태: v0.5.0 (Phase 4 — 콘텐츠 확장 및 밸런스 튜닝 완료).** 4종 직업, 3종 바이옴, 보스 몬스터(`abyss_warden`), 2종 시나리오 및 헤드리스 정책 시뮬레이터(`npm run playtest`)를 지원합니다.
 
 ## 실행 및 테스트
 

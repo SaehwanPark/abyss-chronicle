@@ -1,0 +1,66 @@
+version: 1
+classes:
+  - id: warrior
+    name: 방패 전사
+    description: 높은 체력과 방어력으로 적을 밀쳐내고 진형을 무너뜨리는 근접 전문가입니다.
+    maxHp: 32
+    maxStamina: 12
+    maxMana: 6
+    attack: 6
+    defense: 2
+    skillIds:
+      - shield_bash
+      - iron_guard
+      - cleave_strike
+    startingItemIds:
+      - healing_potion
+      - rusty_dagger
+
+  - id: pyromancer
+    name: 화염 술사
+    description: 풍부한 마나와 원거리 화염 주문으로 적을 접근 전에 제압합니다.
+    maxHp: 22
+    maxStamina: 8
+    maxMana: 14
+    attack: 4
+    defense: 1
+    skillIds:
+      - firebolt
+      - flame_nova
+      - iron_guard
+    startingItemIds:
+      - healing_potion
+      - mana_potion
+
+  - id: rogue
+    name: 독살자
+    description: 독침과 기동성, 상태 이상으로 적을 서서히 무력화합니다.
+    maxHp: 25
+    maxStamina: 12
+    maxMana: 8
+    attack: 6
+    defense: 1
+    skillIds:
+      - poison_dart
+      - shield_bash
+      - cleave_strike
+    startingItemIds:
+      - healing_potion
+      - antidote_herb
+      - rusty_dagger
+
+  - id: paladin
+    name: 성기사
+    description: 신성한 일격으로 피해를 주며 동시에 자신의 체력을 회복하는 균형 잡힌 전사입니다.
+    maxHp: 30
+    maxStamina: 10
+    maxMana: 10
+    attack: 5
+    defense: 2
+    skillIds:
+      - holy_smite
+      - iron_guard
+      - shield_bash
+    startingItemIds:
+      - healing_potion
+      - leather_armor
