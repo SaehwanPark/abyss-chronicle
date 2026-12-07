@@ -1,9 +1,23 @@
-import { Application, Container, Graphics } from 'pixi.js';
+import {
+  Application,
+  Assets,
+  Container,
+  Graphics,
+  Sprite,
+  Texture,
+} from 'pixi.js';
 import { useEffect, useRef, useState } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
-import type { Coord } from '../engine/index.ts';
-
-import type { GameEvent } from '../engine/index.ts';
+import type { Coord, GameEvent } from '../engine/index.ts';
+import {
+  DCSS_TEXTURE_PATHS,
+  resolveActorTextureKey,
+  resolveFeatureTextureKey,
+  resolveFloorTextureKey,
+  resolveItemTextureKey,
+  resolveWallTextureKey,
+  type TextureKey,
+} from './visualRegistry.ts';
 
 export type AnimationSpeed = 'normal' | 'fast' | 'instant';
 
@@ -46,7 +60,7 @@ interface DungeonCanvasProps {
   readonly onPresentationComplete?: (seq: number) => void;
 }
 
-const TILE_SIZE = 28;
+export const TILE_SIZE = 32;
 
 interface SpriteTween {
   startX: number;
@@ -56,6 +70,66 @@ interface SpriteTween {
   startTime: number;
   durationMs: number;
   linear: boolean;
+}
+
+interface PooledTileCell {
+  bg: Sprite;
+  feature: Sprite;
+}
+
+async function preloadDcssTextures(): Promise<Map<TextureKey, Texture>> {
+  const entries = Object.entries(DCSS_TEXTURE_PATHS) as [TextureKey, string][];
+  const loaded = await Promise.all(
+    entries.map(async ([key, path]) => {
+      try {
+        const tex = await Assets.load<Texture>(path);
+        tex.source.scaleMode = 'nearest';
+        return [key, tex] as const;
+      } catch {
+        return [key, Texture.EMPTY] as const;
+      }
+    }),
+  );
+  return new Map(loaded);
+}
+
+function createActorVisual(
+  kind: string,
+  classId: string | undefined,
+  textures: ReadonlyMap<TextureKey, Texture>,
+): Container {
+  const container = new Container();
+
+  if (kind === 'player') {
+    const ring = new Graphics();
+    ring
+      .circle(TILE_SIZE / 2, TILE_SIZE / 2, TILE_SIZE / 2 - 2)
+      .stroke({ width: 1.5, color: 0x88c0d0, alpha: 0.75 });
+    container.addChild(ring);
+  } else if (kind === 'abyss_warden') {
+    const aura = new Graphics();
+    aura
+      .circle(TILE_SIZE / 2, TILE_SIZE / 2, TILE_SIZE / 2 - 1)
+      .stroke({ width: 2, color: 0xebcb8b, alpha: 0.8 });
+    container.addChild(aura);
+  }
+
+  const key = resolveActorTextureKey(kind, classId);
+  const texture = textures.get(key) ?? Texture.EMPTY;
+  if (texture !== Texture.EMPTY) {
+    const sprite = new Sprite(texture);
+    sprite.width = TILE_SIZE;
+    sprite.height = TILE_SIZE;
+    container.addChild(sprite);
+  } else {
+    const fallback = new Graphics();
+    fallback
+      .circle(TILE_SIZE / 2, TILE_SIZE / 2, 10)
+      .fill(kind === 'player' ? 0x88c0d0 : 0xbf616a);
+    container.addChild(fallback);
+  }
+
+  return container;
 }
 
 export function DungeonCanvas({
@@ -73,11 +147,17 @@ export function DungeonCanvas({
 }: DungeonCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
-  const mapLayerRef = useRef<Graphics | null>(null);
-  const itemLayerRef = useRef<Graphics | null>(null);
+  const texturesRef = useRef<Map<TextureKey, Texture>>(new Map());
+  const mapLayerRef = useRef<Container | null>(null);
+  const tilePoolRef = useRef<PooledTileCell[]>([]);
+  const poolDimsRef = useRef<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const itemLayerRef = useRef<Container | null>(null);
   const pathLayerRef = useRef<Graphics | null>(null);
   const actorLayerRef = useRef<Container | null>(null);
-  const actorGraphicsRef = useRef<Map<string, Graphics>>(new Map());
+  const actorContainersRef = useRef<Map<string, Container>>(new Map());
   const actorTweensRef = useRef<Map<string, SpriteTween>>(new Map());
   const lastSceneKeyRef = useRef<string>(sceneKey);
   const animSpeedRef = useRef<AnimationSpeed>(animationSpeed);
@@ -96,6 +176,14 @@ export function DungeonCanvas({
   reducedMotionRef.current = reducedMotion;
   onCompleteRef.current = onPresentationComplete;
 
+  const widthPx = observation.mapWidth * TILE_SIZE;
+  const heightPx = observation.mapHeight * TILE_SIZE;
+  const sizeRef = useRef({ width: widthPx, height: heightPx });
+  sizeRef.current = { width: widthPx, height: heightPx };
+
+  const readyVersion =
+    rendererState.status === 'ready' ? rendererState.sceneVersion : 0;
+
   function flushPresentation(seq: number): void {
     const pending = pendingPresentationRef.current;
     if (!pending || pending.seq !== seq) return;
@@ -105,14 +193,6 @@ export function DungeonCanvas({
     pendingPresentationRef.current = null;
     onCompleteRef.current?.(seq);
   }
-
-  const widthPx = observation.mapWidth * TILE_SIZE;
-  const heightPx = observation.mapHeight * TILE_SIZE;
-  const sizeRef = useRef({ width: widthPx, height: heightPx });
-  sizeRef.current = { width: widthPx, height: heightPx };
-
-  const readyVersion =
-    rendererState.status === 'ready' ? rendererState.sceneVersion : 0;
 
   useEffect(() => {
     const host = containerRef.current;
@@ -126,23 +206,25 @@ export function DungeonCanvas({
       .init({
         width: sizeRef.current.width,
         height: sizeRef.current.height,
-        backgroundColor: 0x0b0e14,
+        backgroundColor: 0x07090d,
         antialias: false,
         resolution: window.devicePixelRatio || 1,
         autoDensity: true,
       })
-      .then(() => {
+      .then(async () => {
+        const textures = await preloadDcssTextures();
         if (destroyed) {
           app.destroy(true, { children: true });
           return;
         }
+        texturesRef.current = textures;
         app.renderer.resize(sizeRef.current.width, sizeRef.current.height);
         host.replaceChildren(app.canvas);
         app.canvas.style.display = 'block';
         app.canvas.style.cursor = 'pointer';
 
-        const mapLayer = new Graphics();
-        const itemLayer = new Graphics();
+        const mapLayer = new Container();
+        const itemLayer = new Container();
         const pathLayer = new Graphics();
         const actorLayer = new Container();
 
@@ -159,12 +241,12 @@ export function DungeonCanvas({
 
         app.ticker.add(() => {
           const now = performance.now();
-          for (const [id, gfx] of actorGraphicsRef.current.entries()) {
+          for (const [id, container] of actorContainersRef.current.entries()) {
             const tween = actorTweensRef.current.get(id);
             if (!tween) continue;
             if (tween.durationMs <= 0) {
-              gfx.x = tween.targetX;
-              gfx.y = tween.targetY;
+              container.x = tween.targetX;
+              container.y = tween.targetY;
               actorTweensRef.current.delete(id);
               continue;
             }
@@ -175,8 +257,8 @@ export function DungeonCanvas({
             const eased = tween.linear
               ? progress
               : 1 - Math.pow(1 - progress, 2);
-            gfx.x = tween.startX + (tween.targetX - tween.startX) * eased;
-            gfx.y = tween.startY + (tween.targetY - tween.startY) * eased;
+            container.x = tween.startX + (tween.targetX - tween.startX) * eased;
+            container.y = tween.startY + (tween.targetY - tween.startY) * eased;
             if (progress >= 1) {
               actorTweensRef.current.delete(id);
             }
@@ -207,12 +289,15 @@ export function DungeonCanvas({
         window.clearTimeout(pendingPresentationRef.current.timerId);
       }
       pendingPresentationRef.current = null;
+      tilePoolRef.current = [];
+      poolDimsRef.current = { width: 0, height: 0 };
       mapLayerRef.current = null;
       itemLayerRef.current = null;
       pathLayerRef.current = null;
       actorLayerRef.current = null;
-      actorGraphicsRef.current.clear();
+      actorContainersRef.current.clear();
       actorTweensRef.current.clear();
+      texturesRef.current.clear();
       if (appRef.current) {
         appRef.current.destroy(true, { children: true });
         appRef.current = null;
@@ -227,164 +312,135 @@ export function DungeonCanvas({
     app.renderer.resize(widthPx, heightPx);
   }, [widthPx, heightPx, readyVersion]);
 
-  // 맵 & 바닥 아이템 렌더링
+  // 맵 & 바닥 아이템 렌더링 (타일 풀 재사용으로 할당 최소화)
   useEffect(() => {
     const mapLayer = mapLayerRef.current;
     const itemLayer = itemLayerRef.current;
     if (readyVersion === 0 || !mapLayer || !itemLayer) return;
 
-    mapLayer.clear();
+    const textures = texturesRef.current;
+    if (
+      poolDimsRef.current.width !== observation.mapWidth ||
+      poolDimsRef.current.height !== observation.mapHeight
+    ) {
+      for (const child of mapLayer.removeChildren()) {
+        child.destroy({ texture: false, textureSource: false });
+      }
+      const pool: PooledTileCell[] = [];
+      for (let y = 0; y < observation.mapHeight; y += 1) {
+        for (let x = 0; x < observation.mapWidth; x += 1) {
+          const px = x * TILE_SIZE;
+          const py = y * TILE_SIZE;
+          const bg = new Sprite(Texture.EMPTY);
+          bg.x = px;
+          bg.y = py;
+          bg.width = TILE_SIZE;
+          bg.height = TILE_SIZE;
+          bg.visible = false;
+
+          const feature = new Sprite(Texture.EMPTY);
+          feature.x = px;
+          feature.y = py;
+          feature.width = TILE_SIZE;
+          feature.height = TILE_SIZE;
+          feature.visible = false;
+
+          mapLayer.addChild(bg);
+          mapLayer.addChild(feature);
+          pool.push({ bg, feature });
+        }
+      }
+      tilePoolRef.current = pool;
+      poolDimsRef.current = {
+        width: observation.mapWidth,
+        height: observation.mapHeight,
+      };
+    }
+
+    const pool = tilePoolRef.current;
     for (let y = 0; y < observation.mapHeight; y += 1) {
       for (let x = 0; x < observation.mapWidth; x += 1) {
+        const cell = pool[y * observation.mapWidth + x];
+        if (!cell) continue;
         const tile = observation.tiles[y]?.[x] ?? 'unknown';
-        const isVisible = Boolean(observation.visible[y]?.[x]);
-        const px = x * TILE_SIZE;
-        const py = y * TILE_SIZE;
-
         if (tile === 'unknown') {
-          mapLayer.rect(px, py, TILE_SIZE, TILE_SIZE).fill(0x07090d);
+          cell.bg.visible = false;
+          cell.feature.visible = false;
           continue;
         }
 
-        const biomePalette =
-          observation.biome === 'fungal_cavern'
-            ? { wall: 0x2d4039, wallVis: 0x3b574c, floor: 0x16201c, floorVis: 0x202e28 }
-            : observation.biome === 'obsidian_sanctum'
-              ? { wall: 0x2c243b, wallVis: 0x43355c, floor: 0x15111c, floorVis: 0x211b2e }
-              : { wall: 0x1e222a, wallVis: 0x3b4252, floor: 0x12151c, floorVis: 0x1f2530 };
+        const isVisible = Boolean(observation.visible[y]?.[x]);
+        const bgKey =
+          tile === 'wall'
+            ? resolveWallTextureKey(observation.biome)
+            : resolveFloorTextureKey(
+                observation.biome,
+                observation.seed,
+                observation.currentFloor,
+                x,
+                y,
+              );
+        cell.bg.texture = textures.get(bgKey) ?? Texture.EMPTY;
+        cell.bg.tint = isVisible ? 0xffffff : 0x525d73;
+        cell.bg.visible = true;
 
-        if (tile === 'wall') {
-          mapLayer
-            .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? biomePalette.wallVis : biomePalette.wall);
-          mapLayer
-            .rect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 8)
-            .fill(isVisible ? 0x4c566a : 0x262b35);
-        } else if (tile === 'stairs_exit') {
-          mapLayer
-            .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? 0x243447 : 0x151c26);
-          for (let step = 0; step < 4; step += 1) {
-            mapLayer
-              .rect(
-                px + 4 + step * 3,
-                py + 5 + step * 4,
-                TILE_SIZE - 8 - step * 3,
-                3,
-              )
-              .fill(isVisible ? 0xebcb8b : 0x8b7738);
-          }
-        } else if (tile === 'stairs_down') {
-          mapLayer
-            .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? 0x1e2736 : 0x121620);
-          for (let step = 0; step < 3; step += 1) {
-            mapLayer
-              .rect(px + 5 + step * 3, py + 6 + step * 5, TILE_SIZE - 10 - step * 3, 3)
-              .fill(isVisible ? 0x81a1c1 : 0x4c5d70);
-          }
-        } else if (tile === 'stairs_up') {
-          mapLayer
-            .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? 0x252d24 : 0x151914);
-          for (let step = 0; step < 3; step += 1) {
-            mapLayer
-              .rect(px + 5, py + 6 + step * 5, 8 + step * 4, 3)
-              .fill(isVisible ? 0xa3be8c : 0x5c6e4e);
-          }
-        } else if (tile === 'fire_trap') {
-          mapLayer
-            .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? 0x3b1f1c : 0x211210);
-          mapLayer
-            .circle(px + TILE_SIZE / 2, py + TILE_SIZE / 2, 7)
-            .fill(isVisible ? 0xd08770 : 0x73493c);
-        } else if (tile === 'poison_cloud') {
-          mapLayer
-            .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? 0x1d2e22 : 0x111a14);
-          mapLayer
-            .circle(px + TILE_SIZE / 2 - 3, py + TILE_SIZE / 2, 6)
-            .fill({ color: 0xa3be8c, alpha: isVisible ? 0.65 : 0.35 });
-          mapLayer
-            .circle(px + TILE_SIZE / 2 + 4, py + TILE_SIZE / 2 + 2, 5)
-            .fill({ color: 0x8fbcbb, alpha: isVisible ? 0.55 : 0.3 });
-        } else if (tile === 'spike_trap') {
-          mapLayer
-            .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? 0x2a242c : 0x181519);
-          mapLayer
-            .rect(px + 7, py + 7, 4, 4)
-            .fill(isVisible ? 0xd8dee9 : 0x6b707a);
-          mapLayer
-            .rect(px + 17, py + 7, 4, 4)
-            .fill(isVisible ? 0xd8dee9 : 0x6b707a);
-          mapLayer
-            .rect(px + 12, py + 16, 4, 4)
-            .fill(isVisible ? 0xd8dee9 : 0x6b707a);
+        const featKey = resolveFeatureTextureKey(tile);
+        if (featKey) {
+          cell.feature.texture = textures.get(featKey) ?? Texture.EMPTY;
+          cell.feature.tint = isVisible ? 0xffffff : 0x6b7488;
+          cell.feature.visible = true;
         } else {
-          mapLayer
-            .rect(px, py, TILE_SIZE, TILE_SIZE)
-            .fill(isVisible ? biomePalette.floorVis : biomePalette.floor);
-          mapLayer
-            .rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2)
-            .stroke({ width: 1, color: isVisible ? 0x2b3240 : 0x181c24 });
+          cell.feature.visible = false;
         }
       }
     }
 
-    itemLayer.clear();
+    for (const child of itemLayer.removeChildren()) {
+      child.destroy({ texture: false, textureSource: false });
+    }
+
     for (const g of observation.visibleGroundItems) {
       const px = g.pos.x * TILE_SIZE;
       const py = g.pos.y * TILE_SIZE;
       const isVisible = Boolean(observation.visible[g.pos.y]?.[g.pos.x]);
-      const alpha = isVisible ? 1 : 0.55;
-      if (g.item.kind === 'consumable') {
-        itemLayer
-          .circle(px + TILE_SIZE / 2, py + TILE_SIZE / 2 + 2, 5)
-          .fill({ color: 0xd08770, alpha });
-        itemLayer
-          .rect(px + TILE_SIZE / 2 - 2, py + 6, 4, 4)
-          .fill({ color: 0xeceff4, alpha });
-      } else if (g.item.kind === 'weapon') {
-        itemLayer
-          .rect(px + TILE_SIZE / 2 - 2, py + 6, 4, 14)
-          .fill({ color: 0x88c0d0, alpha });
-        itemLayer
-          .rect(px + 8, py + 16, 12, 3)
-          .fill({ color: 0xebcb8b, alpha });
-      } else {
-        itemLayer
-          .roundRect(px + 7, py + 7, 14, 14, 3)
-          .fill({ color: 0xb48ead, alpha });
-      }
+      const itemKey = resolveItemTextureKey(g.item.defId, g.item.kind);
+      const sprite = new Sprite(textures.get(itemKey) ?? Texture.EMPTY);
+      sprite.x = px;
+      sprite.y = py;
+      sprite.width = TILE_SIZE;
+      sprite.height = TILE_SIZE;
+      sprite.alpha = isVisible ? 1 : 0.55;
+      itemLayer.addChild(sprite);
     }
 
-    // 선택적 조우 마커 (청록색 사각형 테두리)
     for (const enc of observation.visibleEncounters) {
       const px = enc.pos.x * TILE_SIZE;
       const py = enc.pos.y * TILE_SIZE;
       const isVisible = Boolean(observation.visible[enc.pos.y]?.[enc.pos.x]);
-      itemLayer
-        .roundRect(px + 5, py + 5, TILE_SIZE - 10, TILE_SIZE - 10, 4)
-        .stroke({ width: 2, color: 0x8fbcbb, alpha: isVisible ? 1 : 0.5 });
-      itemLayer
-        .circle(px + TILE_SIZE / 2, py + TILE_SIZE / 2, 4)
-        .fill({ color: 0x8fbcbb, alpha: isVisible ? 1 : 0.5 });
+      const sprite = new Sprite(textures.get('encounter') ?? Texture.EMPTY);
+      sprite.x = px;
+      sprite.y = py;
+      sprite.width = TILE_SIZE;
+      sprite.height = TILE_SIZE;
+      sprite.alpha = isVisible ? 1 : 0.55;
+      itemLayer.addChild(sprite);
     }
 
-    // 시나리오 유물 마커 (황금빛 다이아몬드)
     if (observation.visibleRelicPos) {
-      const rx = observation.visibleRelicPos.x * TILE_SIZE + TILE_SIZE / 2;
-      const ry = observation.visibleRelicPos.y * TILE_SIZE + TILE_SIZE / 2;
+      const rx = observation.visibleRelicPos.x * TILE_SIZE;
+      const ry = observation.visibleRelicPos.y * TILE_SIZE;
       const isVisible = Boolean(
         observation.visible[observation.visibleRelicPos.y]?.[
           observation.visibleRelicPos.x
         ],
       );
-      itemLayer
-        .poly([rx, ry - 8, rx + 8, ry, rx, ry + 8, rx - 8, ry])
-        .fill({ color: 0xebcb8b, alpha: isVisible ? 1 : 0.6 });
+      const sprite = new Sprite(textures.get('relic') ?? Texture.EMPTY);
+      sprite.x = rx;
+      sprite.y = ry;
+      sprite.width = TILE_SIZE;
+      sprite.height = TILE_SIZE;
+      sprite.alpha = isVisible ? 1 : 0.65;
+      itemLayer.addChild(sprite);
     }
   }, [observation, readyVersion]);
 
@@ -418,10 +474,14 @@ export function DungeonCanvas({
     if (sceneChanged) {
       lastSceneKeyRef.current = sceneKey;
       actorTweensRef.current.clear();
-      for (const [id, gfx] of actorGraphicsRef.current.entries()) {
-        actorLayer.removeChild(gfx);
-        gfx.destroy();
-        actorGraphicsRef.current.delete(id);
+      for (const [id, container] of actorContainersRef.current.entries()) {
+        actorLayer.removeChild(container);
+        container.destroy({
+          children: true,
+          texture: false,
+          textureSource: false,
+        });
+        actorContainersRef.current.delete(id);
       }
       if (pendingPresentationRef.current?.timerId != null) {
         window.clearTimeout(pendingPresentationRef.current.timerId);
@@ -437,88 +497,41 @@ export function DungeonCanvas({
     const durationMs =
       reducedMotionRef.current || sceneChanged ? 0 : baseDuration;
     const now = performance.now();
+    const textures = texturesRef.current;
 
     for (const actor of actors) {
       activeIds.add(actor.id);
-      let gfx = actorGraphicsRef.current.get(actor.id);
+      let container = actorContainersRef.current.get(actor.id);
       const targetX = actor.pos.x * TILE_SIZE;
       const targetY = actor.pos.y * TILE_SIZE;
 
-      if (!gfx) {
-        gfx = new Graphics();
-        if (actor.kind === 'player') {
-          gfx.circle(TILE_SIZE / 2, TILE_SIZE / 2, 10).fill(0x88c0d0);
-          gfx.circle(TILE_SIZE / 2, TILE_SIZE / 2, 10).stroke({
-            width: 2,
-            color: 0xeceff4,
-          });
-          gfx.circle(TILE_SIZE / 2 + 3, TILE_SIZE / 2 - 2, 2).fill(0x1f2530);
-        } else if (actor.kind === 'orc') {
-          gfx.roundRect(4, 4, TILE_SIZE - 8, TILE_SIZE - 8, 4).fill(0xa3be8c);
-          gfx.roundRect(4, 4, TILE_SIZE - 8, TILE_SIZE - 8, 4).stroke({
-            width: 2,
-            color: 0xbf616a,
-          });
-          gfx.circle(10, 11, 2).fill(0xbf616a);
-          gfx.circle(18, 11, 2).fill(0xbf616a);
-        } else if (actor.kind === 'skeleton' || actor.kind === 'skeleton_mage') {
-          gfx.circle(TILE_SIZE / 2, TILE_SIZE / 2, 9).fill(0xd8dee9);
-          gfx.circle(TILE_SIZE / 2, TILE_SIZE / 2, 9).stroke({
-            width: 1.5,
-            color: actor.kind === 'skeleton_mage' ? 0xb48ead : 0x4c566a,
-          });
-          gfx.circle(11, 12, 2).fill(
-            actor.kind === 'skeleton_mage' ? 0xd08770 : 0x0b0e14,
-          );
-          gfx.circle(17, 12, 2).fill(
-            actor.kind === 'skeleton_mage' ? 0xd08770 : 0x0b0e14,
-          );
-        } else if (actor.kind === 'abyss_warden') {
-          gfx.roundRect(3, 3, TILE_SIZE - 6, TILE_SIZE - 6, 4).fill(0x5e35b1);
-          gfx.roundRect(3, 3, TILE_SIZE - 6, TILE_SIZE - 6, 4).stroke({
-            width: 2.5,
-            color: 0xebcb8b,
-          });
-          gfx.circle(10, 11, 2.5).fill(0xebcb8b);
-          gfx.circle(18, 11, 2.5).fill(0xebcb8b);
-        } else if (actor.kind === 'goblin_archer') {
-          gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).fill(0xd08770);
-          gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).stroke({
-            width: 1.5,
-            color: 0xa3be8c,
-          });
-          gfx.circle(10, 12, 2).fill(0xeceff4);
-          gfx.circle(18, 12, 2).fill(0xeceff4);
-        } else {
-          gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).fill(0xbf616a);
-          gfx.roundRect(5, 6, TILE_SIZE - 10, TILE_SIZE - 10, 5).stroke({
-            width: 1.5,
-            color: 0xebcb8b,
-          });
-          gfx.circle(10, 12, 2).fill(0xebcb8b);
-          gfx.circle(18, 12, 2).fill(0xebcb8b);
-        }
-        gfx.x = targetX;
-        gfx.y = targetY;
-        actorLayer.addChild(gfx);
-        actorGraphicsRef.current.set(actor.id, gfx);
+      if (!container) {
+        container = createActorVisual(
+          actor.kind,
+          actor.kind === 'player' ? observation.classId : undefined,
+          textures,
+        );
+        container.x = targetX;
+        container.y = targetY;
+        actorLayer.addChild(container);
+        actorContainersRef.current.set(actor.id, container);
       } else {
         const existingTween = actorTweensRef.current.get(actor.id);
         const alreadyAtTarget =
           existingTween !== undefined
             ? existingTween.targetX === targetX &&
               existingTween.targetY === targetY
-            : gfx.x === targetX && gfx.y === targetY;
+            : container.x === targetX && container.y === targetY;
 
         if (!alreadyAtTarget) {
           if (durationMs <= 0) {
-            gfx.x = targetX;
-            gfx.y = targetY;
+            container.x = targetX;
+            container.y = targetY;
             actorTweensRef.current.delete(actor.id);
           } else {
             actorTweensRef.current.set(actor.id, {
-              startX: gfx.x,
-              startY: gfx.y,
+              startX: container.x,
+              startY: container.y,
               targetX,
               targetY,
               startTime: now,
@@ -530,11 +543,15 @@ export function DungeonCanvas({
       }
     }
 
-    for (const [id, gfx] of actorGraphicsRef.current.entries()) {
+    for (const [id, container] of actorContainersRef.current.entries()) {
       if (!activeIds.has(id)) {
-        actorLayer.removeChild(gfx);
-        gfx.destroy();
-        actorGraphicsRef.current.delete(id);
+        actorLayer.removeChild(container);
+        container.destroy({
+          children: true,
+          texture: false,
+          textureSource: false,
+        });
+        actorContainersRef.current.delete(id);
         actorTweensRef.current.delete(id);
       }
     }
@@ -547,7 +564,6 @@ export function DungeonCanvas({
         pendingPresentationRef.current = { seq: transitionSeq, timerId: null };
         queueMicrotask(() => flushPresentation(transitionSeq));
       } else if (actorTweensRef.current.size === 0) {
-        // 이동 없는 턴(휴식/대기 등)도 자동 진행 시 짧은 케이던스 후 완료, 단 deadlock 방지
         const cadence = isAutoStepping ? Math.min(35, durationMs) : 0;
         const timerId = window.setTimeout(
           () => flushPresentation(transitionSeq),
@@ -555,7 +571,6 @@ export function DungeonCanvas({
         );
         pendingPresentationRef.current = { seq: transitionSeq, timerId };
       } else {
-        // 백그라운드 탭 등에서 rAF가 멈춰도 교착되지 않도록 안전 타이머 병행
         const timerId = window.setTimeout(
           () => flushPresentation(transitionSeq),
           durationMs + 45,
