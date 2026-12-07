@@ -8,6 +8,18 @@ Read [README.md](README.md), [docs/PROJECT_PROPOSAL.md](docs/PROJECT_PROPOSAL.md
 
 Priority: explicit owner requests and actionable human issues, existing in-progress work, then the next dependency-ready roadmap slice. Inspect the issue/PR history and avoid duplicating another agent's work. If an issue is blocked, document why and proceed with independent work. Do not create a backlog of speculative issues in place of implementation.
 
+### Project skills
+
+Load the relevant `SKILL.md` from `.agents/skills/` when its workflow matches the task. For work across boundaries, use the applicable skills together. Current code and specs establish the available commands and contracts.
+
+| Skill | Use for |
+| --- | --- |
+| [abyss-engine-contracts](.agents/skills/abyss-engine-contracts/SKILL.md) | Turn rules, deterministic transitions, or the shared command and observation boundary |
+| [abyss-content-authoring](.agents/skills/abyss-content-authoring/SKILL.md) | Data-defined gameplay, content validation, or procedural objective placement |
+| [abyss-headless-playtest](.agents/skills/abyss-headless-playtest/SKILL.md) | Seeded gameplay reproduction, CLI/MCP playtesting, or balance comparisons |
+| [abyss-browser-interaction](.agents/skills/abyss-browser-interaction/SKILL.md) | Keyboard and pointer parity, targeting, automation, or presentation timing |
+| [abyss-asset-provenance](.agents/skills/abyss-asset-provenance/SKILL.md) | Importing, replacing, or auditing tiles, sprites, effects, or audio |
+
 ## 2. Engineering rules
 
 - Type- and domain-driven programming: model game concepts, valid states and transitions explicitly. Use strict TypeScript; discriminated unions, narrow types, exhaustive cases and typed errors where they improve correctness. Avoid any, unsafe assertions and invalid states hidden behind generic bags of properties. Validate external content, saved data and MCP inputs at boundaries; use typed validated data inside.
