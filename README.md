@@ -2,9 +2,9 @@
 
 A browser-native, open-source dungeon-crawling roguelike RPG with traditional tactical depth, modern controls, and data-driven content.
 
-[한국어 README](README.ko.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md)
+[한국어 README](README.ko.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md) · [Content authoring](docs/CONTENT_AUTHORING.md) · [Asset provenance](docs/ASSET_PROVENANCE.md)
 
-**Status: v0.5.0 (Phase 4 — Content & Balance).** Adds 4 playable classes, 3 floor biomes, the Abyss Warden boss, 2 scenarios, and a headless paired-seed policy simulator (`npm run playtest`).
+**Status: v1.0.0 (Public MVP).** Full playable release featuring 4 classes, 3 biomes, YAML-driven skills/statuses/scenarios/encounters, Web Audio SFX, minimap, browser save/resume, and headless CLI/MCP/playtest tooling.
 
 ## Build and Play
 
@@ -16,6 +16,7 @@ npm test           # Run Vitest contract tests
 npm run build      # Build static bundle (dist/)
 npm run cli -- --seed abyss-0 --commands "e,e,wait"
 npm run mcp        # Start stdio MCP server
+npm run playtest   # Run paired-seed policy balance simulation
 ```
 
 ## Vision

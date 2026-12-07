@@ -2,9 +2,9 @@
 
 전통적 로그라이크의 전술적 깊이와 현대적인 조작 경험, 데이터 주도형 콘텐츠를 결합하는 오픈소스 브라우저 던전 탐색 RPG.
 
-[English README](README.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md)
+[English README](README.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md) · [콘텐츠 저작 가이드](docs/CONTENT_AUTHORING.md) · [애셋 출처](docs/ASSET_PROVENANCE.md)
 
-**현재 상태: v0.5.0 (Phase 4 — 콘텐츠 확장 및 밸런스 튜닝 완료).** 4종 직업, 3종 바이옴, 보스 몬스터(`abyss_warden`), 2종 시나리오 및 헤드리스 정책 시뮬레이터(`npm run playtest`)를 지원합니다.
+**현재 상태: v1.0.0 (공개 MVP 출시 완료).** 4종 직업, 3종 바이옴, YAML 기반 스킬/상태 이상/시나리오/선택적 조우, Web Audio 효과음, 미니맵, 브라우저 저장/불러오기 및 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
 
 ## 실행 및 테스트
 
@@ -16,6 +16,7 @@ npm test           # Vitest 계약 테스트 실행
 npm run build      # 프로덕션 정적 빌드 (dist/)
 npm run cli -- --seed abyss-0 --commands "e,e,wait"
 npm run mcp        # stdio MCP 서버 실행
+npm run playtest   # 시드 기반 4종 정책 헤드리스 밸런스 시뮬레이션
 ```
 
 ## 지향점

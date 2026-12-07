@@ -293,6 +293,59 @@ button.highlight-btn {
   text-align: left;
 }
 
+.minimap-canvas {
+  display: block;
+  width: 100%;
+  max-width: 192px;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 9, 13, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+
+.modal-card {
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  max-width: 540px;
+  width: 100%;
+  padding: 20px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.modal-header h2 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 1.1rem;
+}
+
+.help-modal-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 .event-log {
   max-height: 200px;
   overflow-y: auto;
