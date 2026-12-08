@@ -24,6 +24,11 @@ export type InteractionMode =
   | { readonly kind: 'character' }
   | { readonly kind: 'message_history' }
   | { readonly kind: 'menu' }
+  | {
+      readonly kind: 'run_history';
+      readonly selectedRunId?: string | undefined;
+      readonly showDetail?: boolean | undefined;
+    }
   | { readonly kind: 'help'; readonly returnMode: InteractionMode };
 
 export interface KeyInputEvent {
@@ -60,6 +65,7 @@ export type UiIntent =
   | { readonly kind: 'open_character' }
   | { readonly kind: 'open_message_history' }
   | { readonly kind: 'open_menu' }
+  | { readonly kind: 'open_run_history' }
   | { readonly kind: 'modal_nav'; readonly delta: 1 | -1 }
   | { readonly kind: 'modal_select_index'; readonly index: number }
   | { readonly kind: 'modal_confirm_index'; readonly index: number }
@@ -326,6 +332,25 @@ export function resolveKeyIntent(
     return { kind: 'none' };
   }
 
+  if (mode.kind === 'run_history') {
+    if (!event.repeat && event.code === 'Escape') {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    if (event.code === 'ArrowUp' || event.code === 'KeyK') {
+      return { kind: 'modal_nav', delta: -1 };
+    }
+    if (event.code === 'ArrowDown' || event.code === 'KeyJ') {
+      return { kind: 'modal_nav', delta: 1 };
+    }
+    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+      return { kind: 'modal_confirm' };
+    }
+    return { kind: 'none' };
+  }
+
   // mode.kind === 'play'
   if (!event.repeat && event.code === 'Escape') {
     return { kind: 'cancel' };
@@ -342,6 +367,10 @@ export function resolveKeyIntent(
   ) {
     const slotIndex = Number(event.code.replace('Digit', '')) - 1;
     return { kind: 'activate_skill', slotIndex };
+  }
+
+  if (!event.repeat && event.code === 'KeyH' && event.shiftKey) {
+    return { kind: 'open_run_history' };
   }
 
   const dir = KEY_TO_DIRECTION[event.code];

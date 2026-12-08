@@ -18,6 +18,8 @@ interface GameMenuModalProps {
   readonly onStartNewRun: (seed: string) => void;
   readonly onSave: () => void;
   readonly onLoad: () => void;
+  readonly onOpenHistory: () => void;
+  readonly onAbandonRun: () => void;
   readonly onChangeAnimationSpeed: (speed: AnimationSpeed) => void;
   readonly onToggleMute: () => void;
   readonly onClose: () => void;
@@ -38,12 +40,15 @@ export function GameMenuModal({
   onStartNewRun,
   onSave,
   onLoad,
+  onOpenHistory,
+  onAbandonRun,
   onChangeAnimationSpeed,
   onToggleMute,
   onClose,
 }: GameMenuModalProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
 
   useEffect(() => {
     closeBtnRef.current?.focus();
@@ -148,14 +153,34 @@ export function GameMenuModal({
         </form>
 
         <div className="menu-section">
-          <h3>저장 및 불러오기</h3>
+          <h3>저장 · 기록 · 탐험 관리</h3>
           <div className="menu-btn-row">
             <button type="button" onClick={onSave}>
-              브라우저 저장
+              브라우저 저장 (진행 유지)
             </button>
             <button type="button" onClick={onLoad}>
               저장 불러오기
             </button>
+            <button type="button" onClick={onOpenHistory}>
+              탐험 기록 · TOP 10
+            </button>
+            {observation.status === 'playing' &&
+              (!confirmAbandon ? (
+                <button type="button" onClick={() => setConfirmAbandon(true)}>
+                  탐험 포기
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="danger-btn"
+                  onClick={() => {
+                    setConfirmAbandon(false);
+                    onAbandonRun();
+                  }}
+                >
+                  확인: 탐험 포기 (순위 제외)
+                </button>
+              ))}
           </div>
         </div>
 

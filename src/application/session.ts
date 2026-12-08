@@ -5,6 +5,7 @@ import type {
   SkillDefinition,
 } from '../content/schema.ts';
 import {
+  buildRunRecord,
   chebyshevDistance,
   createNewRun,
   deserializeSave,
@@ -24,6 +25,7 @@ import {
   type Actor,
   type BiomeKind,
   type Coord,
+  type DeathCause,
   type FloorEncounter,
   type GameAction,
   type GameEvent,
@@ -32,6 +34,8 @@ import {
   type GameStatus,
   type GroundItem,
   type ItemInstance,
+  type ObservedBossSnapshot,
+  type RunRecord,
   type TileKind,
 } from '../engine/index.ts';
 
@@ -74,6 +78,7 @@ export interface ObservedSkill {
  * 플레이어와 동등한 관찰(Observation) 객체.
  */
 export interface PlayerObservation {
+  readonly runId: string;
   readonly version: string;
   readonly contentVersion: string;
   readonly seed: string;
@@ -82,12 +87,18 @@ export interface PlayerObservation {
   readonly classId: string;
   readonly className: string;
   readonly biome: BiomeKind;
+  readonly scenarioId: string;
   readonly scenarioName: string;
   readonly relicRequired: boolean;
   readonly relicCollected: boolean;
   readonly relicName: string;
   readonly currentFloor: number;
+  readonly maxFloorReached: number;
   readonly totalFloors: number;
+  readonly defeatedBossIds: readonly string[];
+  readonly deathCause?: DeathCause | undefined;
+  readonly observedBoss?: ObservedBossSnapshot | undefined;
+  readonly runSummary: RunRecord | null;
   readonly mapWidth: number;
   readonly mapHeight: number;
   readonly tiles: readonly (readonly ObservedTile[])[];
@@ -193,6 +204,7 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     type: z.literal('interact'),
     choiceId: z.string().min(1).optional(),
   }),
+  z.object({ type: z.literal('abandon') }),
 ]);
 
 /** 게임 상태를 플레이어 관찰 객체로 투영합니다 (숨겨진 정보 차단). */
@@ -372,6 +384,7 @@ export function projectObservation(
   }
 
   return {
+    runId: state.runId,
     version: state.version,
     contentVersion: state.contentVersion,
     seed: state.seed,
@@ -380,12 +393,18 @@ export function projectObservation(
     classId: state.classId,
     className: state.className,
     biome: floor.biome,
+    scenarioId: state.scenarioId,
     scenarioName: state.scenarioName,
     relicRequired: state.relicRequired,
     relicCollected: state.relicCollected,
     relicName: state.relicName,
     currentFloor: state.currentFloor,
+    maxFloorReached: state.maxFloorReached,
     totalFloors: state.totalFloors,
+    defeatedBossIds: state.defeatedBossIds,
+    deathCause: state.deathCause,
+    observedBoss: state.observedBoss,
+    runSummary: buildRunRecord(state, content),
     mapWidth: floor.map.width,
     mapHeight: floor.map.height,
     tiles,
@@ -513,6 +532,7 @@ export class GameSession {
     totalFloors?: number,
     scenarioId = 'crypt_relic',
     classId = 'warrior',
+    runIdOverride?: string,
   ) {
     this.content = content;
     this.state = createNewRun(
@@ -521,6 +541,7 @@ export class GameSession {
       totalFloors,
       scenarioId,
       classId,
+      runIdOverride,
     );
   }
 
@@ -529,6 +550,7 @@ export class GameSession {
     totalFloors?: number,
     scenarioId = 'crypt_relic',
     classId = 'warrior',
+    runIdOverride?: string,
   ): PlayerObservation {
     this.state = createNewRun(
       seed,
@@ -536,8 +558,13 @@ export class GameSession {
       totalFloors,
       scenarioId,
       classId,
+      runIdOverride,
     );
     return this.observe();
+  }
+
+  public abandonRun(): SessionActionResult {
+    return this.act({ type: 'abandon' });
   }
 
   public observe(): PlayerObservation {

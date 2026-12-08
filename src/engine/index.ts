@@ -1,6 +1,25 @@
 export { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
 export { generateFloor, type GeneratedFloor } from './mapgen.ts';
 export { directionBetween, findPath } from './pathfinding.ts';
+export {
+  buildRunRecord,
+  compareRunRecords,
+  createEmptyHistoryStore,
+  deserializeRunHistory,
+  formatDeathCause,
+  getTopTenForGroup,
+  HISTORY_SCHEMA_VERSION,
+  MAX_HISTORY_RECORDS,
+  serializeRunHistory,
+  upsertRunRecord,
+  type EquipmentSummary,
+  type LoadHistoryResult,
+  type RankingOptions,
+  type RunHistoryStore,
+  type RunRecord,
+  type SkillSummary,
+  type TerminalOutcome,
+} from './records.ts';
 export { createRng, nextFloat, nextInt, pick, type RngState } from './rng.ts';
 export { deserializeSave, serializeSave, type LoadSaveResult } from './save.ts';
 export {
@@ -33,6 +52,7 @@ export {
   type ActorKind,
   type BiomeKind,
   type Coord,
+  type DeathCause,
   type Direction,
   type DungeonMap,
   type FloorEncounter,
@@ -46,6 +66,8 @@ export {
   type GroundItem,
   type ItemInstance,
   type ItemKind,
+  type ObservedBossSnapshot,
   type RejectionReason,
+  type StatusSource,
   type TileKind,
 } from './types.ts';

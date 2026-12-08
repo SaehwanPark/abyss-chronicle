@@ -3,8 +3,10 @@ import type {
   ActiveStatus,
   Actor,
   Coord,
+  DeathCause,
   FloorState,
   GameEvent,
+  StatusSource,
   TileKind,
 } from './types.ts';
 import { inBounds, sameCoord } from './types.ts';
@@ -36,17 +38,28 @@ export function applyStatusToActor(
   statusId: string,
   duration: number,
   events: GameEvent[],
+  source?: StatusSource,
 ): Actor {
   const existing = actor.statuses.find((s) => s.statusId === statusId);
   let nextStatuses: ActiveStatus[];
   if (existing) {
     nextStatuses = actor.statuses.map((s) =>
       s.statusId === statusId
-        ? { statusId, remainingTurns: Math.max(s.remainingTurns, duration) }
+        ? {
+            statusId,
+            remainingTurns: Math.max(s.remainingTurns, duration),
+            source:
+              duration >= s.remainingTurns && source
+                ? source
+                : (s.source ?? source),
+          }
         : s,
     );
   } else {
-    nextStatuses = [...actor.statuses, { statusId, remainingTurns: duration }];
+    nextStatuses = [
+      ...actor.statuses,
+      { statusId, remainingTurns: duration, source },
+    ];
   }
   events.push({
     type: 'status_applied',
@@ -58,20 +71,26 @@ export function applyStatusToActor(
   return { ...actor, statuses: nextStatuses };
 }
 
-export function tickActorStatuses(
+export interface ActorTickOutcome {
+  readonly actor: Actor;
+  readonly lethalCause?: DeathCause | undefined;
+}
+
+export function tickActorStatusesDetailed(
   actor: Actor,
   content: ContentPack,
   events: GameEvent[],
-): Actor {
-  if (actor.statuses.length === 0) return actor;
+): ActorTickOutcome {
+  if (actor.statuses.length === 0) return { actor };
 
   let hp = actor.hp;
+  let lethalCause: DeathCause | undefined;
   const remaining: ActiveStatus[] = [];
 
   for (const st of actor.statuses) {
     const def = content.statuses.get(st.statusId);
     if (def && def.damagePerTurn > 0 && hp > 0) {
-      hp = Math.max(0, hp - def.damagePerTurn);
+      const nextHp = Math.max(0, hp - def.damagePerTurn);
       events.push({
         type: 'status_ticked',
         targetId: actor.id,
@@ -79,10 +98,24 @@ export function tickActorStatuses(
         statusId: st.statusId,
         damage: def.damagePerTurn,
       });
+      if (nextHp <= 0 && !lethalCause) {
+        lethalCause = {
+          kind: 'status_effect',
+          statusId: st.statusId,
+          statusName: def.name,
+          damage: def.damagePerTurn,
+          source: st.source ?? { kind: 'unknown' },
+        };
+      }
+      hp = nextHp;
     }
     const nextTurns = st.remainingTurns - 1;
     if (nextTurns > 0) {
-      remaining.push({ statusId: st.statusId, remainingTurns: nextTurns });
+      remaining.push({
+        statusId: st.statusId,
+        remainingTurns: nextTurns,
+        source: st.source,
+      });
     } else {
       events.push({
         type: 'status_expired',
@@ -92,7 +125,15 @@ export function tickActorStatuses(
     }
   }
 
-  return { ...actor, hp, statuses: remaining };
+  return { actor: { ...actor, hp, statuses: remaining }, lethalCause };
+}
+
+export function tickActorStatuses(
+  actor: Actor,
+  content: ContentPack,
+  events: GameEvent[],
+): Actor {
+  return tickActorStatusesDetailed(actor, content, events).actor;
 }
 
 export function tickCooldownsAndResources(actor: Actor): Actor {
@@ -110,52 +151,52 @@ export function tickCooldownsAndResources(actor: Actor): Actor {
   };
 }
 
+export function applyTerrainEffectDetailed(
+  actor: Actor,
+  tile: TileKind,
+  events: GameEvent[],
+): ActorTickOutcome {
+  if (actor.hp <= 0) return { actor };
+  if (tile === 'fire_trap' || tile === 'poison_cloud' || tile === 'spike_trap') {
+    const damage = tile === 'fire_trap' ? 5 : tile === 'poison_cloud' ? 2 : 4;
+    const statusId =
+      tile === 'fire_trap'
+        ? 'burning'
+        : tile === 'poison_cloud'
+          ? 'poisoned'
+          : 'stunned';
+    const duration = tile === 'fire_trap' ? 2 : tile === 'poison_cloud' ? 3 : 1;
+    const nextHp = Math.max(0, actor.hp - damage);
+    events.push({
+      type: 'terrain_triggered',
+      actorId: actor.id,
+      actorName: actor.name,
+      terrain: tile,
+      damage,
+    });
+    const updated = { ...actor, hp: nextHp };
+    if (nextHp <= 0) {
+      return {
+        actor: updated,
+        lethalCause: { kind: 'terrain', terrain: tile, damage },
+      };
+    }
+    return {
+      actor: applyStatusToActor(updated, statusId, duration, events, {
+        kind: 'terrain',
+        terrain: tile,
+      }),
+    };
+  }
+  return { actor };
+}
+
 export function applyTerrainEffect(
   actor: Actor,
   tile: TileKind,
   events: GameEvent[],
 ): Actor {
-  if (actor.hp <= 0) return actor;
-  if (tile === 'fire_trap') {
-    const damage = 5;
-    const nextHp = Math.max(0, actor.hp - damage);
-    events.push({
-      type: 'terrain_triggered',
-      actorId: actor.id,
-      actorName: actor.name,
-      terrain: 'fire_trap',
-      damage,
-    });
-    const updated = { ...actor, hp: nextHp };
-    return nextHp > 0 ? applyStatusToActor(updated, 'burning', 2, events) : updated;
-  }
-  if (tile === 'poison_cloud') {
-    const damage = 2;
-    const nextHp = Math.max(0, actor.hp - damage);
-    events.push({
-      type: 'terrain_triggered',
-      actorId: actor.id,
-      actorName: actor.name,
-      terrain: 'poison_cloud',
-      damage,
-    });
-    const updated = { ...actor, hp: nextHp };
-    return nextHp > 0 ? applyStatusToActor(updated, 'poisoned', 3, events) : updated;
-  }
-  if (tile === 'spike_trap') {
-    const damage = 4;
-    const nextHp = Math.max(0, actor.hp - damage);
-    events.push({
-      type: 'terrain_triggered',
-      actorId: actor.id,
-      actorName: actor.name,
-      terrain: 'spike_trap',
-      damage,
-    });
-    const updated = { ...actor, hp: nextHp };
-    return nextHp > 0 ? applyStatusToActor(updated, 'stunned', 1, events) : updated;
-  }
-  return actor;
+  return applyTerrainEffectDetailed(actor, tile, events).actor;
 }
 
 export function resolveKnockback(

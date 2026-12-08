@@ -201,6 +201,11 @@ export function formatPlayerEvent(
         tone: 'danger',
         text: `패배... ${event.turn}턴 만에 쓰러졌습니다.`,
       };
+    case 'run_abandoned':
+      return {
+        tone: 'system',
+        text: `탐험을 포기했습니다 (턴 ${event.turn}).`,
+      };
   }
 }
 

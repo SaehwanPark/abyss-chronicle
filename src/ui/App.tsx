@@ -11,15 +11,22 @@ import {
 } from '../application/session.ts';
 import { getBrowserContentPack } from '../content/browserPack.ts';
 import {
+  createEmptyHistoryStore,
   directionBetween,
+  getTopTenForGroup,
   sameCoord,
+  upsertRunRecord,
   type Coord,
   type GameAction,
   type GameEvent,
+  type RunHistoryStore,
 } from '../engine/index.ts';
 import { SoundController } from '../platform/audio.ts';
 import {
+  clearHistoryInBrowser,
+  loadHistoryFromBrowser,
   loadRunFromBrowser,
+  saveHistoryToBrowser,
   saveRunToBrowser,
 } from '../platform/storage.ts';
 import {
@@ -59,6 +66,17 @@ import {
 } from './messageLog.ts';
 import { MessageHistoryModal } from './MessageHistoryModal.tsx';
 import { Minimap } from './Minimap.tsx';
+import { RunHistoryModal } from './RunHistoryModal.tsx';
+
+function createBrowserRunId(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID();
+  }
+  return `browser-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export function App() {
   const contentPack = useMemo(() => getBrowserContentPack(), []);
@@ -74,11 +92,27 @@ export function App() {
   const [selectedClassId, setSelectedClassId] = useState('warrior');
   const [selectedScenarioId, setSelectedScenarioId] = useState('crypt_relic');
   const sessionRef = useRef<GameSession>(
-    new GameSession('abyss-0', contentPack, undefined, 'crypt_relic', 'warrior'),
+    new GameSession(
+      'abyss-0',
+      contentPack,
+      undefined,
+      'crypt_relic',
+      'warrior',
+      createBrowserRunId(),
+    ),
   );
   const [observation, setObservation] = useState<PlayerObservation>(() =>
     sessionRef.current.observe(),
   );
+  const [historyStore, setHistoryStore] = useState<RunHistoryStore>(() => {
+    const res = loadHistoryFromBrowser();
+    return res.ok ? res.store : createEmptyHistoryStore();
+  });
+  const [historyError, setHistoryError] = useState<string | null>(() => {
+    const res = loadHistoryFromBrowser();
+    return res.ok ? null : res.message;
+  });
+  const recordedRunIdsRef = useRef<Set<string>>(new Set());
   const [mode, setMode] = useState<InteractionMode>({ kind: 'play' });
   const modeRef = useRef<InteractionMode>(mode);
   const [statusMessage, setStatusMessage] = useState<string>(
@@ -580,6 +614,7 @@ export function App() {
         undefined,
         nextScenarioId,
         nextClassId,
+        createBrowserRunId(),
       );
       setObservation(obs);
       setHoverTile(null);
@@ -592,6 +627,62 @@ export function App() {
     },
     [selectedClassId, selectedScenarioId, cancelAutoAction],
   );
+
+  const handleAbandonRun = useCallback(() => {
+    cancelAutoAction();
+    const res = sessionRef.current.abandonRun();
+    setObservation(res.observation);
+    if (res.ok) {
+      appendLog(res.observation.turn, [
+        { tone: 'system', text: `탐험을 포기했습니다 (턴 ${res.observation.turn}).` },
+      ]);
+      setStatusMessage('탐험을 포기했습니다 (순위 제외).');
+    }
+    transitionMode({
+      kind: 'run_history',
+      selectedRunId: res.observation.runId,
+      showDetail: false,
+    });
+  }, [appendLog, cancelAutoAction, transitionMode]);
+
+  const handleClearHistory = useCallback(() => {
+    const res = clearHistoryInBrowser();
+    if (!res.ok) {
+      setHistoryError(res.message);
+      return;
+    }
+    setHistoryError(null);
+    setHistoryStore(createEmptyHistoryStore());
+    setStatusMessage('탐험 기록을 초기화했습니다.');
+  }, []);
+
+  useEffect(() => {
+    if (observation.status === 'playing' || !observation.runSummary) return;
+    if (recordedRunIdsRef.current.has(observation.runSummary.runId)) return;
+
+    recordedRunIdsRef.current.add(observation.runSummary.runId);
+    const terminalRecord = {
+      ...observation.runSummary,
+      endedAt: new Date().toISOString(),
+    };
+    setHistoryStore((prev) => {
+      const next = upsertRunRecord(prev, terminalRecord);
+      const saveRes = saveHistoryToBrowser(next);
+      if (!saveRes.ok) {
+        setHistoryError(saveRes.message);
+      }
+      return next;
+    });
+
+    if (observation.status === 'victory' || observation.status === 'defeat') {
+      cancelAutoAction();
+      transitionMode({
+        kind: 'run_history',
+        selectedRunId: terminalRecord.runId,
+        showDetail: false,
+      });
+    }
+  }, [observation.status, observation.runSummary, cancelAutoAction, transitionMode]);
 
   const handleTileClick = useCallback(
     (coord: Coord) => {
@@ -674,6 +765,13 @@ export function App() {
           } else if (mode.kind === 'level_map') {
             transitionMode({ kind: 'play' });
             setStatusMessage('전체 지도를 닫았습니다 (0턴).');
+          } else if (mode.kind === 'run_history') {
+            if (mode.showDetail) {
+              transitionMode({ ...mode, showDetail: false });
+            } else {
+              transitionMode({ kind: 'play' });
+              setStatusMessage('탐험 기록을 닫았습니다 (0턴).');
+            }
           } else if (
             mode.kind === 'inventory' ||
             mode.kind === 'encounter' ||
@@ -715,6 +813,14 @@ export function App() {
         case 'open_menu':
           transitionMode({ kind: 'menu' });
           break;
+        case 'open_run_history':
+          cancelAutoAction();
+          transitionMode({
+            kind: 'run_history',
+            selectedRunId: observation.runId,
+            showDetail: false,
+          });
+          break;
         case 'modal_nav':
           if (mode.kind === 'inventory') {
             const items = observation.player.inventory;
@@ -736,6 +842,25 @@ export function App() {
             const nextIdx =
               (curIdx + intent.delta + choices.length) % choices.length;
             transitionMode({ ...mode, selectedChoiceId: choices[nextIdx]!.id });
+          } else if (mode.kind === 'run_history') {
+            const topTen = getTopTenForGroup(
+              historyStore.records,
+              `${observation.scenarioId}:normal`,
+            );
+            const list = [...topTen];
+            if (
+              observation.runSummary &&
+              !list.some((r) => r.runId === observation.runSummary!.runId)
+            ) {
+              list.unshift(observation.runSummary);
+            }
+            if (list.length === 0) break;
+            const curIdx = Math.max(
+              0,
+              list.findIndex((r) => r.runId === mode.selectedRunId),
+            );
+            const nextIdx = (curIdx + intent.delta + list.length) % list.length;
+            transitionMode({ ...mode, selectedRunId: list[nextIdx]!.runId });
           }
           break;
         case 'modal_select_index':
@@ -780,6 +905,8 @@ export function App() {
             if (choice) {
               dispatchAction({ type: 'interact', choiceId: choice.id });
             }
+          } else if (mode.kind === 'run_history') {
+            transitionMode({ ...mode, showDetail: !mode.showDetail });
           }
           break;
         case 'modal_drop':
@@ -913,6 +1040,7 @@ export function App() {
     handleAutoExplore,
     handleRest,
     dispatchAction,
+    historyStore.records,
   ]);
 
   const previewPath = useMemo(() => {
@@ -961,6 +1089,19 @@ export function App() {
           </span>
         </div>
         <div className="top-actions">
+          <button
+            type="button"
+            onClick={() => {
+              cancelAutoAction();
+              transitionMode({
+                kind: 'run_history',
+                selectedRunId: observation.runId,
+                showDetail: false,
+              });
+            }}
+          >
+            기록 · TOP 10
+          </button>
           <button
             type="button"
             onClick={() => transitionMode({ kind: 'menu' })}
@@ -1361,8 +1502,36 @@ export function App() {
           onStartNewRun={(nextSeed) => handleNewRun(nextSeed)}
           onSave={handleSave}
           onLoad={handleLoad}
+          onOpenHistory={() => {
+            cancelAutoAction();
+            transitionMode({
+              kind: 'run_history',
+              selectedRunId: observation.runId,
+              showDetail: false,
+            });
+          }}
+          onAbandonRun={handleAbandonRun}
           onChangeAnimationSpeed={setAnimationSpeed}
           onToggleMute={toggleMute}
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'run_history' && (
+        <RunHistoryModal
+          observation={observation}
+          historyStore={historyStore}
+          historyError={historyError}
+          selectedRunId={mode.selectedRunId}
+          showDetail={Boolean(mode.showDetail)}
+          onSelectRunId={(runId) =>
+            transitionMode({ ...mode, selectedRunId: runId })
+          }
+          onToggleDetail={(show) =>
+            transitionMode({ ...mode, showDetail: show })
+          }
+          onStartNewRun={() => handleNewRun(seedInput)}
+          onClearHistory={handleClearHistory}
           onClose={() => transitionMode({ kind: 'play' })}
         />
       )}

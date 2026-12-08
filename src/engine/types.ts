@@ -75,10 +75,80 @@ export interface FloorEncounter {
   readonly resolved: boolean;
 }
 
+/** 상태 이상 부여 출처 */
+export type StatusSource =
+  | {
+      readonly kind: 'actor';
+      readonly actorId: string;
+      readonly actorName: string;
+    }
+  | {
+      readonly kind: 'terrain';
+      readonly terrain: 'fire_trap' | 'poison_cloud' | 'spike_trap';
+    }
+  | {
+      readonly kind: 'encounter';
+      readonly encounterId: string;
+      readonly encounterName: string;
+      readonly choiceId: string;
+      readonly choiceLabel: string;
+    }
+  | {
+      readonly kind: 'skill';
+      readonly skillId: string;
+      readonly skillName: string;
+    }
+  | { readonly kind: 'unknown' };
+
 /** 활성 상태 이상 */
 export interface ActiveStatus {
   readonly statusId: string;
   readonly remainingTurns: number;
+  readonly source?: StatusSource | undefined;
+}
+
+/** 구조화된 사망 원인 */
+export type DeathCause =
+  | {
+      readonly kind: 'direct_attack';
+      readonly attackerId: string;
+      readonly attackerName: string;
+      readonly isRanged: boolean;
+      readonly damage: number;
+    }
+  | {
+      readonly kind: 'status_effect';
+      readonly statusId: string;
+      readonly statusName: string;
+      readonly damage: number;
+      readonly source: StatusSource;
+    }
+  | {
+      readonly kind: 'terrain';
+      readonly terrain: 'fire_trap' | 'poison_cloud' | 'spike_trap';
+      readonly damage: number;
+    }
+  | {
+      readonly kind: 'encounter';
+      readonly encounterId: string;
+      readonly encounterName: string;
+      readonly choiceId: string;
+      readonly choiceLabel: string;
+      readonly damage: number;
+    }
+  | {
+      readonly kind: 'recoil';
+      readonly sourceLabel: string;
+      readonly damage: number;
+    }
+  | { readonly kind: 'unknown' };
+
+/** 사망 시점 관측된 보스 상태 */
+export interface ObservedBossSnapshot {
+  readonly id: string;
+  readonly name: string;
+  readonly hp: number;
+  readonly maxHp: number;
 }
 
 /** 액터 종류 */
@@ -150,7 +220,7 @@ export interface FloorState {
 }
 
 /** 게임 진행 상태 */
-export type GameStatus = 'playing' | 'victory' | 'defeat';
+export type GameStatus = 'playing' | 'victory' | 'defeat' | 'abandoned';
 
 /** 도메인 이벤트 (판별 가능한 유니온) */
 export type GameEvent =
@@ -278,7 +348,8 @@ export type GameEvent =
       readonly choiceLabel: string;
     }
   | { readonly type: 'victory_escaped'; readonly turn: number }
-  | { readonly type: 'defeat_slain'; readonly turn: number };
+  | { readonly type: 'defeat_slain'; readonly turn: number }
+  | { readonly type: 'run_abandoned'; readonly turn: number };
 
 /** 플레이어 입력 액션 */
 export type GameAction =
@@ -300,7 +371,8 @@ export type GameAction =
   | {
       readonly type: 'interact';
       readonly choiceId?: string | undefined;
-    };
+    }
+  | { readonly type: 'abandon' };
 
 /** 명령 거부 사유 */
 export type RejectionReason =
@@ -335,6 +407,7 @@ export interface GameRejection {
 
 /** 권위 있는 게임 상태 */
 export interface GameState {
+  readonly runId: string;
   readonly version: string;
   readonly schemaVersion: number;
   readonly contentVersion: string;
@@ -351,6 +424,10 @@ export interface GameState {
   readonly relicName: string;
   readonly totalFloors: number;
   readonly currentFloor: number;
+  readonly maxFloorReached: number;
+  readonly defeatedBossIds: readonly string[];
+  readonly deathCause?: DeathCause | undefined;
+  readonly observedBoss?: ObservedBossSnapshot | undefined;
   readonly floors: readonly FloorState[];
   readonly player: Actor;
   readonly visible: readonly (readonly boolean[])[];

@@ -1,6 +1,10 @@
 import { GameSession, type PlayerObservation } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
-import type { Direction, GameAction } from '../src/engine/index.ts';
+import {
+  formatDeathCause,
+  type Direction,
+  type GameAction,
+} from '../src/engine/index.ts';
 
 function renderAsciiMap(obs: PlayerObservation): string {
   const lines: string[] = [];
@@ -125,8 +129,17 @@ function main(): void {
   }
 
   process.stdout.write(
-    `[굴마실 CLI] 시드=${obs.seed} | 턴=${obs.turn} | 상태=${obs.status} | HP=${obs.player.hp}/${obs.player.maxHp}\n`,
+    `[굴마실 CLI] 시드=${obs.seed} | 턴=${obs.turn} | 상태=${obs.status} | HP=${obs.player.hp}/${obs.player.maxHp} | 최대층=${obs.maxFloorReached}/${obs.totalFloors}\n`,
   );
+  if (obs.runSummary) {
+    const causeText =
+      obs.runSummary.outcome === 'defeat'
+        ? ` | 사인=${formatDeathCause(obs.runSummary.deathCause)}`
+        : '';
+    process.stdout.write(
+      `[종료 요약] 결과=${obs.runSummary.outcome} | 직업=${obs.runSummary.className} Lv.${obs.runSummary.level}${causeText}\n`,
+    );
+  }
   process.stdout.write(renderAsciiMap(obs) + '\n');
   if (rejections.length > 0) {
     process.stdout.write(`거부된 명령: ${JSON.stringify(rejections)}\n`);
