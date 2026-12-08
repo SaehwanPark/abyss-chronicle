@@ -345,4 +345,75 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('inventory keyboard navigation scrolls selected item into view when items overflow', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        errors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '브라우저 저장' }).click();
+    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
+
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('gulmasil:save:v1');
+      if (!raw) throw new Error('missing save');
+      const state = JSON.parse(raw);
+      state.player.inventory = Array.from({ length: 10 }, (_, idx) => ({
+        id: `scroll-item-${idx}`,
+        defId: 'healing_potion',
+        name: `치유 물약 #${idx + 1}`,
+        kind: 'consumable',
+        healAmount: 10,
+        description: `테스트 아이템 ${idx + 1}`,
+      }));
+      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
+    });
+
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '저장 불러오기' }).click();
+    await page.keyboard.press('KeyI');
+    await expect(page.locator('#inventory-modal-title')).toBeVisible();
+
+    for (let i = 0; i < 8; i += 1) {
+      await page.keyboard.press('ArrowDown');
+    }
+
+    const metrics = await page.evaluate(() => {
+      const list = document.querySelector('.modal-item-list');
+      const selected = document.querySelector('.modal-item-row.selected');
+      if (!list || !selected) return null;
+      const listRect = list.getBoundingClientRect();
+      const selRect = selected.getBoundingClientRect();
+      return {
+        scrollTop: list.scrollTop,
+        listTop: listRect.top,
+        listBottom: listRect.bottom,
+        selTop: selRect.top,
+        selBottom: selRect.bottom,
+        selectedText: selected.textContent ?? '',
+      };
+    });
+
+    expect(metrics).not.toBeNull();
+    expect(metrics!.selectedText).toContain('치유 물약 #9');
+    expect(metrics!.scrollTop).toBeGreaterThan(0);
+    expect(metrics!.selTop).toBeGreaterThanOrEqual(metrics!.listTop - 1);
+    expect(metrics!.selBottom).toBeLessThanOrEqual(metrics!.listBottom + 1);
+
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+  });
 });
