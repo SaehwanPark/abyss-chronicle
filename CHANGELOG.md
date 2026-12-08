@@ -16,6 +16,14 @@
 
 ## [Unreleased]
 
+### 추가 및 변경됨 (Added & Changed)
+- **전투 정체성 기반·능력치·피해 모델·기본 사격 계약 (#59, Slice A)**
+  - `STR`/`DEX`/`INT` 기본 능력치 및 레벨당 직업별 `statGrowth`, 파생 위력(`effectiveMeleePower`/`effectiveRangedPower`/`effectiveSpellPower`), 파생 자원 상한(`computeDerivedResourceCaps`) 순수 계산 도입(이중 계산 및 장착 회복 악용 방지)
+  - 공격 전달 방식(`melee`/`ranged`/`spell`)과 피해 속성(`physical`/`fire`/`poison`) 분리: 화염/독 주문 피해는 물리 방어력에 막히지 않고 속성 저항으로 경감되며 지능 및 지팡이(`weaponType: staff`)로 스케일링
+  - 활/쇠뇌 기본 사격(`shoot`) 계약 및 최소 활(`hunting_bow`) 콘텐츠 추가: 0 STA, 1턴, 탄약 없음, 시야/사거리/벽·앞선 적 차단 판정 공유, 무효 시 0턴/0자원/0RNG
+  - 브라우저 `T` 키·HUD `[T] 사격` 타겟팅, 캐릭터 상세(`V`) 능력치·위력 표시, 가방(`I`) 장비 비교 개선, CLI(`shoot:x,y`, `--class`)·MCP·관찰 동등성 반영
+  - 저장 스키마 v6(`SAVE_SCHEMA_VERSION = 6`) 상향 및 랭킹 그룹(`:combat-v2`) 분리(기존 탐험 기록 보존)
+
 ## [1.2.0] - 2026-12-08
 
 ### 추가됨 (Added)

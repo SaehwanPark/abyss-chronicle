@@ -3,11 +3,19 @@ classes:
   - id: warrior
     name: 방패 전사
     description: 높은 체력과 방어력으로 적을 밀쳐내고 진형을 무너뜨리는 근접 전문가입니다.
-    maxHp: 32
-    maxStamina: 12
-    maxMana: 6
-    attack: 6
+    maxHp: 27
+    maxStamina: 10
+    maxMana: 5
+    attack: 1
     defense: 2
+    stats:
+      str: 10
+      dex: 5
+      int: 3
+    statGrowth:
+      str: 2
+      dex: 1
+      int: 0
     skillIds:
       - shield_bash
       - iron_guard
@@ -36,11 +44,19 @@ classes:
   - id: pyromancer
     name: 화염 술사
     description: 풍부한 마나와 원거리 화염 주문으로 적을 접근 전에 제압합니다.
-    maxHp: 22
-    maxStamina: 8
-    maxMana: 14
-    attack: 4
+    maxHp: 21
+    maxStamina: 6
+    maxMana: 9
+    attack: 1
     defense: 1
+    stats:
+      str: 3
+      dex: 5
+      int: 10
+    statGrowth:
+      str: 0
+      dex: 1
+      int: 2
     skillIds:
       - firebolt
       - flame_nova
@@ -69,11 +85,19 @@ classes:
   - id: rogue
     name: 독살자
     description: 독침과 기동성, 상태 이상으로 적을 서서히 무력화합니다.
-    maxHp: 28
-    maxStamina: 12
-    maxMana: 8
-    attack: 6
+    maxHp: 25
+    maxStamina: 8
+    maxMana: 7
+    attack: 1
     defense: 2
+    stats:
+      str: 7
+      dex: 8
+      int: 3
+    statGrowth:
+      str: 1
+      dex: 2
+      int: 0
     skillIds:
       - poison_dart
       - shield_bash
@@ -103,11 +127,19 @@ classes:
   - id: paladin
     name: 성기사
     description: 신성한 일격으로 피해를 주며 동시에 자신의 체력을 회복하는 균형 잡힌 전사입니다.
-    maxHp: 30
-    maxStamina: 10
-    maxMana: 10
-    attack: 5
+    maxHp: 26
+    maxStamina: 9
+    maxMana: 7
+    attack: 1
     defense: 2
+    stats:
+      str: 8
+      dex: 3
+      int: 7
+    statGrowth:
+      str: 1
+      dex: 0
+      int: 2
     skillIds:
       - holy_smite
       - iron_guard

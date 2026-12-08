@@ -23,8 +23,9 @@ skills:
 
   - id: firebolt
     name: 화염 탄환
-    description: 시야 내 적에게 화염 구체를 발사해 피해와 화상을 입힙니다.
+    description: 시야 내 적에게 화염 구체를 발사해 주문 피해와 화상을 입힙니다.
     target: ranged_enemy
+    delivery: spell
     range: 5
     requiresLos: true
     cost:
@@ -34,7 +35,8 @@ skills:
     effects:
       - type: damage
         damageType: fire
-        flatDamage: 7
+        flatDamage: 2
+        powerMultiplier: 0.8
       - type: apply_status
         statusId: burning
         duration: 3
@@ -44,6 +46,7 @@ skills:
     name: 독침 사격
     description: 날카로운 독침을 쏴 적을 중독시킵니다.
     target: ranged_enemy
+    delivery: ranged
     range: 4
     requiresLos: true
     cost:
@@ -53,7 +56,8 @@ skills:
     effects:
       - type: damage
         damageType: physical
-        flatDamage: 3
+        flatDamage: 1
+        powerMultiplier: 0.5
       - type: apply_status
         statusId: poisoned
         duration: 4
@@ -96,6 +100,7 @@ skills:
     name: 화염 작렬
     description: 시야 내 적에게 강력한 화염 폭발과 확정 화상을 입힙니다.
     target: ranged_enemy
+    delivery: spell
     range: 4
     requiresLos: true
     cost:
@@ -105,7 +110,8 @@ skills:
     effects:
       - type: damage
         damageType: fire
-        flatDamage: 9
+        flatDamage: 3
+        powerMultiplier: 1.0
       - type: apply_status
         statusId: burning
         duration: 3
@@ -149,6 +155,7 @@ skills:
     name: 방패 투척
     description: 중거리 적에게 방패를 던져 피해를 주고 기절시킵니다.
     target: ranged_enemy
+    delivery: melee
     range: 4
     requiresLos: true
     cost:
@@ -158,7 +165,8 @@ skills:
     effects:
       - type: damage
         damageType: physical
-        flatDamage: 6
+        flatDamage: 2
+        powerMultiplier: 0.8
       - type: apply_status
         statusId: stunned
         duration: 1
@@ -200,6 +208,7 @@ skills:
     name: 불꽃 창
     description: 긴 사거리로 날카로운 화염 창을 발사합니다.
     target: ranged_enemy
+    delivery: spell
     range: 6
     requiresLos: true
     cost:
@@ -209,7 +218,8 @@ skills:
     effects:
       - type: damage
         damageType: fire
-        flatDamage: 10
+        flatDamage: 4
+        powerMultiplier: 1.0
       - type: apply_status
         statusId: burning
         duration: 2
@@ -218,6 +228,7 @@ skills:
     name: 잿빛 폭풍
     description: 시야 내 적을 화염으로 강타하고 밀쳐내며 화상을 입힙니다.
     target: ranged_enemy
+    delivery: spell
     range: 4
     requiresLos: true
     cost:
@@ -227,7 +238,8 @@ skills:
     effects:
       - type: damage
         damageType: fire
-        flatDamage: 9
+        flatDamage: 3
+        powerMultiplier: 1.1
       - type: knockback
         distance: 1
       - type: apply_status
@@ -253,8 +265,9 @@ skills:
         amount: 6
   - id: inferno_blast
     name: 업화 폭발
-    description: 막대한 마나를 소모해 시야 내 적에게 15 화염 피해와 확정 화상을 입힙니다.
+    description: 막대한 마나를 소모해 시야 내 적에게 강력한 화염 피해와 확정 화상을 입힙니다.
     target: ranged_enemy
+    delivery: spell
     range: 5
     requiresLos: true
     cost:
@@ -264,7 +277,8 @@ skills:
     effects:
       - type: damage
         damageType: fire
-        flatDamage: 15
+        flatDamage: 6
+        powerMultiplier: 1.4
       - type: apply_status
         statusId: burning
         duration: 4
@@ -293,6 +307,7 @@ skills:
     name: 제압 사격
     description: 원거리 적을 쏴 피해를 주고 높은 확률로 기절시킵니다.
     target: ranged_enemy
+    delivery: ranged
     range: 5
     requiresLos: true
     cost:
@@ -302,7 +317,8 @@ skills:
     effects:
       - type: damage
         damageType: physical
-        flatDamage: 6
+        flatDamage: 2
+        powerMultiplier: 0.8
       - type: apply_status
         statusId: stunned
         duration: 1
@@ -325,6 +341,7 @@ skills:
     name: 부식성 독병
     description: 원거리 적에게 부식성 독병을 던져 피해와 장기 중독을 입힙니다.
     target: ranged_enemy
+    delivery: spell
     range: 4
     requiresLos: true
     cost:
@@ -333,8 +350,9 @@ skills:
     cooldown: 3
     effects:
       - type: damage
-        damageType: physical
-        flatDamage: 8
+        damageType: poison
+        flatDamage: 3
+        powerMultiplier: 0.8
       - type: apply_status
         statusId: poisoned
         duration: 5
@@ -378,6 +396,7 @@ skills:
     name: 심판의 철퇴
     description: 중거리 적에게 신성한 철퇴를 내려쳐 피해와 기절을 입힙니다.
     target: ranged_enemy
+    delivery: melee
     range: 3
     requiresLos: true
     cost:
@@ -387,7 +406,8 @@ skills:
     effects:
       - type: damage
         damageType: physical
-        flatDamage: 9
+        flatDamage: 3
+        powerMultiplier: 1.1
       - type: apply_status
         statusId: stunned
         duration: 1

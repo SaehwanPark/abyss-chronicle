@@ -1,4 +1,4 @@
-export { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
+export { computeFov, getLineCoords, hasLineOfSight, mergeExplored } from './fov.ts';
 export {
   compareEquipment,
   createBaseItemInstance,
@@ -49,14 +49,26 @@ export {
   applyEquipmentOnKill,
   applyStatusToActor,
   applyTerrainEffect,
+  canPlayerShoot,
+  computeCombatDamage,
+  computeDerivedResourceCaps,
+  DEFAULT_BOW_RANGE,
   effectiveAttack,
   effectiveDefense,
   effectiveFireResist,
+  effectiveMeleePower,
   effectivePoisonResist,
+  effectiveRangedPower,
+  effectiveSpellPower,
+  effectiveStats,
+  getPlayerShootRange,
+  inferSkillDelivery,
   isActorStunned,
   resolveKnockback,
   tickActorStatuses,
   tickCooldownsAndResources,
+  validateShootTarget,
+  type ShootValidationResult,
 } from './tactics.ts';
 export {
   chebyshevDistance,
@@ -68,8 +80,12 @@ export {
   type ActiveStatus,
   type Actor,
   type ActorKind,
+  type ActorStats,
+  type ArmorWeight,
+  type AttackDelivery,
   type BiomeKind,
   type Coord,
+  type DamageType,
   type DeathCause,
   type Direction,
   type DungeonMap,
@@ -95,4 +111,5 @@ export {
   type StatusSource,
   type TelegraphIntent,
   type TileKind,
+  type WeaponType,
 } from './types.ts';

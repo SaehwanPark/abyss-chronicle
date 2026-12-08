@@ -53,6 +53,7 @@ export type UiIntent =
   | { readonly kind: 'auto_explore' }
   | { readonly kind: 'rest' }
   | { readonly kind: 'activate_skill'; readonly slotIndex: number }
+  | { readonly kind: 'open_shoot' }
   | { readonly kind: 'move_cursor'; readonly dir: Direction }
   | { readonly kind: 'cycle_target'; readonly delta: 1 | -1 }
   | { readonly kind: 'confirm_target' }
@@ -120,6 +121,7 @@ export interface CommandHint {
 export const PLAY_MODE_HINTS: readonly CommandHint[] = [
   { keys: '방향키 / WASD / Vi', label: '이동·근접 공격' },
   { keys: '1~4', label: '스킬 사용' },
+  { keys: 'T', label: '기본 사격 (활)' },
   { keys: 'O / R / G', label: '자동 탐색 / 휴식 / 줍기' },
   { keys: 'I / V / F / M', label: '가방 / 상세 / 조우 / 메뉴' },
   { keys: 'x / Shift+X', label: '관찰 / 전체 지도 (0턴)' },
@@ -436,6 +438,9 @@ export function resolveKeyIntent(
   if (!event.repeat && event.code === 'KeyG') {
     return { kind: 'game_action', action: { type: 'pickup' } };
   }
+  if (!event.repeat && event.code === 'KeyT') {
+    return { kind: 'open_shoot' };
+  }
   if (!event.repeat && event.code === 'KeyX') {
     return event.shiftKey ? { kind: 'open_level_map' } : { kind: 'open_examine' };
   }
@@ -467,6 +472,25 @@ export function resolveKeyIntent(
   return { kind: 'none' };
 }
 
+export const SHOOT_TARGET_ID = '__shoot__';
+
+export function createShootTargetSkill(
+  obs: PlayerObservation,
+): ObservedSkill | null {
+  if (!obs.canShoot) return null;
+  return {
+    id: SHOOT_TARGET_ID,
+    name: '기본 사격',
+    description: '활로 시야 내 적을 사격합니다 (0 STA, 1턴).',
+    target: 'ranged_enemy',
+    range: obs.shootRange,
+    staminaCost: 0,
+    manaCost: 0,
+    cooldownRemaining: 0,
+    usableNow: true,
+  };
+}
+
 /**
  * 현재 시야(FOV)와 사거리 내의 유효한 타겟 후보를 결정론적 순서(거리 → y → x → id)로 반환한다.
  * PlayerObservation.visibleEnemies만 사용하므로 숨은 정보를 노출하지 않는다.
@@ -479,6 +503,15 @@ export function getValidTargetCandidates(
   for (const enemy of obs.visibleEnemies) {
     const distance = chebyshevDistance(obs.player.pos, enemy.pos);
     if (distance > 0 && distance <= skill.range) {
+      if (
+        skill.id === SHOOT_TARGET_ID &&
+        !obs.legalActions.some(
+          (a) =>
+            a.action.type === 'shoot' && sameCoord(a.action.target, enemy.pos),
+        )
+      ) {
+        continue;
+      }
       candidates.push({ enemy, distance });
     }
   }
@@ -577,6 +610,14 @@ export function validateTargetCursor(
   const enemy = obs.visibleEnemies.find((e) => sameCoord(e.pos, cursor));
   if (!enemy) {
     return { valid: false, reason: '선택한 타일에 적이 없습니다.' };
+  }
+  if (
+    skill.id === SHOOT_TARGET_ID &&
+    !obs.legalActions.some(
+      (a) => a.action.type === 'shoot' && sameCoord(a.action.target, cursor),
+    )
+  ) {
+    return { valid: false, reason: '사선이 벽이나 앞선 적에 가로막혀 있습니다.' };
   }
   return { valid: true, enemyId: enemy.id };
 }

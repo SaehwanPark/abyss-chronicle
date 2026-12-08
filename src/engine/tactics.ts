@@ -1,18 +1,142 @@
-import type { ContentPack } from '../content/schema.ts';
+import type { ContentPack, SkillDefinition } from '../content/schema.ts';
+import { getLineCoords, hasLineOfSight } from './fov.ts';
 import type {
   ActiveStatus,
   Actor,
+  ActorStats,
+  AttackDelivery,
   Coord,
+  DamageType,
   DeathCause,
   FloorState,
   GameEvent,
+  ItemInstance,
+  RejectionReason,
   StatusSource,
   TileKind,
 } from './types.ts';
-import { inBounds, sameCoord } from './types.ts';
+import { chebyshevDistance, inBounds, sameCoord } from './types.ts';
+
+export const DEFAULT_BOW_RANGE = 5;
+
+export function effectiveStats(actor: Actor): ActorStats {
+  const base = actor.stats ?? { str: 0, dex: 0, int: 0 };
+  return {
+    str:
+      base.str +
+      (actor.equippedWeapon?.strBonus ?? 0) +
+      (actor.equippedArmor?.strBonus ?? 0),
+    dex:
+      base.dex +
+      (actor.equippedWeapon?.dexBonus ?? 0) +
+      (actor.equippedArmor?.dexBonus ?? 0),
+    int:
+      base.int +
+      (actor.equippedWeapon?.intBonus ?? 0) +
+      (actor.equippedArmor?.intBonus ?? 0),
+  };
+}
+
+function weaponMeleeBonus(weapon: ItemInstance | null): number {
+  if (!weapon) return 0;
+  if (weapon.weaponType === 'bow' || weapon.weaponType === 'staff') {
+    return weapon.meleePowerBonus ?? 0;
+  }
+  return weapon.meleePowerBonus ?? weapon.attackBonus ?? 0;
+}
+
+function weaponRangedBonus(weapon: ItemInstance | null): number {
+  if (!weapon) return 0;
+  if (weapon.weaponType === 'bow') {
+    return weapon.rangedPowerBonus ?? weapon.attackBonus ?? 0;
+  }
+  return weapon.rangedPowerBonus ?? 0;
+}
+
+function weaponSpellBonus(weapon: ItemInstance | null): number {
+  if (!weapon) return 0;
+  if (weapon.weaponType === 'staff') {
+    return weapon.spellPowerBonus ?? weapon.attackBonus ?? 0;
+  }
+  return weapon.spellPowerBonus ?? 0;
+}
+
+export function effectiveMeleePower(actor: Actor): number {
+  if (!actor.stats) {
+    return actor.attack + (actor.equippedWeapon?.attackBonus ?? 0);
+  }
+  const stats = effectiveStats(actor);
+  const statContrib =
+    actor.equippedWeapon?.weaponType === 'dagger'
+      ? Math.floor(Math.max(stats.str, stats.dex) / 2)
+      : Math.floor(stats.str / 2);
+  return (
+    actor.attack +
+    statContrib +
+    weaponMeleeBonus(actor.equippedWeapon) +
+    (actor.equippedArmor?.meleePowerBonus ?? 0)
+  );
+}
+
+export function effectiveRangedPower(actor: Actor): number {
+  if (!actor.stats) {
+    return actor.attack + weaponRangedBonus(actor.equippedWeapon);
+  }
+  const stats = effectiveStats(actor);
+  return (
+    actor.attack +
+    Math.floor(stats.dex / 2) +
+    weaponRangedBonus(actor.equippedWeapon) +
+    (actor.equippedArmor?.rangedPowerBonus ?? 0)
+  );
+}
+
+export function effectiveSpellPower(actor: Actor): number {
+  if (!actor.stats) {
+    return actor.attack + weaponSpellBonus(actor.equippedWeapon);
+  }
+  const stats = effectiveStats(actor);
+  return (
+    actor.attack +
+    Math.floor(stats.int / 2) +
+    weaponSpellBonus(actor.equippedWeapon) +
+    (actor.equippedArmor?.spellPowerBonus ?? 0)
+  );
+}
 
 export function effectiveAttack(actor: Actor): number {
-  return actor.attack + (actor.equippedWeapon?.attackBonus ?? 0);
+  return effectiveMeleePower(actor);
+}
+
+export function computeDerivedResourceCaps(actor: Actor): {
+  readonly maxHp: number;
+  readonly maxStamina: number;
+  readonly maxMana: number;
+} {
+  const stats = effectiveStats(actor);
+  const baseHp = actor.baseMaxHp ?? actor.maxHp;
+  const baseSta = actor.baseMaxStamina ?? actor.maxStamina;
+  const baseMana = actor.baseMaxMana ?? actor.maxMana;
+  const equipHp =
+    (actor.equippedWeapon?.maxHpBonus ?? 0) +
+    (actor.equippedArmor?.maxHpBonus ?? 0);
+  const equipSta =
+    (actor.equippedWeapon?.maxStaminaBonus ?? 0) +
+    (actor.equippedArmor?.maxStaminaBonus ?? 0);
+  const equipMana =
+    (actor.equippedWeapon?.maxManaBonus ?? 0) +
+    (actor.equippedArmor?.maxManaBonus ?? 0);
+  return {
+    maxHp: Math.max(1, baseHp + (actor.stats ? Math.floor(stats.str / 2) : 0) + equipHp),
+    maxStamina: Math.max(
+      0,
+      baseSta + (actor.stats ? Math.floor(stats.dex / 2) : 0) + equipSta,
+    ),
+    maxMana: Math.max(
+      0,
+      baseMana + (actor.stats ? Math.floor(stats.int / 2) : 0) + equipMana,
+    ),
+  };
 }
 
 export function effectiveDefense(actor: Actor, content: ContentPack): number {
@@ -29,6 +153,7 @@ export function effectiveDefense(actor: Actor, content: ContentPack): number {
 
 export function effectivePoisonResist(actor: Actor): number {
   return (
+    (actor.poisonResist ?? 0) +
     (actor.equippedArmor?.poisonResist ?? 0) +
     (actor.equippedWeapon?.poisonResist ?? 0)
   );
@@ -36,9 +161,138 @@ export function effectivePoisonResist(actor: Actor): number {
 
 export function effectiveFireResist(actor: Actor): number {
   return (
+    (actor.fireResist ?? 0) +
     (actor.equippedArmor?.fireResist ?? 0) +
     (actor.equippedWeapon?.fireResist ?? 0)
   );
+}
+
+export function inferSkillDelivery(skill: SkillDefinition): AttackDelivery {
+  if (skill.delivery) return skill.delivery;
+  if (skill.target === 'adjacent_enemy') return 'melee';
+  const dmgEffect = skill.effects.find((e) => e.type === 'damage');
+  if (dmgEffect && dmgEffect.type === 'damage' && dmgEffect.damageType === 'fire') {
+    return 'spell';
+  }
+  return 'ranged';
+}
+
+export function computeCombatDamage(options: {
+  readonly attacker: Actor;
+  readonly defender: Actor;
+  readonly content: ContentPack;
+  readonly delivery: AttackDelivery;
+  readonly damageType: DamageType;
+  readonly powerMultiplier?: number | undefined;
+  readonly flatDamage?: number | undefined;
+}): number {
+  const {
+    attacker,
+    defender,
+    content,
+    delivery,
+    damageType,
+    powerMultiplier,
+    flatDamage,
+  } = options;
+  const power =
+    delivery === 'melee'
+      ? effectiveMeleePower(attacker)
+      : delivery === 'ranged'
+        ? effectiveRangedPower(attacker)
+        : effectiveSpellPower(attacker);
+  const raw =
+    flatDamage !== undefined && powerMultiplier !== undefined
+      ? Math.round(flatDamage + power * powerMultiplier)
+      : flatDamage !== undefined
+        ? flatDamage
+        : Math.round(power * (powerMultiplier ?? 1));
+  const mitigation =
+    damageType === 'physical'
+      ? effectiveDefense(defender, content)
+      : damageType === 'fire'
+        ? effectiveFireResist(defender)
+        : effectivePoisonResist(defender);
+  return Math.max(1, raw - mitigation);
+}
+
+export type ShootValidationResult =
+  | { readonly ok: true; readonly enemyIndex: number; readonly range: number }
+  | { readonly ok: false; readonly reason: RejectionReason; readonly message: string };
+
+export function canPlayerShoot(player: Actor): boolean {
+  return player.equippedWeapon?.weaponType === 'bow';
+}
+
+export function getPlayerShootRange(player: Actor): number {
+  if (!canPlayerShoot(player)) return 0;
+  return player.equippedWeapon?.range ?? DEFAULT_BOW_RANGE;
+}
+
+/**
+ * 기본 사격 대상의 유효성(활 장착, 사거리, 시야, 벽/앞선 적 차단, 대상 존재)을 검증합니다.
+ * 사격 실행과 UI/관찰 프리뷰가 동일한 판정을 공유합니다.
+ */
+export function validateShootTarget(
+  player: Actor,
+  floor: FloorState,
+  target: Coord,
+): ShootValidationResult {
+  if (!canPlayerShoot(player)) {
+    return {
+      ok: false,
+      reason: 'no_ranged_weapon',
+      message: '원거리 무기(활)를 장착해야 사격할 수 있습니다.',
+    };
+  }
+  if (!inBounds(floor.map, target)) {
+    return {
+      ok: false,
+      reason: 'out_of_bounds',
+      message: '던전 경계 밖은 사격할 수 없습니다.',
+    };
+  }
+  const range = getPlayerShootRange(player);
+  const dist = chebyshevDistance(player.pos, target);
+  if (dist === 0 || dist > range) {
+    return {
+      ok: false,
+      reason: 'out_of_range',
+      message: `사거리 밖입니다 (최대 사거리: ${range}).`,
+    };
+  }
+  if (!hasLineOfSight(floor.map, player.pos, target)) {
+    return {
+      ok: false,
+      reason: 'no_line_of_sight',
+      message: '벽에 시야가 가로막혀 있습니다.',
+    };
+  }
+  const line = getLineCoords(player.pos, target);
+  for (let i = 0; i < line.length - 1; i += 1) {
+    const stepPos = line[i]!;
+    const blocker = floor.enemies.find(
+      (e) => e.hp > 0 && sameCoord(e.pos, stepPos),
+    );
+    if (blocker) {
+      return {
+        ok: false,
+        reason: 'no_line_of_sight',
+        message: `앞선 적(${blocker.name})에 사선이 가로막혀 있습니다.`,
+      };
+    }
+  }
+  const enemyIndex = floor.enemies.findIndex(
+    (e) => e.hp > 0 && sameCoord(e.pos, target),
+  );
+  if (enemyIndex === -1) {
+    return {
+      ok: false,
+      reason: 'no_target',
+      message: '지정한 위치에 적이 없습니다.',
+    };
+  }
+  return { ok: true, enemyIndex, range };
 }
 
 export function applyEquipmentOnKill(actor: Actor): Actor {

@@ -6,6 +6,7 @@ import type {
 } from '../content/schema.ts';
 import {
   buildRunRecord,
+  canPlayerShoot,
   chebyshevDistance,
   createNewRun,
   deserializeSave,
@@ -14,8 +15,15 @@ import {
   DIRECTIONS,
   effectiveAttack,
   effectiveDefense,
+  effectiveFireResist,
+  effectiveMeleePower,
+  effectivePoisonResist,
+  effectiveRangedPower,
+  effectiveSpellPower,
+  effectiveStats,
   findPath,
   getCurrentFloorState,
+  getPlayerShootRange,
   hasLineOfSight,
   inBounds,
   MAX_INVENTORY_SIZE,
@@ -23,7 +31,9 @@ import {
   sameCoord,
   serializeSave,
   stepGame,
+  validateShootTarget,
   type Actor,
+  type ActorStats,
   type BiomeKind,
   type Coord,
   type DeathCause,
@@ -52,6 +62,7 @@ export interface LegalActionSummary {
   readonly kind:
     | 'move'
     | 'attack'
+    | 'shoot'
     | 'wait'
     | 'rest_turn'
     | 'use_exit'
@@ -135,8 +146,16 @@ export interface PlayerObservation {
   readonly tiles: readonly (readonly ObservedTile[])[];
   readonly visible: readonly (readonly boolean[])[];
   readonly player: Actor;
+  readonly stats: ActorStats;
   readonly effectiveAttack: number;
+  readonly effectiveMeleePower: number;
+  readonly effectiveRangedPower: number;
+  readonly effectiveSpellPower: number;
   readonly effectiveDefense: number;
+  readonly effectiveFireResist: number;
+  readonly effectivePoisonResist: number;
+  readonly canShoot: boolean;
+  readonly shootRange: number;
   readonly skills: readonly ObservedSkill[];
   readonly learnedSkills: readonly ObservedSkill[];
   readonly pendingSkillChoices: readonly {
@@ -228,6 +247,10 @@ export const GameActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('move'),
     dir: z.enum(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']),
+  }),
+  z.object({
+    type: z.literal('shoot'),
+    target: z.object({ x: z.number().int(), y: z.number().int() }),
   }),
   z.object({ type: z.literal('wait') }),
   z.object({ type: z.literal('rest_turn') }),
@@ -461,6 +484,18 @@ export function projectObservation(
       }
     }
 
+    if (canPlayerShoot(state.player)) {
+      for (const enemy of visibleEnemies) {
+        if (validateShootTarget(state.player, floor, enemy.pos).ok) {
+          legalActions.push({
+            action: { type: 'shoot', target: enemy.pos },
+            kind: 'shoot',
+            label: `사격 -> ${enemy.name}`,
+          });
+        }
+      }
+    }
+
     if (visibleEnemies.length === 0 && state.player.hp < state.player.maxHp) {
       legalActions.push({ action: { type: 'rest_turn' }, kind: 'rest_turn' });
     }
@@ -592,8 +627,16 @@ export function projectObservation(
     tiles,
     visible: state.visible,
     player: state.player,
+    stats: effectiveStats(state.player),
     effectiveAttack: effectiveAttack(state.player),
+    effectiveMeleePower: effectiveMeleePower(state.player),
+    effectiveRangedPower: effectiveRangedPower(state.player),
+    effectiveSpellPower: effectiveSpellPower(state.player),
     effectiveDefense: effectiveDefense(state.player, content),
+    effectiveFireResist: effectiveFireResist(state.player),
+    effectivePoisonResist: effectivePoisonResist(state.player),
+    canShoot: canPlayerShoot(state.player),
+    shootRange: getPlayerShootRange(state.player),
     skills,
     learnedSkills,
     pendingSkillChoices,

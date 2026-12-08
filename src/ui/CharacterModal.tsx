@@ -62,9 +62,25 @@ export function CharacterModal({
               </strong>
             </div>
             <div className="stat-row">
-              <span>유효 공격 / 방어</span>
+              <span>힘 / 민첩 / 지능</span>
               <strong>
-                {observation.effectiveAttack} / {observation.effectiveDefense}
+                {observation.stats.str} / {observation.stats.dex} /{' '}
+                {observation.stats.int}
+              </strong>
+            </div>
+            <div className="stat-row">
+              <span>근접 / 원거리 / 주문 위력</span>
+              <strong>
+                {observation.effectiveMeleePower} /{' '}
+                {observation.effectiveRangedPower} /{' '}
+                {observation.effectiveSpellPower}
+              </strong>
+            </div>
+            <div className="stat-row">
+              <span>물리 방어 / 화염·독 저항</span>
+              <strong>
+                {observation.effectiveDefense} / {observation.effectiveFireResist}·
+                {observation.effectivePoisonResist}
               </strong>
             </div>
             <div className="stat-row">
@@ -81,7 +97,7 @@ export function CharacterModal({
               <span>무기</span>
               <strong>
                 {observation.player.equippedWeapon
-                  ? `${observation.player.equippedWeapon.name} (+${observation.player.equippedWeapon.attackBonus ?? 0})`
+                  ? `${observation.player.equippedWeapon.name} (${observation.player.equippedWeapon.description})`
                   : '없음'}
               </strong>
             </div>
