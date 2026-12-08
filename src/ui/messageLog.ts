@@ -167,11 +167,22 @@ export function formatPlayerEvent(
         tone: 'reward',
         text: `경험치 +${event.amount} 획득 (누적 ${event.totalXp}).`,
       };
-    case 'leveled_up':
+    case 'leveled_up': {
+      const statParts: string[] = [];
+      if (event.statGains?.str) statParts.push(`힘 +${event.statGains.str}`);
+      if (event.statGains?.dex) statParts.push(`민첩 +${event.statGains.dex}`);
+      if (event.statGains?.int) statParts.push(`지능 +${event.statGains.int}`);
+      if (event.attackBonus > 0) statParts.push(`공격 +${event.attackBonus}`);
+      const detail = [
+        `최대 HP +${event.maxHpBonus}`,
+        ...statParts,
+        '자원 완전 회복',
+      ].join(', ');
       return {
         tone: 'reward',
-        text: `레벨 업! Lv.${event.newLevel} (최대 HP +${event.maxHpBonus}, 공격 +${event.attackBonus}, 자원 완전 회복).`,
+        text: `레벨 업! Lv.${event.newLevel} (${detail}).`,
       };
+    }
     case 'floor_changed':
       return {
         tone: 'system',

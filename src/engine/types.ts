@@ -48,18 +48,46 @@ export type ItemKind = 'consumable' | 'weapon' | 'armor';
 /** 장비 희귀도 */
 export type ItemRarity = 'common' | 'magic' | 'rare' | 'unique';
 
+/** 무기 전달 유형 (근접, 경량 단검, 활/원거리, 지팡이/주문) */
+export type WeaponType = 'melee' | 'dagger' | 'bow' | 'staff';
+
+/** 방어구 무게 분류 */
+export type ArmorWeight = 'light' | 'medium' | 'heavy' | 'robe';
+
+/** 공격 전달 방식 */
+export type AttackDelivery = 'melee' | 'ranged' | 'spell';
+
+/** 피해 속성 */
+export type DamageType = 'physical' | 'fire' | 'poison';
+
+/** 기본 능력치 (힘·민첩·지능) */
+export interface ActorStats {
+  readonly str: number;
+  readonly dex: number;
+  readonly int: number;
+}
+
 /** 아이템 인스턴스 (base 정의와 분리된 개별 확정 수치/옵션 보유) */
 export interface ItemInstance {
   readonly id: string;
   readonly defId: string;
   readonly name: string;
   readonly kind: ItemKind;
+  readonly weaponType?: WeaponType | undefined;
+  readonly armorWeight?: ArmorWeight | undefined;
+  readonly range?: number | undefined;
   readonly rarity?: ItemRarity | undefined;
   readonly affixIds?: readonly string[] | undefined;
   readonly healAmount?: number | undefined;
   readonly manaAmount?: number | undefined;
   readonly cleansesStatuses?: boolean | undefined;
   readonly attackBonus?: number | undefined;
+  readonly meleePowerBonus?: number | undefined;
+  readonly rangedPowerBonus?: number | undefined;
+  readonly spellPowerBonus?: number | undefined;
+  readonly strBonus?: number | undefined;
+  readonly dexBonus?: number | undefined;
+  readonly intBonus?: number | undefined;
   readonly defenseBonus?: number | undefined;
   readonly maxHpBonus?: number | undefined;
   readonly maxManaBonus?: number | undefined;
@@ -220,8 +248,14 @@ export interface Actor {
   readonly maxStamina: number;
   readonly mana: number;
   readonly maxMana: number;
+  readonly baseMaxHp?: number | undefined;
+  readonly baseMaxStamina?: number | undefined;
+  readonly baseMaxMana?: number | undefined;
+  readonly stats?: ActorStats | undefined;
   readonly attack: number;
   readonly defense: number;
+  readonly fireResist?: number | undefined;
+  readonly poisonResist?: number | undefined;
   readonly fovRadius: number;
   readonly level: number;
   readonly xp: number;
@@ -377,6 +411,7 @@ export type GameEvent =
       readonly newLevel: number;
       readonly maxHpBonus: number;
       readonly attackBonus: number;
+      readonly statGains?: ActorStats | undefined;
     }
   | {
       readonly type: 'floor_changed';
@@ -467,6 +502,7 @@ export type GameEvent =
 /** 플레이어 입력 액션 */
 export type GameAction =
   | { readonly type: 'move'; readonly dir: Direction }
+  | { readonly type: 'shoot'; readonly target: Coord }
   | { readonly type: 'wait' }
   | { readonly type: 'rest_turn' }
   | { readonly type: 'use_exit' }
@@ -516,6 +552,7 @@ export type RejectionReason =
   | 'skill_on_cooldown'
   | 'insufficient_resource'
   | 'no_target'
+  | 'no_ranged_weapon'
   | 'out_of_range'
   | 'no_line_of_sight'
   | 'objective_incomplete'

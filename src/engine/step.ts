@@ -12,12 +12,15 @@ import {
   applyEquipmentOnKill,
   applyStatusToActor,
   applyTerrainEffectDetailed,
-  effectiveAttack,
+  computeCombatDamage,
+  computeDerivedResourceCaps,
   effectiveDefense,
+  inferSkillDelivery,
   isActorStunned,
   resolveKnockback,
   tickActorStatusesDetailed,
   tickCooldownsAndResources,
+  validateShootTarget,
 } from './tactics.ts';
 import type {
   Actor,
@@ -44,7 +47,7 @@ import {
 } from './types.ts';
 
 export const ENGINE_VERSION = '1.2.0';
-export const SAVE_SCHEMA_VERSION = 5;
+export const SAVE_SCHEMA_VERSION = 6;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
 
@@ -131,6 +134,83 @@ function appendDefeatedBoss(
   return [...defeatedBossIds, actor.id];
 }
 
+function resolvePlayerEnemyKill(ctx: {
+  dead: Actor;
+  player: Actor;
+  enemies: readonly Actor[];
+  groundItems: GroundItem[];
+  rng: RngState;
+  defeatedBossIds: readonly string[];
+  pendingBossReward: PendingBossReward | undefined;
+  content: ContentPack;
+  classId: string;
+  turnEvents: GameEvent[];
+}): {
+  readonly player: Actor;
+  readonly enemies: Actor[];
+  readonly rng: RngState;
+  readonly defeatedBossIds: readonly string[];
+  readonly pendingBossReward: PendingBossReward | undefined;
+} {
+  const { dead, content, groundItems, classId, turnEvents } = ctx;
+  turnEvents.push({
+    type: 'actor_died',
+    actorId: dead.id,
+    actorName: dead.name,
+    byActorId: ctx.player.id,
+  });
+  const defeatedBossIds = appendDefeatedBoss(ctx.defeatedBossIds, dead);
+  const dropRes = handleEnemyDefeated(
+    dead,
+    content,
+    groundItems,
+    ctx.rng,
+    ctx.pendingBossReward,
+    turnEvents,
+  );
+  const enemies = ctx.enemies.filter((e) => e.hp > 0);
+  let player = applyEquipmentOnKill(ctx.player);
+  player = awardGold(player, dead, turnEvents);
+  player = awardXp(player, dead.xpValue ?? 10, turnEvents, content, classId);
+  return {
+    player,
+    enemies,
+    rng: dropRes.rng,
+    defeatedBossIds,
+    pendingBossReward: dropRes.pendingBossReward,
+  };
+}
+
+function applyEquippedWeaponOnHit(
+  player: Actor,
+  target: Actor,
+  rng: RngState,
+  turnEvents: GameEvent[],
+): { readonly target: Actor; readonly rng: RngState } {
+  if (!player.equippedWeapon?.onHitStatusId) {
+    return { target, rng };
+  }
+  const roll = nextFloat(rng);
+  const chance = player.equippedWeapon.onHitStatusChance ?? 1;
+  if (roll.value > chance) {
+    return { target, rng: roll.next };
+  }
+  return {
+    target: applyStatusToActor(
+      target,
+      player.equippedWeapon.onHitStatusId,
+      player.equippedWeapon.onHitStatusDuration ?? 2,
+      turnEvents,
+      {
+        kind: 'actor',
+        actorId: player.id,
+        actorName: player.name,
+      },
+    ),
+    rng: roll.next,
+  };
+}
+
 function findObservedBoss(
   enemies: readonly Actor[],
   visible: readonly (readonly boolean[])[],
@@ -162,10 +242,13 @@ function computeDamage(
   defender: Actor,
   content: ContentPack,
 ): number {
-  return Math.max(
-    1,
-    effectiveAttack(attacker) - effectiveDefense(defender, content),
-  );
+  return computeCombatDamage({
+    attacker,
+    defender,
+    content,
+    delivery: 'melee',
+    damageType: 'physical',
+  });
 }
 
 function createEmptyExplored(width: number, height: number): boolean[][] {
@@ -214,15 +297,15 @@ function awardXp(
   let updated: Actor = { ...player, xp: player.xp + amount };
   events.push({ type: 'xp_gained', amount, totalXp: updated.xp });
 
-  const progression =
-    content && classId
-      ? content.classes.get(classId)?.skillProgression
-      : undefined;
+  const classDef =
+    content && classId ? content.classes.get(classId) : undefined;
+  const progression = classDef?.skillProgression;
+  const statGrowth = classDef?.statGrowth ?? { str: 1, dex: 1, int: 0 };
 
   while (updated.xp >= updated.nextLevelXp) {
     const newLevel = updated.level + 1;
-    const maxHpBonus = 5;
-    const attackBonus = 1;
+    const baseHpGain = 4;
+    const prevMaxHp = updated.maxHp;
     const learned = updated.learnedSkills ?? updated.skills;
     let nextPending = updated.pendingSkillChoices ?? [];
     const tier = progression?.find((t) => t.level === newLevel);
@@ -232,24 +315,42 @@ function awardXp(
         nextPending = [...nextPending, { level: newLevel, choices: available }];
       }
     }
-    updated = {
+    const nextStats = updated.stats
+      ? {
+          str: updated.stats.str + statGrowth.str,
+          dex: updated.stats.dex + statGrowth.dex,
+          int: updated.stats.int + statGrowth.int,
+        }
+      : undefined;
+    const nextBaseMaxHp = (updated.baseMaxHp ?? updated.maxHp) + baseHpGain;
+    const nextBaseMaxStamina = (updated.baseMaxStamina ?? updated.maxStamina) + 1;
+    const nextBaseMaxMana = (updated.baseMaxMana ?? updated.maxMana) + 1;
+    const withNewBase: Actor = {
       ...updated,
       level: newLevel,
-      maxHp: updated.maxHp + maxHpBonus,
-      hp: updated.maxHp + maxHpBonus,
-      attack: updated.attack + attackBonus,
-      maxStamina: updated.maxStamina + 1,
-      stamina: updated.maxStamina + 1,
-      maxMana: updated.maxMana + 1,
-      mana: updated.maxMana + 1,
+      baseMaxHp: nextBaseMaxHp,
+      baseMaxStamina: nextBaseMaxStamina,
+      baseMaxMana: nextBaseMaxMana,
+      stats: nextStats,
       nextLevelXp: updated.nextLevelXp + newLevel * 30,
       pendingSkillChoices: nextPending,
+    };
+    const caps = computeDerivedResourceCaps(withNewBase);
+    updated = {
+      ...withNewBase,
+      maxHp: caps.maxHp,
+      hp: caps.maxHp,
+      maxStamina: caps.maxStamina,
+      stamina: caps.maxStamina,
+      maxMana: caps.maxMana,
+      mana: caps.maxMana,
     };
     events.push({
       type: 'leveled_up',
       newLevel,
-      maxHpBonus,
-      attackBonus,
+      maxHpBonus: caps.maxHp - prevMaxHp,
+      attackBonus: 0,
+      statGains: nextStats ? statGrowth : undefined,
     });
   }
 
@@ -369,22 +470,27 @@ export function createNewRun(
     }
   });
 
-  const maxHp = classDef?.maxHp ?? 28;
-  const maxStamina = classDef?.maxStamina ?? 10;
-  const maxMana = classDef?.maxMana ?? 10;
+  const baseMaxHp = classDef?.maxHp ?? 28;
+  const baseMaxStamina = classDef?.maxStamina ?? 10;
+  const baseMaxMana = classDef?.maxMana ?? 10;
+  const baseStats = classDef?.stats ?? { str: 5, dex: 5, int: 5 };
 
-  const player: Actor = {
+  const basePlayer: Actor = {
     id: 'player',
     kind: 'player',
     name: classDef?.name ?? '모험가',
     pos: firstFloor.map.startPos,
-    hp: maxHp,
-    maxHp,
-    stamina: maxStamina,
-    maxStamina,
-    mana: maxMana,
-    maxMana,
-    attack: classDef?.attack ?? 5,
+    hp: baseMaxHp,
+    maxHp: baseMaxHp,
+    stamina: baseMaxStamina,
+    maxStamina: baseMaxStamina,
+    mana: baseMaxMana,
+    maxMana: baseMaxMana,
+    baseMaxHp,
+    baseMaxStamina,
+    baseMaxMana,
+    stats: baseStats,
+    attack: classDef?.attack ?? 1,
     defense: classDef?.defense ?? 1,
     fovRadius: 7,
     level: 1,
@@ -411,6 +517,16 @@ export function createNewRun(
     inventory: starterInventory,
     equippedWeapon,
     equippedArmor,
+  };
+  const initialCaps = computeDerivedResourceCaps(basePlayer);
+  const player: Actor = {
+    ...basePlayer,
+    maxHp: initialCaps.maxHp,
+    hp: initialCaps.maxHp,
+    maxStamina: initialCaps.maxStamina,
+    stamina: initialCaps.maxStamina,
+    maxMana: initialCaps.maxMana,
+    mana: initialCaps.maxMana,
   };
 
   const visible = computeFov(firstFloor.map, player.pos, player.fovRadius);
@@ -1518,8 +1634,6 @@ export function stepGame(
     }
 
     const remainingInventory = player.inventory.filter((i) => i.id !== item.id);
-    const prevEquipped =
-      item.kind === 'weapon' ? player.equippedWeapon : player.equippedArmor;
     let nextWeapon: ItemInstance | null = player.equippedWeapon;
     let nextArmor: ItemInstance | null = player.equippedArmor;
     if (item.kind === 'weapon') {
@@ -1530,23 +1644,20 @@ export function stepGame(
       nextArmor = item;
     }
 
-    const hpDelta = (item.maxHpBonus ?? 0) - (prevEquipped?.maxHpBonus ?? 0);
-    const manaDelta =
-      (item.maxManaBonus ?? 0) - (prevEquipped?.maxManaBonus ?? 0);
-    const staminaDelta =
-      (item.maxStaminaBonus ?? 0) - (prevEquipped?.maxStaminaBonus ?? 0);
-    const nextMaxHp = Math.max(1, player.maxHp + hpDelta);
-    const nextMaxMana = Math.max(0, player.maxMana + manaDelta);
-    const nextMaxStamina = Math.max(0, player.maxStamina + staminaDelta);
+    const caps = computeDerivedResourceCaps({
+      ...player,
+      equippedWeapon: nextWeapon,
+      equippedArmor: nextArmor,
+    });
 
     player = {
       ...player,
-      maxHp: nextMaxHp,
-      hp: Math.min(nextMaxHp, player.hp),
-      maxMana: nextMaxMana,
-      mana: Math.min(nextMaxMana, player.mana),
-      maxStamina: nextMaxStamina,
-      stamina: Math.min(nextMaxStamina, player.stamina),
+      maxHp: caps.maxHp,
+      hp: Math.min(caps.maxHp, player.hp),
+      maxMana: caps.maxMana,
+      mana: Math.min(caps.maxMana, player.mana),
+      maxStamina: caps.maxStamina,
+      stamina: Math.min(caps.maxStamina, player.stamina),
       inventory: remainingInventory,
       equippedWeapon: nextWeapon,
       equippedArmor: nextArmor,
@@ -1678,11 +1789,15 @@ export function stepGame(
         }
       } else if (effect.type === 'damage' && targetIndex !== -1 && enemies[targetIndex]) {
         const target = enemies[targetIndex]!;
-        const base =
-          effect.flatDamage !== undefined
-            ? effect.flatDamage
-            : Math.round(effectiveAttack(player) * (effect.powerMultiplier ?? 1));
-        const dmg = Math.max(1, base - effectiveDefense(target, content));
+        const dmg = computeCombatDamage({
+          attacker: player,
+          defender: target,
+          content,
+          delivery: inferSkillDelivery(skillDef),
+          damageType: effect.damageType,
+          powerMultiplier: effect.powerMultiplier,
+          flatDamage: effect.flatDamage,
+        });
         const nextHp = Math.max(0, target.hp - dmg);
         enemies[targetIndex] = { ...target, hp: nextHp };
         turnEvents.push({
@@ -1717,28 +1832,72 @@ export function stepGame(
     }
 
     if (targetIndex !== -1 && enemies[targetIndex] && enemies[targetIndex]!.hp <= 0) {
-      const dead = enemies[targetIndex]!;
-      turnEvents.push({
-        type: 'actor_died',
-        actorId: dead.id,
-        actorName: dead.name,
-        byActorId: player.id,
-      });
-      defeatedBossIds = appendDefeatedBoss(defeatedBossIds, dead);
-      const dropRes = handleEnemyDefeated(
-        dead,
-        content,
+      const killRes = resolvePlayerEnemyKill({
+        dead: enemies[targetIndex]!,
+        player,
+        enemies,
         groundItems,
         rng,
+        defeatedBossIds,
         pendingBossReward,
+        content,
+        classId: state.classId,
         turnEvents,
-      );
-      rng = dropRes.rng;
-      pendingBossReward = dropRes.pendingBossReward;
-      enemies = enemies.filter((e) => e.hp > 0);
-      player = applyEquipmentOnKill(player);
-      player = awardGold(player, dead, turnEvents);
-      player = awardXp(player, dead.xpValue ?? 10, turnEvents, content, state.classId);
+      });
+      player = killRes.player;
+      enemies = killRes.enemies;
+      rng = killRes.rng;
+      defeatedBossIds = killRes.defeatedBossIds;
+      pendingBossReward = killRes.pendingBossReward;
+    }
+  } else if (action.type === 'shoot') {
+    const check = validateShootTarget(player, floor, action.target);
+    if (!check.ok) {
+      return reject(check.reason, check.message);
+    }
+    const target = enemies[check.enemyIndex]!;
+    const damage = computeCombatDamage({
+      attacker: player,
+      defender: target,
+      content,
+      delivery: 'ranged',
+      damageType: 'physical',
+      powerMultiplier: 1,
+    });
+    const nextHp = Math.max(0, target.hp - damage);
+    enemies[check.enemyIndex] = { ...target, hp: nextHp };
+    turnEvents.push({
+      type: 'attacked',
+      attackerId: player.id,
+      attackerName: player.name,
+      targetId: target.id,
+      targetName: target.name,
+      damage,
+      targetHpAfter: nextHp,
+      isRanged: true,
+    });
+    if (nextHp <= 0) {
+      const killRes = resolvePlayerEnemyKill({
+        dead: enemies[check.enemyIndex]!,
+        player,
+        enemies,
+        groundItems,
+        rng,
+        defeatedBossIds,
+        pendingBossReward,
+        content,
+        classId: state.classId,
+        turnEvents,
+      });
+      player = killRes.player;
+      enemies = killRes.enemies;
+      rng = killRes.rng;
+      defeatedBossIds = killRes.defeatedBossIds;
+      pendingBossReward = killRes.pendingBossReward;
+    } else {
+      const hitRes = applyEquippedWeaponOnHit(player, enemies[check.enemyIndex]!, rng, turnEvents);
+      enemies[check.enemyIndex] = hitRes.target;
+      rng = hitRes.rng;
     }
   } else if (action.type === 'move') {
     const dest = offsetCoord(player.pos, action.dir);
@@ -1769,44 +1928,27 @@ export function stepGame(
       });
 
       if (nextHp <= 0) {
-        turnEvents.push({
-          type: 'actor_died',
-          actorId: target.id,
-          actorName: target.name,
-          byActorId: player.id,
-        });
-        defeatedBossIds = appendDefeatedBoss(defeatedBossIds, target);
-        const dropRes = handleEnemyDefeated(
-          target,
-          content,
+        const killRes = resolvePlayerEnemyKill({
+          dead: enemies[targetIndex]!,
+          player,
+          enemies,
           groundItems,
           rng,
+          defeatedBossIds,
           pendingBossReward,
+          content,
+          classId: state.classId,
           turnEvents,
-        );
-        rng = dropRes.rng;
-        pendingBossReward = dropRes.pendingBossReward;
-        enemies = enemies.filter((e) => e.hp > 0);
-        player = applyEquipmentOnKill(player);
-        player = awardGold(player, target, turnEvents);
-        player = awardXp(player, target.xpValue ?? 10, turnEvents, content, state.classId);
-      } else if (player.equippedWeapon?.onHitStatusId) {
-        const roll = nextFloat(rng);
-        rng = roll.next;
-        const chance = player.equippedWeapon.onHitStatusChance ?? 1;
-        if (roll.value <= chance) {
-          enemies[targetIndex] = applyStatusToActor(
-            enemies[targetIndex]!,
-            player.equippedWeapon.onHitStatusId,
-            player.equippedWeapon.onHitStatusDuration ?? 2,
-            turnEvents,
-            {
-              kind: 'actor',
-              actorId: player.id,
-              actorName: player.name,
-            },
-          );
-        }
+        });
+        player = killRes.player;
+        enemies = killRes.enemies;
+        rng = killRes.rng;
+        defeatedBossIds = killRes.defeatedBossIds;
+        pendingBossReward = killRes.pendingBossReward;
+      } else {
+        const hitRes = applyEquippedWeaponOnHit(player, enemies[targetIndex]!, rng, turnEvents);
+        enemies[targetIndex] = hitRes.target;
+        rng = hitRes.rng;
       }
     } else {
       const from = player.pos;

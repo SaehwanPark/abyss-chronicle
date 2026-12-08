@@ -46,47 +46,62 @@ items:
   - id: rusty_dagger
     name: 녹슨 단검
     kind: weapon
+    weaponType: dagger
     attackBonus: 2
     minDepth: 1
-    description: 공격력 +2.
+    description: 근접 위력 +2 (경량 단검).
+  - id: hunting_bow
+    name: 사냥용 단궁
+    kind: weapon
+    weaponType: bow
+    range: 5
+    attackBonus: 3
+    minDepth: 1
+    description: 사거리 5, 원거리 위력 +3 (기본 사격 가능).
   - id: iron_sword
     name: 강철 검
     kind: weapon
+    weaponType: melee
     attackBonus: 4
     minDepth: 2
-    description: 공격력 +4.
+    description: 근접 위력 +4.
   - id: iron_mace
     name: 강철 철퇴
     kind: weapon
+    weaponType: melee
     attackBonus: 5
     minDepth: 3
-    description: 공격력 +5.
+    description: 근접 위력 +5.
   - id: steel_spear
     name: 강철 창
     kind: weapon
+    weaponType: melee
     attackBonus: 5
     defenseBonus: 1
     minDepth: 4
-    description: 공격력 +5, 방어력 +1.
+    description: 근접 위력 +5, 방어력 +1.
   - id: oak_staff
     name: 마력 지팡이
     kind: weapon
+    weaponType: staff
     attackBonus: 3
     maxManaBonus: 4
     minDepth: 2
-    description: 공격력 +3, 최대 MP +4.
+    description: 주문 위력 +3, 최대 MP +4.
   - id: battle_axe
     name: 전투 도끼
     kind: weapon
+    weaponType: melee
     attackBonus: 7
     minDepth: 5
-    description: 공격력 +7.
+    description: 근접 위력 +7.
   - id: obsidian_blade
     name: 흑요석 검
     kind: weapon
+    weaponType: melee
     attackBonus: 9
     minDepth: 8
-    description: 공격력 +9.
+    description: 근접 위력 +9.
 
   # 방어구
   - id: apprentice_robe
@@ -127,6 +142,7 @@ items:
   - id: guardian_halberd
     name: 파수꾼의 미늘창
     kind: weapon
+    weaponType: melee
     isUnique: true
     attackBonus: 6
     defenseBonus: 2
@@ -144,6 +160,7 @@ items:
   - id: soul_lantern
     name: 영혼의 등불 지팡이
     kind: weapon
+    weaponType: staff
     isUnique: true
     attackBonus: 4
     maxManaBonus: 5
@@ -154,6 +171,7 @@ items:
   - id: queen_venom_fang
     name: 여왕의 맹독 단검
     kind: weapon
+    weaponType: dagger
     isUnique: true
     attackBonus: 7
     onHitStatusId: poisoned
@@ -173,6 +191,7 @@ items:
   - id: mycelium_staff
     name: 균사체 지팡이
     kind: weapon
+    weaponType: staff
     isUnique: true
     attackBonus: 5
     maxManaBonus: 6
@@ -184,6 +203,7 @@ items:
   - id: warden_ember_blade
     name: 감시자의 잔불 검
     kind: weapon
+    weaponType: melee
     isUnique: true
     attackBonus: 8
     onHitStatusId: burning
@@ -205,6 +225,7 @@ items:
   - id: abyssal_focus_staff
     name: 심연의 집중 지팡이
     kind: weapon
+    weaponType: staff
     isUnique: true
     attackBonus: 6
     maxManaBonus: 8

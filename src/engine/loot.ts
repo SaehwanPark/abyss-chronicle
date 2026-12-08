@@ -15,6 +15,12 @@ export const RARITY_LABELS: Record<ItemRarity, string> = {
 
 export interface EquipmentComparison {
   readonly attackDiff: number;
+  readonly meleePowerDiff: number;
+  readonly rangedPowerDiff: number;
+  readonly spellPowerDiff: number;
+  readonly strDiff: number;
+  readonly dexDiff: number;
+  readonly intDiff: number;
   readonly defenseDiff: number;
   readonly maxHpDiff: number;
   readonly maxManaDiff: number;
@@ -34,11 +40,20 @@ export function createBaseItemInstance(
     defId: def.id,
     name: def.name,
     kind: def.kind,
+    weaponType: def.weaponType,
+    armorWeight: def.armorWeight,
+    range: def.range,
     rarity: def.isUnique ? 'unique' : 'common',
     healAmount: def.healAmount,
     manaAmount: def.manaAmount,
     cleansesStatuses: def.cleansesStatuses,
     attackBonus: def.attackBonus,
+    meleePowerBonus: def.meleePowerBonus,
+    rangedPowerBonus: def.rangedPowerBonus,
+    spellPowerBonus: def.spellPowerBonus,
+    strBonus: def.strBonus,
+    dexBonus: def.dexBonus,
+    intBonus: def.intBonus,
     defenseBonus: def.defenseBonus,
     maxHpBonus: def.maxHpBonus,
     maxManaBonus: def.maxManaBonus,
@@ -93,7 +108,20 @@ function formatItemDescription(
   content: ContentPack,
 ): string {
   const parts: string[] = [];
-  if (item.attackBonus) parts.push(`공격 +${item.attackBonus}`);
+  if (item.weaponType === 'bow') {
+    const ranged = item.rangedPowerBonus ?? item.attackBonus ?? 0;
+    if (ranged) parts.push(`원거리 위력 +${ranged}`);
+    if (item.range) parts.push(`사거리 ${item.range}`);
+  } else if (item.weaponType === 'staff') {
+    const spell = item.spellPowerBonus ?? item.attackBonus ?? 0;
+    if (spell) parts.push(`주문 위력 +${spell}`);
+  } else {
+    const melee = item.meleePowerBonus ?? item.attackBonus ?? 0;
+    if (melee) parts.push(`근접 위력 +${melee}`);
+  }
+  if (item.strBonus) parts.push(`힘 +${item.strBonus}`);
+  if (item.dexBonus) parts.push(`민첩 +${item.dexBonus}`);
+  if (item.intBonus) parts.push(`지능 +${item.intBonus}`);
   if (item.defenseBonus) parts.push(`방어 +${item.defenseBonus}`);
   if (item.maxHpBonus) parts.push(`최대 HP +${item.maxHpBonus}`);
   if (item.maxManaBonus) parts.push(`최대 MP +${item.maxManaBonus}`);
@@ -187,22 +215,35 @@ export function rollEquipmentInstance(
   }
 
   let attackBonus = def.attackBonus ?? 0;
+  let meleePowerBonus = def.meleePowerBonus ?? 0;
+  let rangedPowerBonus = def.rangedPowerBonus ?? 0;
+  let spellPowerBonus = def.spellPowerBonus ?? 0;
+  let strBonus = def.strBonus ?? 0;
+  let dexBonus = def.dexBonus ?? 0;
+  let intBonus = def.intBonus ?? 0;
   let defenseBonus = def.defenseBonus ?? 0;
-  let maxHpBonus = 0;
-  let maxManaBonus = 0;
-  let maxStaminaBonus = 0;
-  let poisonResist = 0;
-  let fireResist = 0;
-  let onKillHealHp = 0;
-  let onKillGainMana = 0;
-  let onHitStatusId: string | undefined;
-  let onHitStatusDuration: number | undefined;
-  let onHitStatusChance: number | undefined;
+  let maxHpBonus = def.maxHpBonus ?? 0;
+  let maxManaBonus = def.maxManaBonus ?? 0;
+  let maxStaminaBonus = def.maxStaminaBonus ?? 0;
+  let poisonResist = def.poisonResist ?? 0;
+  let fireResist = def.fireResist ?? 0;
+  let onKillHealHp = def.onKillHealHp ?? 0;
+  let onKillGainMana = def.onKillGainMana ?? 0;
+  let onHitStatusId: string | undefined = def.onHitStatusId;
+  let onHitStatusDuration: number | undefined = def.onHitStatusDuration;
+  let onHitStatusChance: number | undefined = def.onHitStatusChance;
 
   for (const affix of chosen) {
     const atkRoll = rollRangeOrFlat(rng, affix.attackBonus, affix.attackBonusRange);
     rng = atkRoll.nextRng;
     attackBonus += atkRoll.value;
+
+    meleePowerBonus += affix.meleePowerBonus ?? 0;
+    rangedPowerBonus += affix.rangedPowerBonus ?? 0;
+    spellPowerBonus += affix.spellPowerBonus ?? 0;
+    strBonus += affix.strBonus ?? 0;
+    dexBonus += affix.dexBonus ?? 0;
+    intBonus += affix.intBonus ?? 0;
 
     const defRoll = rollRangeOrFlat(
       rng,
@@ -241,9 +282,18 @@ export function rollEquipmentInstance(
     defId: def.id,
     name: displayName,
     kind: def.kind,
+    weaponType: def.weaponType,
+    armorWeight: def.armorWeight,
+    range: def.range,
     rarity,
     affixIds: chosen.map((a) => a.id),
     attackBonus: attackBonus > 0 ? attackBonus : undefined,
+    meleePowerBonus: meleePowerBonus > 0 ? meleePowerBonus : undefined,
+    rangedPowerBonus: rangedPowerBonus > 0 ? rangedPowerBonus : undefined,
+    spellPowerBonus: spellPowerBonus > 0 ? spellPowerBonus : undefined,
+    strBonus: strBonus > 0 ? strBonus : undefined,
+    dexBonus: dexBonus > 0 ? dexBonus : undefined,
+    intBonus: intBonus > 0 ? intBonus : undefined,
     defenseBonus: defenseBonus > 0 ? defenseBonus : undefined,
     maxHpBonus: maxHpBonus > 0 ? maxHpBonus : undefined,
     maxManaBonus: maxManaBonus > 0 ? maxManaBonus : undefined,
@@ -266,6 +316,33 @@ export function rollEquipmentInstance(
   };
 }
 
+function itemMeleeContrib(item: ItemInstance | null): number {
+  if (!item) return 0;
+  const base =
+    item.weaponType === 'bow' || item.weaponType === 'staff'
+      ? (item.meleePowerBonus ?? 0)
+      : (item.meleePowerBonus ?? item.attackBonus ?? 0);
+  return base + Math.floor((item.strBonus ?? 0) / 2);
+}
+
+function itemRangedContrib(item: ItemInstance | null): number {
+  if (!item) return 0;
+  const base =
+    item.weaponType === 'bow'
+      ? (item.rangedPowerBonus ?? item.attackBonus ?? 0)
+      : (item.rangedPowerBonus ?? 0);
+  return base + Math.floor((item.dexBonus ?? 0) / 2);
+}
+
+function itemSpellContrib(item: ItemInstance | null): number {
+  if (!item) return 0;
+  const base =
+    item.weaponType === 'staff'
+      ? (item.spellPowerBonus ?? item.attackBonus ?? 0)
+      : (item.spellPowerBonus ?? 0);
+  return base + Math.floor((item.intBonus ?? 0) / 2);
+}
+
 /** 후보 장비를 현재 장착 장비와 비교해 수치 차이와 특수 효과 요약을 반환합니다. */
 export function compareEquipment(
   candidate: ItemInstance,
@@ -273,6 +350,12 @@ export function compareEquipment(
 ): EquipmentComparison {
   const attackDiff =
     (candidate.attackBonus ?? 0) - (equipped?.attackBonus ?? 0);
+  const meleePowerDiff = itemMeleeContrib(candidate) - itemMeleeContrib(equipped);
+  const rangedPowerDiff = itemRangedContrib(candidate) - itemRangedContrib(equipped);
+  const spellPowerDiff = itemSpellContrib(candidate) - itemSpellContrib(equipped);
+  const strDiff = (candidate.strBonus ?? 0) - (equipped?.strBonus ?? 0);
+  const dexDiff = (candidate.dexBonus ?? 0) - (equipped?.dexBonus ?? 0);
+  const intDiff = (candidate.intBonus ?? 0) - (equipped?.intBonus ?? 0);
   const defenseDiff =
     (candidate.defenseBonus ?? 0) - (equipped?.defenseBonus ?? 0);
   const maxHpDiff = (candidate.maxHpBonus ?? 0) - (equipped?.maxHpBonus ?? 0);
@@ -286,6 +369,17 @@ export function compareEquipment(
     (candidate.fireResist ?? 0) - (equipped?.fireResist ?? 0);
 
   const specialNotes: string[] = [];
+  if (candidate.weaponType && candidate.weaponType !== equipped?.weaponType) {
+    const label =
+      candidate.weaponType === 'bow'
+        ? `원거리 활(사거리 ${candidate.range ?? 5})`
+        : candidate.weaponType === 'staff'
+          ? '주문 지팡이'
+          : candidate.weaponType === 'dagger'
+            ? '경량 단검(STR/DEX)'
+            : '근접 무기';
+    specialNotes.push(`무기 유형: ${label}`);
+  }
   if (candidate.onHitStatusId && candidate.onHitStatusId !== equipped?.onHitStatusId) {
     specialNotes.push(`적중 효과 추가: ${candidate.onHitStatusId}`);
   } else if (!candidate.onHitStatusId && equipped?.onHitStatusId) {
@@ -302,6 +396,12 @@ export function compareEquipment(
 
   return {
     attackDiff,
+    meleePowerDiff,
+    rangedPowerDiff,
+    spellPowerDiff,
+    strDiff,
+    dexDiff,
+    intDiff,
     defenseDiff,
     maxHpDiff,
     maxManaDiff,

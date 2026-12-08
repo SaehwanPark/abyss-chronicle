@@ -129,6 +129,7 @@ const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
   antidote_herb: 'item_antidote_herb',
   scroll_of_purification: 'item_antidote_herb',
   rusty_dagger: 'item_rusty_dagger',
+  hunting_bow: 'item_spear',
   iron_sword: 'item_iron_sword',
   obsidian_blade: 'item_iron_sword',
   battle_axe: 'item_battle_axe',

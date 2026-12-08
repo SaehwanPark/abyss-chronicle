@@ -71,6 +71,13 @@ function parseCommandToken(token: string): GameAction | null {
   }
   if (t === '<' || t === 'ascend') return { type: 'ascend' };
   if (t === 'pickup' || t === 'g') return { type: 'pickup' };
+  const shootMatch = /^shoot:(\d+),(\d+)$/.exec(t);
+  if (shootMatch) {
+    return {
+      type: 'shoot',
+      target: { x: Number(shootMatch[1]), y: Number(shootMatch[2]) },
+    };
+  }
   return null;
 }
 
@@ -78,6 +85,7 @@ function main(): void {
   const args = process.argv.slice(2);
   let seed = 'abyss-0';
   let scenarioId = 'deep_campaign';
+  let classId = 'warrior';
   let commandsRaw = '';
   let jsonMode = false;
 
@@ -88,6 +96,9 @@ function main(): void {
       i += 1;
     } else if (arg === '--scenario' && args[i + 1]) {
       scenarioId = args[i + 1]!;
+      i += 1;
+    } else if (arg === '--class' && args[i + 1]) {
+      classId = args[i + 1]!;
       i += 1;
     } else if (arg === '--commands' && args[i + 1]) {
       commandsRaw = args[i + 1]!;
@@ -102,6 +113,7 @@ function main(): void {
     getNodeContentPack(),
     undefined,
     scenarioId,
+    classId,
   );
   const tokens = commandsRaw
     ? commandsRaw.split(',').map((s) => s.trim()).filter(Boolean)

@@ -37,9 +37,16 @@ function formatItemComparison(
         : observation.player.equippedArmor;
     const cmp = compareEquipment(item, equipped);
     const diffs = [
-      formatDelta('공격', cmp.attackDiff),
+      formatDelta('근접위력', cmp.meleePowerDiff),
+      formatDelta('원거리위력', cmp.rangedPowerDiff),
+      formatDelta('주문위력', cmp.spellPowerDiff),
+      formatDelta('힘', cmp.strDiff),
+      formatDelta('민첩', cmp.dexDiff),
+      formatDelta('지능', cmp.intDiff),
       formatDelta('방어', cmp.defenseDiff),
       formatDelta('최대HP', cmp.maxHpDiff),
+      formatDelta('최대MP', cmp.maxManaDiff),
+      formatDelta('최대ST', cmp.maxStaminaDiff),
       formatDelta('독저항', cmp.poisonResistDiff),
       formatDelta('화염저항', cmp.fireResistDiff),
       ...cmp.specialNotes,
@@ -103,7 +110,7 @@ export function InventoryModal({
             <span className="muted">장착 무기:</span>{' '}
             <strong>
               {observation.player.equippedWeapon
-                ? `${observation.player.equippedWeapon.name} (공격 +${observation.player.equippedWeapon.attackBonus ?? 0})`
+                ? `${observation.player.equippedWeapon.name} (${observation.player.equippedWeapon.description})`
                 : '없음'}
             </strong>
           </div>

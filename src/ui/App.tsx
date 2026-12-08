@@ -35,6 +35,7 @@ import {
 } from '../renderer/DungeonCanvas.tsx';
 import type { CameraTileBounds } from '../renderer/camera.ts';
 import {
+  createShootTargetSkill,
   cycleExamineCursor,
   cycleTargetCursor,
   describeTileAt,
@@ -47,6 +48,7 @@ import {
   moveCursorInBounds,
   PLAY_MODE_HINTS,
   resolveKeyIntent,
+  SHOOT_TARGET_ID,
   TARGET_MODE_HINTS,
   validateTargetCursor,
   type InteractionMode,
@@ -219,8 +221,11 @@ export function App() {
 
   const activeTargetingSkill = useMemo(() => {
     if (mode.kind !== 'target') return null;
+    if (mode.skillId === SHOOT_TARGET_ID) {
+      return createShootTargetSkill(observation);
+    }
     return observation.skills.find((s) => s.id === mode.skillId) ?? null;
-  }, [mode, observation.skills]);
+  }, [mode, observation]);
 
   const targetValidation = useMemo(() => {
     if (mode.kind !== 'target' || !activeTargetingSkill) return null;
@@ -540,6 +545,25 @@ export function App() {
     [dispatchAction, observation, transitionMode],
   );
 
+  const activateShootMode = useCallback(() => {
+    if (observation.status !== 'playing') return;
+    const shootSkill = createShootTargetSkill(observation);
+    if (!shootSkill) {
+      setStatusMessage('원거리 무기(활)를 장착해야 사격할 수 있습니다.');
+      return;
+    }
+    const { cursor, hasValidTarget } = getInitialTargetCursor(
+      observation,
+      shootSkill,
+    );
+    transitionMode({ kind: 'target', skillId: SHOOT_TARGET_ID, cursor });
+    setStatusMessage(
+      hasValidTarget
+        ? `[기본 사격] 타겟팅 (사거리 ${shootSkill.range}): 방향키/Tab 선택, Enter/클릭 사격, Esc 취소`
+        : `[기본 사격] 사거리(${shootSkill.range}) 내 유효한 적이 없습니다. Esc로 취소하세요 (턴 미소비).`,
+    );
+  }, [observation, transitionMode]);
+
   const confirmTargetAt = useCallback(
     (coord: Coord) => {
       if (!activeTargetingSkill) return;
@@ -548,11 +572,18 @@ export function App() {
         setStatusMessage(check.reason);
         return;
       }
-      dispatchAction({
-        type: 'use_skill',
-        skillId: activeTargetingSkill.id,
-        target: coord,
-      });
+      if (activeTargetingSkill.id === SHOOT_TARGET_ID) {
+        dispatchAction({
+          type: 'shoot',
+          target: coord,
+        });
+      } else {
+        dispatchAction({
+          type: 'use_skill',
+          skillId: activeTargetingSkill.id,
+          target: coord,
+        });
+      }
     },
     [activeTargetingSkill, dispatchAction, observation],
   );
@@ -1035,6 +1066,9 @@ export function App() {
           }
           break;
         }
+        case 'open_shoot':
+          activateShootMode();
+          break;
         case 'auto_explore':
           handleAutoExplore();
           break;
@@ -1057,6 +1091,7 @@ export function App() {
     cancelAutoAction,
     confirmTargetAt,
     activateSkillSlot,
+    activateShootMode,
     handleAutoExplore,
     handleRest,
     dispatchAction,
@@ -1382,11 +1417,19 @@ export function App() {
               </strong>
             </div>
             <div className="stat-row">
-              <span>공격 / 방어 · XP · 골드</span>
+              <span>위력(근/원/주) · 방어</span>
               <strong>
-                {observation.effectiveAttack}/{observation.effectiveDefense} ·{' '}
-                {observation.player.xp}/{observation.player.nextLevelXp} ·{' '}
-                {observation.gold}G
+                {observation.effectiveMeleePower}/
+                {observation.effectiveRangedPower}/
+                {observation.effectiveSpellPower} · {observation.effectiveDefense}
+              </strong>
+            </div>
+            <div className="stat-row">
+              <span>능력치(힘/민/지) · XP · 골드</span>
+              <strong>
+                {observation.stats.str}/{observation.stats.dex}/
+                {observation.stats.int} · {observation.player.xp}/
+                {observation.player.nextLevelXp} · {observation.gold}G
               </strong>
             </div>
             {observation.player.statuses.length > 0 && (
@@ -1421,23 +1464,40 @@ export function App() {
           <div className="hud-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <h2 style={{ margin: 0 }}>스킬 (1~4)</h2>
-              <button
-                type="button"
-                className={
-                  observation.pendingSkillChoices.length > 0
-                    ? 'highlight-btn'
-                    : ''
-                }
-                style={{ padding: '2px 8px', fontSize: '0.75rem' }}
-                onClick={() => {
-                  cancelAutoAction();
-                  transitionMode({ kind: 'skills' });
-                }}
-              >
-                {observation.pendingSkillChoices.length > 0
-                  ? `학습 (+${observation.pendingSkillChoices.length})`
-                  : '관리 (Shift+S)'}
-              </button>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {observation.canShoot && (
+                  <button
+                    type="button"
+                    className={
+                      activeTargetingSkill?.id === SHOOT_TARGET_ID
+                        ? 'highlight-btn'
+                        : ''
+                    }
+                    style={{ padding: '2px 8px', fontSize: '0.75rem' }}
+                    disabled={observation.status !== 'playing'}
+                    onClick={activateShootMode}
+                  >
+                    [T] 사격 ({observation.shootRange})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={
+                    observation.pendingSkillChoices.length > 0
+                      ? 'highlight-btn'
+                      : ''
+                  }
+                  style={{ padding: '2px 8px', fontSize: '0.75rem' }}
+                  onClick={() => {
+                    cancelAutoAction();
+                    transitionMode({ kind: 'skills' });
+                  }}
+                >
+                  {observation.pendingSkillChoices.length > 0
+                    ? `학습 (+${observation.pendingSkillChoices.length})`
+                    : '관리 (Shift+S)'}
+                </button>
+              </div>
             </div>
             <div className="skill-list">
               {observation.skills.map((skill, idx) => (

@@ -7,6 +7,7 @@ import {
   directionBetween,
   effectiveAttack,
   effectiveDefense,
+  effectiveStats,
   findPath,
   getCurrentFloorState,
   sameCoord,
@@ -165,7 +166,9 @@ describe('Phase 1 던전 루프 계약', () => {
     expect(eqW.ok).toBe(true);
     if (!eqW.ok) return;
     expect(effectiveAttack(eqW.state.player)).toBe(
-      eqW.state.player.attack + 4,
+      eqW.state.player.attack +
+        Math.floor(effectiveStats(eqW.state.player).str / 2) +
+        4,
     );
 
     const eqA = stepGame(
