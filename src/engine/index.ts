@@ -1,5 +1,12 @@
 export { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
 export {
+  compareEquipment,
+  createBaseItemInstance,
+  RARITY_LABELS,
+  rollEquipmentInstance,
+  type EquipmentComparison,
+} from './loot.ts';
+export {
   generateFloor,
   MapGenerationError,
   type FloorGenProfile,
@@ -36,10 +43,13 @@ export {
   stepGame,
 } from './step.ts';
 export {
+  applyEquipmentOnKill,
   applyStatusToActor,
   applyTerrainEffect,
   effectiveAttack,
   effectiveDefense,
+  effectiveFireResist,
+  effectivePoisonResist,
   isActorStunned,
   resolveKnockback,
   tickActorStatuses,
@@ -71,6 +81,7 @@ export {
   type GroundItem,
   type ItemInstance,
   type ItemKind,
+  type ItemRarity,
   type ObservedBossSnapshot,
   type RejectionReason,
   type StatusSource,

@@ -1,4 +1,5 @@
 import type { ContentPack } from '../content/schema.ts';
+import { rollEquipmentInstance } from './loot.ts';
 import type { RngState } from './rng.ts';
 import { nextInt, pick } from './rng.ts';
 import type {
@@ -431,19 +432,16 @@ function generateFloorAttempt(
     const itemPick = pick(rng, eligibleItems);
     rng = itemPick.next;
     const def = itemPick.value;
+    const rolled = rollEquipmentInstance(
+      rng,
+      content,
+      def,
+      depth,
+      `f${depth}-item-${groundItems.length + 1}`,
+    );
+    rng = rolled.nextRng;
     groundItems.push({
-      item: {
-        id: `f${depth}-item-${groundItems.length + 1}`,
-        defId: def.id,
-        name: def.name,
-        kind: def.kind,
-        healAmount: def.healAmount,
-        manaAmount: def.manaAmount,
-        cleansesStatuses: def.cleansesStatuses,
-        attackBonus: def.attackBonus,
-        defenseBonus: def.defenseBonus,
-        description: def.description,
-      },
+      item: rolled.item,
       pos,
     });
   }
