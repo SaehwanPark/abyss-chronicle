@@ -127,7 +127,7 @@ describe('UI 입력 모드 및 타겟팅 계약 (#23)', () => {
     {
       name: 'inventory 모드에서 Enter는 사용/장착 확정',
       mode: { kind: 'inventory' },
-      event: { code: 'Enter', key: 'Enter' },
+      event: { code: 'Enter', key: 'Enter', targetTagName: 'DIV' },
       expectedKind: 'modal_confirm',
     },
     {
@@ -135,6 +135,30 @@ describe('UI 입력 모드 및 타겟팅 계약 (#23)', () => {
       mode: { kind: 'inventory' },
       event: { code: 'Delete', key: 'Delete' },
       expectedKind: 'modal_drop',
+    },
+    {
+      name: 'encounter 모드에서 Digit1은 1번 선택지 즉시 확정',
+      mode: { kind: 'encounter' },
+      event: { code: 'Digit1', key: '1', targetTagName: 'DIV' },
+      expectedKind: 'modal_confirm_index',
+    },
+    {
+      name: 'encounter 모드에서 Numpad2는 2번 선택지 즉시 확정',
+      mode: { kind: 'encounter' },
+      event: { code: 'Numpad2', key: '2', targetTagName: 'DIV' },
+      expectedKind: 'modal_confirm_index',
+    },
+    {
+      name: 'encounter 모드에서 ArrowDown은 다음 선택지로 이동',
+      mode: { kind: 'encounter' },
+      event: { code: 'ArrowDown', key: 'ArrowDown', targetTagName: 'DIV' },
+      expectedKind: 'modal_nav',
+    },
+    {
+      name: 'encounter 모드에서 Enter는 선택지 확정',
+      mode: { kind: 'encounter' },
+      event: { code: 'Enter', key: 'Enter', targetTagName: 'DIV' },
+      expectedKind: 'modal_confirm',
     },
     {
       name: 'play 모드에서 V/M/F는 각각 상세/메뉴/조우 열기',

@@ -49,13 +49,13 @@ export function InventoryModal({
   onDrop,
   onClose,
 }: InventoryModalProps) {
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const modalCardRef = useRef<HTMLDivElement | null>(null);
   const items = observation.player.inventory;
   const activeItem =
     items.find((i) => i.id === selectedItemId) ?? items[0] ?? null;
 
   useEffect(() => {
-    closeBtnRef.current?.focus();
+    modalCardRef.current?.focus();
   }, []);
 
   return (
@@ -67,6 +67,8 @@ export function InventoryModal({
       onClick={onClose}
     >
       <div
+        ref={modalCardRef}
+        tabIndex={-1}
         className="modal-card inventory-modal"
         onClick={(e) => e.stopPropagation()}
       >
@@ -74,7 +76,7 @@ export function InventoryModal({
           <h2 id="inventory-modal-title">
             가방 ({items.length}/12) · [I / Esc 닫기]
           </h2>
-          <button ref={closeBtnRef} type="button" onClick={onClose}>
+          <button type="button" onClick={onClose}>
             닫기 (Esc)
           </button>
         </div>
@@ -103,17 +105,30 @@ export function InventoryModal({
             가방이 비어 있습니다. 바닥의 아이템 위에서 [G] 키로 주울 수 있습니다.
           </p>
         ) : (
-          <ul className="modal-item-list" role="listbox" aria-label="가방 아이템">
+          <ul
+            className="modal-item-list"
+            role="listbox"
+            aria-label="가방 아이템"
+            aria-activedescendant={
+              activeItem ? `inventory-item-${activeItem.id}` : undefined
+            }
+          >
             {items.map((item, idx) => {
               const letter = String.fromCharCode(97 + idx);
               const isSelected = activeItem?.id === item.id;
               return (
                 <li
                   key={item.id}
+                  id={`inventory-item-${item.id}`}
                   role="option"
                   aria-selected={isSelected}
                   className={`modal-item-row ${isSelected ? 'selected' : ''}`}
                   onClick={() => onSelectItem(item.id)}
+                  onDoubleClick={() => {
+                    if (observation.status === 'playing') {
+                      onUseOrEquip(item);
+                    }
+                  }}
                 >
                   <div className="modal-item-main">
                     <span className="slot-letter">[{letter}]</span>

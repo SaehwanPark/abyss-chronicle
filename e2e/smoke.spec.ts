@@ -246,4 +246,103 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('encounter auto-opens on entry with arrow+Enter and digit hotkeys, and inventory confirms with Enter (#35)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        errors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+
+    // Save baseline run so we can place an encounter adjacent to the player
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '브라우저 저장' }).click();
+    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
+
+    const moveKey = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('gulmasil:save:v1');
+      if (!raw) throw new Error('missing save');
+      const state = JSON.parse(raw);
+      const floor = state.floors.find(
+        (f: { depth: number }) => f.depth === state.currentFloor,
+      );
+      if (!floor) throw new Error('missing current floor');
+      const p = state.player.pos;
+      const dirs = [
+        { key: 'ArrowRight', dx: 1, dy: 0 },
+        { key: 'ArrowLeft', dx: -1, dy: 0 },
+        { key: 'ArrowDown', dx: 0, dy: 1 },
+        { key: 'ArrowUp', dx: 0, dy: -1 },
+      ];
+      const chosen = dirs.find((d) => {
+        const nx = p.x + d.dx;
+        const ny = p.y + d.dy;
+        const tile = floor.map.tiles[ny]?.[nx];
+        const hasEnemy = floor.enemies.some(
+          (e: { pos: { x: number; y: number } }) =>
+            e.pos.x === nx && e.pos.y === ny,
+        );
+        return tile === 'floor' && !hasEnemy;
+      });
+      if (!chosen) throw new Error('no adjacent floor tile');
+      const targetPos = { x: p.x + chosen.dx, y: p.y + chosen.dy };
+      floor.encounters = [
+        {
+          id: 'e2e-enc-1',
+          defId: 'blood_shrine',
+          name: '피의 제단',
+          description: '고대의 피가 흐르는 제단입니다.',
+          pos: targetPos,
+          resolved: false,
+        },
+      ];
+      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
+      return chosen.key;
+    });
+
+    // Load modified save
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '저장 불러오기' }).click();
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // 1) Inventory: open with I, select with KeyA, confirm with Enter -> consumes 1 turn
+    await page.keyboard.press('KeyI');
+    await expect(page.locator('#inventory-modal-title')).toBeVisible();
+    await page.keyboard.press('KeyA');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '1');
+
+    // 2) Encounter: moving onto encounter tile auto-opens modal without pressing F
+    await page.keyboard.press(moveKey);
+    await expect(page.locator('#encounter-modal-title')).toBeVisible();
+    // Navigate down to choice 2 and confirm with Enter
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#encounter-modal-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '3');
+
+    // 3) Reload save and confirm encounter immediately via Digit1 hotkey
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '저장 불러오기' }).click();
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    await page.keyboard.press(moveKey);
+    await expect(page.locator('#encounter-modal-title')).toBeVisible();
+    await page.keyboard.press('Digit1');
+    await expect(page.locator('#encounter-modal-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '2');
+
+    expect(errors).toEqual([]);
+  });
 });
