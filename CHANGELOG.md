@@ -16,6 +16,9 @@
 
 ## [Unreleased]
 
+### 수정됨 (Fixed)
+- **대칭 시선(LOS) 판정 적용 (`src/engine/fov.ts`)**: `hasLineOfSight`가 단방향 Bresenham만 검사해 벽 모서리 부근에서 포착된 적이 접근 중 일시적으로 시야에서 사라졌다가 인접 시 다시 나타나던 비대칭 사각지대를 해소함
+
 ## [1.3.0] - 2026-12-08
 
 ### 추가 및 변경됨 (Added & Changed)

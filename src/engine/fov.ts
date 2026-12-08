@@ -40,11 +40,7 @@ export function getLineCoords(origin: Coord, target: Coord): readonly Coord[] {
   return coords;
 }
 
-/**
- * 두 좌표 사이의 시선(Line of Sight)이 열려 있는지 Bresenham 알고리즘으로 검사합니다.
- * 목표 타일 자체는 벽이더라도 볼 수 있도록(벽 자체는 시야에 포함) 마지막 타일 전까지만 불투명 여부를 검사합니다.
- */
-export function hasLineOfSight(map: DungeonMap, origin: Coord, target: Coord): boolean {
+function isRayClear(map: DungeonMap, origin: Coord, target: Coord): boolean {
   const line = getLineCoords(origin, target);
   for (let i = 0; i < line.length - 1; i += 1) {
     if (isOpaque(map, line[i]!)) {
@@ -52,6 +48,15 @@ export function hasLineOfSight(map: DungeonMap, origin: Coord, target: Coord): b
     }
   }
   return true;
+}
+
+/**
+ * 두 좌표 사이의 시선(Line of Sight)이 열려 있는지 대칭 Bresenham 검사로 판정합니다.
+ * 단방향 Bresenham의 비대칭 사각지대(포착된 적이 접근 중 일시적으로 사라지는 현상)를 방지하기 위해
+ * origin→target 또는 target→origin 중 한쪽이라도 장애물이 없으면 시선이 열린 것으로 봅니다.
+ */
+export function hasLineOfSight(map: DungeonMap, origin: Coord, target: Coord): boolean {
+  return isRayClear(map, origin, target) || isRayClear(map, target, origin);
 }
 
 /**

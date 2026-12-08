@@ -7,11 +7,13 @@ import {
   DIRECTIONS,
   findPath,
   getCurrentFloorState,
+  hasLineOfSight,
   offsetCoord,
   sameCoord,
   stepGame,
   type Coord,
   type GameState,
+  type TileKind,
 } from '../src/engine/index.ts';
 
 const content = getNodeContentPack();
@@ -169,5 +171,28 @@ describe('Phase 0 엔진 및 세션 계약 (1층 모드 호환)', () => {
       expect(res.state.player.hp).toBe(0);
       expect(res.events.some((e) => e.type === 'defeat_slain')).toBe(true);
     }
+  });
+
+  it('시선(hasLineOfSight)은 양방향 대칭이며 모서리 접근 시 적이 부자연스럽게 사라지지 않는다', () => {
+    const base = createNewRun('los-sym', content, 1, 'deep_campaign', 'warrior');
+    const map = getCurrentFloorState(base).map;
+    const p = base.player.pos;
+    for (let y = 0; y < map.height; y += 1) {
+      for (let x = 0; x < map.width; x += 1) {
+        if (Math.hypot(x - p.x, y - p.y) > 7.5) continue;
+        const t = { x, y };
+        expect(hasLineOfSight(map, p, t)).toBe(hasLineOfSight(map, t, p));
+      }
+    }
+
+    // 벽 모서리 (6,5) 옆에서 (5,5) <-> (7,4)가 대칭적으로 시야에 유지됨
+    const tiles: TileKind[][] = Array.from({ length: 10 }, () =>
+      Array.from({ length: 10 }, () => 'floor'),
+    );
+    tiles[5]![6] = 'wall';
+    const cornerMap = { width: 10, height: 10, tiles, startPos: { x: 5, y: 5 } };
+    expect(hasLineOfSight(cornerMap, { x: 5, y: 5 }, { x: 8, y: 3 })).toBe(true);
+    expect(hasLineOfSight(cornerMap, { x: 5, y: 5 }, { x: 7, y: 4 })).toBe(true);
+    expect(hasLineOfSight(cornerMap, { x: 5, y: 5 }, { x: 6, y: 4 })).toBe(true);
   });
 });
