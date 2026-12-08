@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
-import type { ItemInstance } from '../engine/index.ts';
+import {
+  compareEquipment,
+  RARITY_LABELS,
+  type ItemInstance,
+} from '../engine/index.ts';
 
 interface InventoryModalProps {
   readonly observation: PlayerObservation;
@@ -17,23 +21,31 @@ const KIND_LABELS: Record<ItemInstance['kind'], string> = {
   armor: '방어구',
 };
 
+function formatDelta(label: string, diff: number): string | null {
+  if (diff === 0) return null;
+  return `${label} ${diff > 0 ? `+${diff}` : diff}`;
+}
+
 function formatItemComparison(
   item: ItemInstance,
   observation: PlayerObservation,
 ): string {
-  if (item.kind === 'weapon') {
-    const bonus = item.attackBonus ?? 0;
-    const current = observation.player.equippedWeapon?.attackBonus ?? 0;
-    const diff = bonus - current;
-    const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
-    return `공격 +${bonus} (현재 대비 ${diffStr})`;
-  }
-  if (item.kind === 'armor') {
-    const bonus = item.defenseBonus ?? 0;
-    const current = observation.player.equippedArmor?.defenseBonus ?? 0;
-    const diff = bonus - current;
-    const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
-    return `방어 +${bonus} (현재 대비 ${diffStr})`;
+  if (item.kind === 'weapon' || item.kind === 'armor') {
+    const equipped =
+      item.kind === 'weapon'
+        ? observation.player.equippedWeapon
+        : observation.player.equippedArmor;
+    const cmp = compareEquipment(item, equipped);
+    const diffs = [
+      formatDelta('공격', cmp.attackDiff),
+      formatDelta('방어', cmp.defenseDiff),
+      formatDelta('최대HP', cmp.maxHpDiff),
+      formatDelta('독저항', cmp.poisonResistDiff),
+      formatDelta('화염저항', cmp.fireResistDiff),
+      ...cmp.specialNotes,
+    ].filter((s): s is string => s !== null);
+    const cmpText = diffs.length > 0 ? diffs.join(', ') : '현재 장비와 동일';
+    return `${item.description} · 비교: ${cmpText}`;
   }
   if (item.healAmount && item.healAmount > 0) {
     return `체력 +${item.healAmount} 회복`;
@@ -139,6 +151,11 @@ export function InventoryModal({
                   <div className="modal-item-main">
                     <span className="slot-letter">[{letter}]</span>
                     <strong>{item.name}</strong>
+                    {item.kind !== 'consumable' && (
+                      <span className="kind-badge">
+                        {RARITY_LABELS[item.rarity ?? 'common']}
+                      </span>
+                    )}
                     <span className="kind-badge">{KIND_LABELS[item.kind]}</span>
                   </div>
                   <div className="muted" style={{ fontSize: '0.82rem' }}>

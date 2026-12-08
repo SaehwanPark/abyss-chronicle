@@ -45,17 +45,32 @@ export type TileKind =
 /** 아이템 분류 */
 export type ItemKind = 'consumable' | 'weapon' | 'armor';
 
-/** 아이템 인스턴스 */
+/** 장비 희귀도 */
+export type ItemRarity = 'common' | 'magic' | 'rare' | 'unique';
+
+/** 아이템 인스턴스 (base 정의와 분리된 개별 확정 수치/옵션 보유) */
 export interface ItemInstance {
   readonly id: string;
   readonly defId: string;
   readonly name: string;
   readonly kind: ItemKind;
+  readonly rarity?: ItemRarity | undefined;
+  readonly affixIds?: readonly string[] | undefined;
   readonly healAmount?: number | undefined;
   readonly manaAmount?: number | undefined;
   readonly cleansesStatuses?: boolean | undefined;
   readonly attackBonus?: number | undefined;
   readonly defenseBonus?: number | undefined;
+  readonly maxHpBonus?: number | undefined;
+  readonly maxManaBonus?: number | undefined;
+  readonly maxStaminaBonus?: number | undefined;
+  readonly onHitStatusId?: string | undefined;
+  readonly onHitStatusDuration?: number | undefined;
+  readonly onHitStatusChance?: number | undefined;
+  readonly onKillHealHp?: number | undefined;
+  readonly onKillGainMana?: number | undefined;
+  readonly poisonResist?: number | undefined;
+  readonly fireResist?: number | undefined;
   readonly description: string;
 }
 

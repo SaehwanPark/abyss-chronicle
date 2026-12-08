@@ -64,6 +64,31 @@ export const EnemyDefinitionSchema = z.object({
   isBoss: z.boolean().optional(),
 });
 
+export const AffixDefinitionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slot: z.enum(['prefix', 'suffix']),
+  appliesTo: z.array(z.enum(['weapon', 'armor'])).min(1),
+  minDepth: z.number().int().min(1).default(1),
+  weight: z.number().int().min(1).default(10),
+  exclusiveGroup: z.string().min(1).optional(),
+  attackBonus: z.number().int().min(1).optional(),
+  attackBonusRange: z.tuple([z.number().int().min(1), z.number().int().min(1)]).optional(),
+  defenseBonus: z.number().int().min(1).optional(),
+  defenseBonusRange: z.tuple([z.number().int().min(1), z.number().int().min(1)]).optional(),
+  maxHpBonus: z.number().int().min(1).optional(),
+  maxHpBonusRange: z.tuple([z.number().int().min(1), z.number().int().min(1)]).optional(),
+  maxManaBonus: z.number().int().min(1).optional(),
+  maxStaminaBonus: z.number().int().min(1).optional(),
+  onHitStatusId: z.string().min(1).optional(),
+  onHitStatusDuration: z.number().int().min(1).optional(),
+  onHitStatusChance: z.number().min(0).max(1).optional(),
+  onKillHealHp: z.number().int().min(1).optional(),
+  onKillGainMana: z.number().int().min(1).optional(),
+  poisonResist: z.number().int().min(1).optional(),
+  fireResist: z.number().int().min(1).optional(),
+});
+
 export const ItemDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -149,6 +174,7 @@ export type SkillEffect = z.infer<typeof SkillEffectSchema>;
 export type SkillDefinition = z.infer<typeof SkillDefinitionSchema>;
 export type EnemyDefinition = z.infer<typeof EnemyDefinitionSchema>;
 export type ContentItemDefinition = z.infer<typeof ItemDefinitionSchema>;
+export type AffixDefinition = z.infer<typeof AffixDefinitionSchema>;
 export type EncounterChoiceDefinition = z.infer<typeof EncounterChoiceSchema>;
 export type EncounterDefinition = z.infer<typeof EncounterDefinitionSchema>;
 export type ScenarioZoneDefinition = z.infer<typeof ScenarioZoneSchema>;
@@ -161,6 +187,7 @@ export interface ContentPack {
   readonly skills: ReadonlyMap<string, SkillDefinition>;
   readonly enemies: ReadonlyMap<string, EnemyDefinition>;
   readonly items: ReadonlyMap<string, ContentItemDefinition>;
+  readonly affixes: ReadonlyMap<string, AffixDefinition>;
   readonly encounters: ReadonlyMap<string, EncounterDefinition>;
   readonly scenarios: ReadonlyMap<string, ScenarioDefinition>;
   readonly classes: ReadonlyMap<string, ClassDefinition>;
@@ -269,6 +296,7 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
     z.object({
       version: z.number().int().min(1),
       items: z.array(ItemDefinitionSchema).min(1),
+      affixes: z.array(AffixDefinitionSchema).optional(),
     }),
   );
   const scenariosDoc = parseYamlFile(
@@ -293,6 +321,7 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
   const skills = indexById('skills.yaml', 'skills', skillsDoc.skills);
   const enemies = indexById('enemies.yaml', 'enemies', enemiesDoc.enemies);
   const items = indexById('items.yaml', 'items', itemsDoc.items);
+  const affixes = indexById('items.yaml', 'affixes', itemsDoc.affixes ?? []);
   const encounters = indexById(
     'scenarios.yaml',
     'encounters',
@@ -342,6 +371,47 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
         'enemies.yaml',
         `enemies[${i}].inflictStatusId`,
         `존재하지 않는 상태 이상 참조입니다: "${enemy.inflictStatusId}"`,
+      );
+    }
+  }
+
+  for (let i = 0; i < (itemsDoc.affixes ?? []).length; i += 1) {
+    const affix = itemsDoc.affixes![i]!;
+    if (affix.onHitStatusId && !statuses.has(affix.onHitStatusId)) {
+      throw new ContentValidationError(
+        'items.yaml',
+        `affixes[${i}].onHitStatusId`,
+        `존재하지 않는 상태 이상 참조입니다: "${affix.onHitStatusId}"`,
+      );
+    }
+    if (
+      affix.attackBonusRange &&
+      affix.attackBonusRange[0] > affix.attackBonusRange[1]
+    ) {
+      throw new ContentValidationError(
+        'items.yaml',
+        `affixes[${i}].attackBonusRange`,
+        'attackBonusRange[0]은 [1]보다 클 수 없습니다.',
+      );
+    }
+    if (
+      affix.defenseBonusRange &&
+      affix.defenseBonusRange[0] > affix.defenseBonusRange[1]
+    ) {
+      throw new ContentValidationError(
+        'items.yaml',
+        `affixes[${i}].defenseBonusRange`,
+        'defenseBonusRange[0]은 [1]보다 클 수 없습니다.',
+      );
+    }
+    if (
+      affix.maxHpBonusRange &&
+      affix.maxHpBonusRange[0] > affix.maxHpBonusRange[1]
+    ) {
+      throw new ContentValidationError(
+        'items.yaml',
+        `affixes[${i}].maxHpBonusRange`,
+        'maxHpBonusRange[0]은 [1]보다 클 수 없습니다.',
       );
     }
   }
@@ -490,6 +560,7 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
     skills,
     enemies,
     items,
+    affixes,
     encounters,
     scenarios,
     classes,

@@ -17,6 +17,7 @@ export function effectiveAttack(actor: Actor): number {
 
 export function effectiveDefense(actor: Actor, content: ContentPack): number {
   let bonus = actor.equippedArmor?.defenseBonus ?? 0;
+  bonus += actor.equippedWeapon?.defenseBonus ?? 0;
   for (const st of actor.statuses) {
     const def = content.statuses.get(st.statusId);
     if (def) {
@@ -24,6 +25,35 @@ export function effectiveDefense(actor: Actor, content: ContentPack): number {
     }
   }
   return actor.defense + bonus;
+}
+
+export function effectivePoisonResist(actor: Actor): number {
+  return (
+    (actor.equippedArmor?.poisonResist ?? 0) +
+    (actor.equippedWeapon?.poisonResist ?? 0)
+  );
+}
+
+export function effectiveFireResist(actor: Actor): number {
+  return (
+    (actor.equippedArmor?.fireResist ?? 0) +
+    (actor.equippedWeapon?.fireResist ?? 0)
+  );
+}
+
+export function applyEquipmentOnKill(actor: Actor): Actor {
+  const healHp =
+    (actor.equippedWeapon?.onKillHealHp ?? 0) +
+    (actor.equippedArmor?.onKillHealHp ?? 0);
+  const gainMana =
+    (actor.equippedWeapon?.onKillGainMana ?? 0) +
+    (actor.equippedArmor?.onKillGainMana ?? 0);
+  if (healHp <= 0 && gainMana <= 0) return actor;
+  return {
+    ...actor,
+    hp: Math.min(actor.maxHp, actor.hp + healHp),
+    mana: Math.min(actor.maxMana, actor.mana + gainMana),
+  };
 }
 
 export function isActorStunned(actor: Actor, content: ContentPack): boolean {
@@ -90,20 +120,27 @@ export function tickActorStatusesDetailed(
   for (const st of actor.statuses) {
     const def = content.statuses.get(st.statusId);
     if (def && def.damagePerTurn > 0 && hp > 0) {
-      const nextHp = Math.max(0, hp - def.damagePerTurn);
+      const resist =
+        st.statusId === 'poisoned'
+          ? effectivePoisonResist(actor)
+          : st.statusId === 'burning'
+            ? effectiveFireResist(actor)
+            : 0;
+      const dmg = Math.max(0, def.damagePerTurn - resist);
+      const nextHp = Math.max(0, hp - dmg);
       events.push({
         type: 'status_ticked',
         targetId: actor.id,
         targetName: actor.name,
         statusId: st.statusId,
-        damage: def.damagePerTurn,
+        damage: dmg,
       });
       if (nextHp <= 0 && !lethalCause) {
         lethalCause = {
           kind: 'status_effect',
           statusId: st.statusId,
           statusName: def.name,
-          damage: def.damagePerTurn,
+          damage: dmg,
           source: st.source ?? { kind: 'unknown' },
         };
       }
@@ -158,7 +195,14 @@ export function applyTerrainEffectDetailed(
 ): ActorTickOutcome {
   if (actor.hp <= 0) return { actor };
   if (tile === 'fire_trap' || tile === 'poison_cloud' || tile === 'spike_trap') {
-    const damage = tile === 'fire_trap' ? 5 : tile === 'poison_cloud' ? 2 : 4;
+    const rawDamage = tile === 'fire_trap' ? 5 : tile === 'poison_cloud' ? 2 : 4;
+    const resist =
+      tile === 'fire_trap'
+        ? effectiveFireResist(actor)
+        : tile === 'poison_cloud'
+          ? effectivePoisonResist(actor)
+          : 0;
+    const damage = Math.max(0, rawDamage - resist);
     const statusId =
       tile === 'fire_trap'
         ? 'burning'

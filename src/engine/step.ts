@@ -3,7 +3,9 @@ import { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
 import { createRng, nextFloat, type RngState } from './rng.ts';
+import { createBaseItemInstance } from './loot.ts';
 import {
+  applyEquipmentOnKill,
   applyStatusToActor,
   applyTerrainEffectDetailed,
   effectiveAttack,
@@ -238,18 +240,12 @@ export function createNewRun(
   startingItemIds.forEach((itemId, idx) => {
     const def = content.items.get(itemId);
     if (!def) return;
-    const inst: ItemInstance = {
-      id: idx === 0 && itemId === 'healing_potion' ? 'starter-potion' : `starter-${itemId}-${idx}`,
-      defId: def.id,
-      name: def.name,
-      kind: def.kind,
-      healAmount: def.healAmount,
-      manaAmount: def.manaAmount,
-      cleansesStatuses: def.cleansesStatuses,
-      attackBonus: def.attackBonus,
-      defenseBonus: def.defenseBonus,
-      description: def.description,
-    };
+    const inst = createBaseItemInstance(
+      def,
+      idx === 0 && itemId === 'healing_potion'
+        ? 'starter-potion'
+        : `starter-${itemId}-${idx}`,
+    );
     if (inst.kind === 'weapon' && !equippedWeapon) {
       equippedWeapon = inst;
     } else if (inst.kind === 'armor' && !equippedArmor) {
@@ -364,6 +360,7 @@ function runEnemyTurns(
         byActorId: 'status',
       });
       defeatedBossIds = appendDefeatedBoss(defeatedBossIds, enemy);
+      player = applyEquipmentOnKill(player);
       player = awardXp(player, enemy.xpValue ?? 10, turnEvents);
       continue;
     }
@@ -509,6 +506,7 @@ function runEnemyTurns(
           byActorId: 'terrain',
         });
         defeatedBossIds = appendDefeatedBoss(defeatedBossIds, movedEnemy);
+        player = applyEquipmentOnKill(player);
         player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents);
       }
       enemies[i] = movedEnemy;
@@ -895,6 +893,8 @@ export function stepGame(
     }
 
     const remainingInventory = player.inventory.filter((i) => i.id !== item.id);
+    const prevEquipped =
+      item.kind === 'weapon' ? player.equippedWeapon : player.equippedArmor;
     let nextWeapon: ItemInstance | null = player.equippedWeapon;
     let nextArmor: ItemInstance | null = player.equippedArmor;
     if (item.kind === 'weapon') {
@@ -905,8 +905,23 @@ export function stepGame(
       nextArmor = item;
     }
 
+    const hpDelta = (item.maxHpBonus ?? 0) - (prevEquipped?.maxHpBonus ?? 0);
+    const manaDelta =
+      (item.maxManaBonus ?? 0) - (prevEquipped?.maxManaBonus ?? 0);
+    const staminaDelta =
+      (item.maxStaminaBonus ?? 0) - (prevEquipped?.maxStaminaBonus ?? 0);
+    const nextMaxHp = Math.max(1, player.maxHp + hpDelta);
+    const nextMaxMana = Math.max(0, player.maxMana + manaDelta);
+    const nextMaxStamina = Math.max(0, player.maxStamina + staminaDelta);
+
     player = {
       ...player,
+      maxHp: nextMaxHp,
+      hp: Math.min(nextMaxHp, player.hp),
+      maxMana: nextMaxMana,
+      mana: Math.min(nextMaxMana, player.mana),
+      maxStamina: nextMaxStamina,
+      stamina: Math.min(nextMaxStamina, player.stamina),
       inventory: remainingInventory,
       equippedWeapon: nextWeapon,
       equippedArmor: nextArmor,
@@ -1086,6 +1101,7 @@ export function stepGame(
       });
       defeatedBossIds = appendDefeatedBoss(defeatedBossIds, dead);
       enemies = enemies.filter((e) => e.hp > 0);
+      player = applyEquipmentOnKill(player);
       player = awardXp(player, dead.xpValue ?? 10, turnEvents);
     }
   } else if (action.type === 'move') {
@@ -1125,7 +1141,25 @@ export function stepGame(
         });
         defeatedBossIds = appendDefeatedBoss(defeatedBossIds, target);
         enemies = enemies.filter((e) => e.hp > 0);
+        player = applyEquipmentOnKill(player);
         player = awardXp(player, target.xpValue ?? 10, turnEvents);
+      } else if (player.equippedWeapon?.onHitStatusId) {
+        const roll = nextFloat(rng);
+        rng = roll.next;
+        const chance = player.equippedWeapon.onHitStatusChance ?? 1;
+        if (roll.value <= chance) {
+          enemies[targetIndex] = applyStatusToActor(
+            enemies[targetIndex]!,
+            player.equippedWeapon.onHitStatusId,
+            player.equippedWeapon.onHitStatusDuration ?? 2,
+            turnEvents,
+            {
+              kind: 'actor',
+              actorId: player.id,
+              actorName: player.name,
+            },
+          );
+        }
       }
     } else {
       const from = player.pos;

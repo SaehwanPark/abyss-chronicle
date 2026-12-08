@@ -1,0 +1,303 @@
+import type {
+  AffixDefinition,
+  ContentItemDefinition,
+  ContentPack,
+} from '../content/schema.ts';
+import { nextFloat, nextInt, type RngState } from './rng.ts';
+import type { ItemInstance, ItemRarity } from './types.ts';
+
+export const RARITY_LABELS: Record<ItemRarity, string> = {
+  common: '일반',
+  magic: '마법',
+  rare: '희귀',
+  unique: '고유',
+};
+
+export interface EquipmentComparison {
+  readonly attackDiff: number;
+  readonly defenseDiff: number;
+  readonly maxHpDiff: number;
+  readonly maxManaDiff: number;
+  readonly maxStaminaDiff: number;
+  readonly poisonResistDiff: number;
+  readonly fireResistDiff: number;
+  readonly specialNotes: readonly string[];
+}
+
+/** 기본 정의에서 일반(common) 아이템 인스턴스를 생성합니다. */
+export function createBaseItemInstance(
+  def: ContentItemDefinition,
+  instanceId: string,
+): ItemInstance {
+  return {
+    id: instanceId,
+    defId: def.id,
+    name: def.name,
+    kind: def.kind,
+    rarity: 'common',
+    healAmount: def.healAmount,
+    manaAmount: def.manaAmount,
+    cleansesStatuses: def.cleansesStatuses,
+    attackBonus: def.attackBonus,
+    defenseBonus: def.defenseBonus,
+    description: def.description,
+  };
+}
+
+function pickWeightedAffix(
+  initialRng: RngState,
+  candidates: readonly AffixDefinition[],
+): { readonly affix: AffixDefinition | null; readonly nextRng: RngState } {
+  if (candidates.length === 0) {
+    return { affix: null, nextRng: initialRng };
+  }
+  const totalWeight = candidates.reduce((acc, a) => acc + a.weight, 0);
+  if (totalWeight <= 0) {
+    return { affix: null, nextRng: initialRng };
+  }
+  const roll = nextInt(initialRng, 1, totalWeight);
+  let cursor = 0;
+  for (const cand of candidates) {
+    cursor += cand.weight;
+    if (roll.value <= cursor) {
+      return { affix: cand, nextRng: roll.next };
+    }
+  }
+  return { affix: candidates[candidates.length - 1]!, nextRng: roll.next };
+}
+
+function rollRangeOrFlat(
+  initialRng: RngState,
+  flat: number | undefined,
+  range: readonly [number, number] | undefined,
+): { readonly value: number; readonly nextRng: RngState } {
+  if (range) {
+    const res = nextInt(initialRng, range[0], range[1]);
+    return { value: res.value, nextRng: res.next };
+  }
+  return { value: flat ?? 0, nextRng: initialRng };
+}
+
+function formatItemDescription(
+  item: Omit<ItemInstance, 'description'>,
+  content: ContentPack,
+): string {
+  const parts: string[] = [];
+  if (item.attackBonus) parts.push(`공격 +${item.attackBonus}`);
+  if (item.defenseBonus) parts.push(`방어 +${item.defenseBonus}`);
+  if (item.maxHpBonus) parts.push(`최대 HP +${item.maxHpBonus}`);
+  if (item.maxManaBonus) parts.push(`최대 MP +${item.maxManaBonus}`);
+  if (item.maxStaminaBonus) parts.push(`최대 ST +${item.maxStaminaBonus}`);
+  if (item.poisonResist) parts.push(`독 저항 +${item.poisonResist}`);
+  if (item.fireResist) parts.push(`화염 저항 +${item.fireResist}`);
+  if (item.onHitStatusId) {
+    const statusName =
+      content.statuses.get(item.onHitStatusId)?.name ?? item.onHitStatusId;
+    const pct = Math.round((item.onHitStatusChance ?? 1) * 100);
+    parts.push(
+      `적중 시 ${pct}% ${statusName}(${item.onHitStatusDuration ?? 2}턴)`,
+    );
+  }
+  if (item.onKillHealHp) parts.push(`처치 시 HP +${item.onKillHealHp}`);
+  if (item.onKillGainMana) parts.push(`처치 시 MP +${item.onKillGainMana}`);
+  return parts.length > 0 ? parts.join(', ') : '기본 장비';
+}
+
+/**
+ * 시드 기반 RNG로 장비 인스턴스(희귀도·접두/접미 옵션·수치)를 확정 생성합니다.
+ * 소비 아이템은 기본 인스턴스로 생성됩니다.
+ */
+export function rollEquipmentInstance(
+  initialRng: RngState,
+  content: ContentPack,
+  def: ContentItemDefinition,
+  depth: number,
+  instanceId: string,
+  forcedRarity?: ItemRarity,
+): { readonly item: ItemInstance; readonly nextRng: RngState } {
+  if (def.kind === 'consumable') {
+    return {
+      item: createBaseItemInstance(def, instanceId),
+      nextRng: initialRng,
+    };
+  }
+
+  let rng = initialRng;
+  let rarity: ItemRarity = forcedRarity ?? 'common';
+  if (!forcedRarity) {
+    const roll = nextFloat(rng);
+    rng = roll.next;
+    if (roll.value < 0.1) {
+      rarity = 'rare';
+    } else if (roll.value < 0.45) {
+      rarity = 'magic';
+    } else {
+      rarity = 'common';
+    }
+  }
+
+  const compatible = [...content.affixes.values()].filter(
+    (a) =>
+      a.minDepth <= depth &&
+      a.appliesTo.includes(def.kind as 'weapon' | 'armor'),
+  );
+  const prefixes = compatible.filter((a) => a.slot === 'prefix');
+  const suffixes = compatible.filter((a) => a.slot === 'suffix');
+
+  const chosen: AffixDefinition[] = [];
+  if (rarity === 'magic') {
+    const pickPrefixFirst = nextFloat(rng);
+    rng = pickPrefixFirst.next;
+    const primaryPool =
+      pickPrefixFirst.value < 0.5 && prefixes.length > 0
+        ? prefixes
+        : suffixes.length > 0
+          ? suffixes
+          : prefixes;
+    const picked = pickWeightedAffix(rng, primaryPool);
+    rng = picked.nextRng;
+    if (picked.affix) chosen.push(picked.affix);
+  } else if (rarity === 'rare') {
+    const pickedPrefix = pickWeightedAffix(rng, prefixes);
+    rng = pickedPrefix.nextRng;
+    if (pickedPrefix.affix) chosen.push(pickedPrefix.affix);
+
+    const eligibleSuffixes = suffixes.filter(
+      (s) =>
+        !pickedPrefix.affix?.exclusiveGroup ||
+        s.exclusiveGroup !== pickedPrefix.affix.exclusiveGroup,
+    );
+    const pickedSuffix = pickWeightedAffix(rng, eligibleSuffixes);
+    rng = pickedSuffix.nextRng;
+    if (pickedSuffix.affix) chosen.push(pickedSuffix.affix);
+  }
+
+  if (chosen.length === 0 && rarity !== 'unique') {
+    rarity = 'common';
+  }
+
+  let attackBonus = def.attackBonus ?? 0;
+  let defenseBonus = def.defenseBonus ?? 0;
+  let maxHpBonus = 0;
+  let maxManaBonus = 0;
+  let maxStaminaBonus = 0;
+  let poisonResist = 0;
+  let fireResist = 0;
+  let onKillHealHp = 0;
+  let onKillGainMana = 0;
+  let onHitStatusId: string | undefined;
+  let onHitStatusDuration: number | undefined;
+  let onHitStatusChance: number | undefined;
+
+  for (const affix of chosen) {
+    const atkRoll = rollRangeOrFlat(rng, affix.attackBonus, affix.attackBonusRange);
+    rng = atkRoll.nextRng;
+    attackBonus += atkRoll.value;
+
+    const defRoll = rollRangeOrFlat(
+      rng,
+      affix.defenseBonus,
+      affix.defenseBonusRange,
+    );
+    rng = defRoll.nextRng;
+    defenseBonus += defRoll.value;
+
+    const hpRoll = rollRangeOrFlat(rng, affix.maxHpBonus, affix.maxHpBonusRange);
+    rng = hpRoll.nextRng;
+    maxHpBonus += hpRoll.value;
+
+    maxManaBonus += affix.maxManaBonus ?? 0;
+    maxStaminaBonus += affix.maxStaminaBonus ?? 0;
+    poisonResist += affix.poisonResist ?? 0;
+    fireResist += affix.fireResist ?? 0;
+    onKillHealHp += affix.onKillHealHp ?? 0;
+    onKillGainMana += affix.onKillGainMana ?? 0;
+
+    if (affix.onHitStatusId && !onHitStatusId) {
+      onHitStatusId = affix.onHitStatusId;
+      onHitStatusDuration = affix.onHitStatusDuration;
+      onHitStatusChance = affix.onHitStatusChance;
+    }
+  }
+
+  const prefixName = chosen.find((a) => a.slot === 'prefix')?.name;
+  const suffixName = chosen.find((a) => a.slot === 'suffix')?.name;
+  let displayName = def.name;
+  if (prefixName) displayName = `${prefixName} ${displayName}`;
+  if (suffixName) displayName = `${displayName} (${suffixName})`;
+
+  const baseObj: Omit<ItemInstance, 'description'> = {
+    id: instanceId,
+    defId: def.id,
+    name: displayName,
+    kind: def.kind,
+    rarity,
+    affixIds: chosen.map((a) => a.id),
+    attackBonus: attackBonus > 0 ? attackBonus : undefined,
+    defenseBonus: defenseBonus > 0 ? defenseBonus : undefined,
+    maxHpBonus: maxHpBonus > 0 ? maxHpBonus : undefined,
+    maxManaBonus: maxManaBonus > 0 ? maxManaBonus : undefined,
+    maxStaminaBonus: maxStaminaBonus > 0 ? maxStaminaBonus : undefined,
+    poisonResist: poisonResist > 0 ? poisonResist : undefined,
+    fireResist: fireResist > 0 ? fireResist : undefined,
+    onKillHealHp: onKillHealHp > 0 ? onKillHealHp : undefined,
+    onKillGainMana: onKillGainMana > 0 ? onKillGainMana : undefined,
+    onHitStatusId,
+    onHitStatusDuration,
+    onHitStatusChance,
+  };
+
+  return {
+    item: {
+      ...baseObj,
+      description: formatItemDescription(baseObj, content),
+    },
+    nextRng: rng,
+  };
+}
+
+/** 후보 장비를 현재 장착 장비와 비교해 수치 차이와 특수 효과 요약을 반환합니다. */
+export function compareEquipment(
+  candidate: ItemInstance,
+  equipped: ItemInstance | null,
+): EquipmentComparison {
+  const attackDiff =
+    (candidate.attackBonus ?? 0) - (equipped?.attackBonus ?? 0);
+  const defenseDiff =
+    (candidate.defenseBonus ?? 0) - (equipped?.defenseBonus ?? 0);
+  const maxHpDiff = (candidate.maxHpBonus ?? 0) - (equipped?.maxHpBonus ?? 0);
+  const maxManaDiff =
+    (candidate.maxManaBonus ?? 0) - (equipped?.maxManaBonus ?? 0);
+  const maxStaminaDiff =
+    (candidate.maxStaminaBonus ?? 0) - (equipped?.maxStaminaBonus ?? 0);
+  const poisonResistDiff =
+    (candidate.poisonResist ?? 0) - (equipped?.poisonResist ?? 0);
+  const fireResistDiff =
+    (candidate.fireResist ?? 0) - (equipped?.fireResist ?? 0);
+
+  const specialNotes: string[] = [];
+  if (candidate.onHitStatusId && candidate.onHitStatusId !== equipped?.onHitStatusId) {
+    specialNotes.push(`적중 효과 추가: ${candidate.onHitStatusId}`);
+  } else if (!candidate.onHitStatusId && equipped?.onHitStatusId) {
+    specialNotes.push(`적중 효과 상실: ${equipped.onHitStatusId}`);
+  }
+  if ((candidate.onKillHealHp ?? 0) !== (equipped?.onKillHealHp ?? 0)) {
+    const d = (candidate.onKillHealHp ?? 0) - (equipped?.onKillHealHp ?? 0);
+    specialNotes.push(`처치 시 HP ${d > 0 ? `+${d}` : d}`);
+  }
+  if ((candidate.onKillGainMana ?? 0) !== (equipped?.onKillGainMana ?? 0)) {
+    const d = (candidate.onKillGainMana ?? 0) - (equipped?.onKillGainMana ?? 0);
+    specialNotes.push(`처치 시 MP ${d > 0 ? `+${d}` : d}`);
+  }
+
+  return {
+    attackDiff,
+    defenseDiff,
+    maxHpDiff,
+    maxManaDiff,
+    maxStaminaDiff,
+    poisonResistDiff,
+    fireResistDiff,
+    specialNotes,
+  };
+}

@@ -55,3 +55,69 @@ items:
     defenseBonus: 3
     minDepth: 2
     description: 방어력 +3.
+
+affixes:
+  - id: keen
+    name: 예리한
+    slot: prefix
+    appliesTo: [weapon]
+    minDepth: 1
+    weight: 12
+    attackBonusRange: [1, 3]
+  - id: flaming
+    name: 불타는
+    slot: prefix
+    appliesTo: [weapon]
+    minDepth: 1
+    weight: 10
+    exclusiveGroup: weapon_element
+    attackBonus: 1
+    onHitStatusId: burning
+    onHitStatusDuration: 2
+    onHitStatusChance: 0.35
+  - id: venomous
+    name: 맹독의
+    slot: prefix
+    appliesTo: [weapon]
+    minDepth: 1
+    weight: 10
+    exclusiveGroup: weapon_element
+    onHitStatusId: poisoned
+    onHitStatusDuration: 3
+    onHitStatusChance: 0.4
+  - id: of_siphoning
+    name: 흡수의
+    slot: suffix
+    appliesTo: [weapon]
+    minDepth: 1
+    weight: 10
+    onKillGainMana: 2
+  - id: sturdy
+    name: 견고한
+    slot: prefix
+    appliesTo: [armor]
+    minDepth: 1
+    weight: 12
+    defenseBonusRange: [1, 2]
+  - id: vital
+    name: 활력의
+    slot: prefix
+    appliesTo: [armor]
+    minDepth: 1
+    weight: 10
+    maxHpBonusRange: [4, 8]
+  - id: of_warding
+    name: 내성의
+    slot: suffix
+    appliesTo: [armor]
+    minDepth: 1
+    weight: 10
+    poisonResist: 1
+    fireResist: 1
+  - id: of_renewal
+    name: 재생의
+    slot: suffix
+    appliesTo: [armor]
+    minDepth: 2
+    weight: 8
+    onKillHealHp: 2
