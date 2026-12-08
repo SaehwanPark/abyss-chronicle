@@ -1,7 +1,7 @@
-# 심연록 UI/UX 디자인 지침
+# 굴마실 UI/UX 디자인 지침
 
 - 작성일: 2026-12-07
-- 기준: [v1.1.0 / main cadd5a3](https://github.com/SaehwanPark/abyss-chronicle/tree/cadd5a3d608536a33ab9b021ac333118362761ac)
+- 기준: [v1.1.0 / main cadd5a3](https://github.com/SaehwanPark/gulmasil/tree/cadd5a3d608536a33ab9b021ac333118362761ac)
 - 성격: 오너 피드백을 반영한 디자인 및 구현 지침. 아래 목표는 구현 완료 선언이 아니다. 수치, 키 배치, 와이어프레임은 초기 설계값이며 실제 플레이 검증으로 조정한다. 턴/정보/입력 안전성 계약은 필수다.
 - 관련: [프로젝트 제안서](PROJECT_PROPOSAL.md#3-interaction-and-presentation), [Post-MVP 감사](audit/2026-12-07-post-mvp-polish.md), [콘텐츠 저작](CONTENT_AUTHORING.md), [애셋 출처](ASSET_PROVENANCE.md), [AGENTS.md](../AGENTS.md).
 
@@ -53,7 +53,7 @@
 ### 4.1 화면의 공간적 역할
 
 ```text
-┌ 심연록 | 지하 2층 | 유물 회수 → 탈출 | 메뉴 ──────────┐
+┌ 굴마실 | 지하 2층 | 유물 회수 → 탈출 | 메뉴 ──────────┐
 │ 최근 사건 5~7줄 (P: 기록)        │ 전사 Lv.4, HP/MP/ST │
 │ 주변: 적 1, 물약, 함정, 계단     │ 상태이상, XP       │
 ├─────────────────────────────────┼────────────────────┤

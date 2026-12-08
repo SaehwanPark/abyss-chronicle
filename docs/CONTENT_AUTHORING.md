@@ -1,6 +1,6 @@
 # 콘텐츠 저작 가이드 (Content Authoring Guide)
 
-심연록(Abyss Chronicle)의 직업, 스킬, 상태 이상, 적, 아이템, 시나리오 및 선택적 조우는 엔진 로직과 분리된 YAML 데이터 파일(`content/base/*.yaml`)로 정의됩니다.
+굴마실(Gulmasil)의 직업, 스킬, 상태 이상, 적, 아이템, 시나리오 및 선택적 조우는 엔진 로직과 분리된 YAML 데이터 파일(`content/base/*.yaml`)로 정의됩니다.
 
 ## 1. 파일 구성
 
