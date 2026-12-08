@@ -2,7 +2,7 @@ import type { ContentPack } from '../content/schema.ts';
 import { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
-import { createRng, nextFloat, type RngState } from './rng.ts';
+import { createRng, nextFloat, nextInt, pick, type RngState } from './rng.ts';
 import {
   createBaseItemInstance,
   getItemSellPrice,
@@ -99,7 +99,7 @@ function handleEnemyDefeated(
         bossName: dead.name,
       });
     }
-  } else if (dead.eliteTrait && !dead.isSummoned) {
+  } else if (dead.eliteTrait && !dead.isSummoned && !dead.isRespawned) {
     const gearDefs = [...content.items.values()].filter(
       (i) => (i.kind === 'weapon' || i.kind === 'armor') && !i.isUnique,
     );
@@ -171,9 +171,12 @@ function resolvePlayerEnemyKill(ctx: {
     turnEvents,
   );
   const enemies = ctx.enemies.filter((e) => e.hp > 0);
-  let player = applyEquipmentOnKill(ctx.player);
+  let player = dead.isRespawned ? ctx.player : applyEquipmentOnKill(ctx.player);
   player = awardGold(player, dead, turnEvents);
-  player = awardXp(player, dead.xpValue ?? 10, turnEvents, content, classId);
+  const xpAmount = dead.isRespawned
+    ? Math.max(1, Math.round((dead.xpValue ?? 10) * 0.35))
+    : (dead.xpValue ?? 10);
+  player = awardXp(player, xpAmount, turnEvents, content, classId);
   return {
     player,
     enemies,
@@ -281,7 +284,7 @@ function awardGold(
   dead: Actor,
   events: GameEvent[],
 ): Actor {
-  if (dead.isSummoned || (dead.xpValue ?? 0) <= 0) return player;
+  if (dead.isSummoned || dead.isRespawned || (dead.xpValue ?? 0) <= 0) return player;
   const amount = Math.max(5, Math.round((dead.xpValue ?? 10) * 0.6));
   const totalGold = (player.gold ?? 0) + amount;
   events.push({ type: 'gold_gained', amount, totalGold });
@@ -426,6 +429,10 @@ export function createNewRun(
       profile,
     );
     rng = generated.nextRng;
+    const initialEnemyBudget = generated.enemies.filter(
+      (e) => !e.isBoss && !e.isSummoned,
+    ).length;
+    const respawnEnabled = Boolean(zone && zone.bossFloor !== depth);
     floors.push({
       depth,
       biome: zone?.biome ?? biomeForDepth(depth),
@@ -435,7 +442,11 @@ export function createNewRun(
         zone?.gateSealedUntilBossDefeated && generated.bossActorId
           ? generated.bossActorId
           : undefined,
-      initialEnemyBudget: generated.enemies.filter((e) => !e.isBoss && !e.isSummoned).length,
+      initialEnemyBudget,
+      respawnEnabled,
+      respawnTurnCounter: 0,
+      respawnCount: 0,
+      respawnMaxTotal: Math.max(2, Math.floor(initialEnemyBudget * 0.6)),
       map: generated.map,
       enemies: generated.enemies,
       groundItems: generated.groundItems,
@@ -1071,6 +1082,171 @@ function runEnemyTurns(
     pendingBossReward,
     deathCause,
     observedBoss,
+  };
+}
+
+export const RESPAWN_TURN_INTERVAL = 60;
+
+function isNearProtectedCoord(pos: Coord, target: Coord | undefined, minDist = 4): boolean {
+  return Boolean(target && chebyshevDistance(pos, target) < minDist);
+}
+
+function maybeRespawnMinions(
+  floor: FloorState,
+  player: Actor,
+  visible: readonly (readonly boolean[])[],
+  scenarioId: string,
+  content: ContentPack,
+  rng: RngState,
+  status: GameState['status'],
+): { readonly floor: FloorState; readonly rng: RngState } {
+  if (status !== 'playing' || !floor.respawnEnabled) {
+    return { floor, rng };
+  }
+  const nextCounter = (floor.respawnTurnCounter ?? 0) + 1;
+  if (nextCounter % RESPAWN_TURN_INTERVAL !== 0) {
+    return {
+      floor: { ...floor, respawnTurnCounter: nextCounter },
+      rng,
+    };
+  }
+
+  const respawnCount = floor.respawnCount ?? 0;
+  const respawnMaxTotal = floor.respawnMaxTotal ?? 0;
+  const initialBudget = floor.initialEnemyBudget ?? 0;
+  const currentRegularCount = floor.enemies.filter(
+    (e) => e.hp > 0 && !e.isBoss && !e.isSummoned,
+  ).length;
+
+  if (respawnCount >= respawnMaxTotal || currentRegularCount >= initialBudget) {
+    return {
+      floor: { ...floor, respawnTurnCounter: nextCounter },
+      rng,
+    };
+  }
+
+  const occupied = new Set([
+    `${player.pos.x},${player.pos.y}`,
+    ...floor.enemies.filter((e) => e.hp > 0).map((e) => `${e.pos.x},${e.pos.y}`),
+  ]);
+  const candidates: Coord[] = [];
+  for (let y = 1; y < floor.map.height - 1; y += 1) {
+    for (let x = 1; x < floor.map.width - 1; x += 1) {
+      if (!floor.explored[y]?.[x] || visible[y]?.[x]) continue;
+      if (floor.map.tiles[y]?.[x] !== 'floor') continue;
+      const pos = { x, y };
+      if (occupied.has(`${x},${y}`)) continue;
+      if (isNearProtectedCoord(pos, player.pos, 4)) continue;
+      if (isNearProtectedCoord(pos, floor.shop?.pos, 4)) continue;
+      if (isNearProtectedCoord(pos, floor.map.stairsDownPos, 3)) continue;
+      if (isNearProtectedCoord(pos, floor.map.stairsUpPos, 3)) continue;
+      if (isNearProtectedCoord(pos, floor.map.exitPos, 3)) continue;
+      if (isNearProtectedCoord(pos, floor.relicPos, 3)) continue;
+      if (floor.encounters.some((enc) => !enc.resolved && isNearProtectedCoord(pos, enc.pos, 3))) {
+        continue;
+      }
+      candidates.push(pos);
+    }
+  }
+
+  if (candidates.length < 2) {
+    return {
+      floor: { ...floor, respawnTurnCounter: nextCounter },
+      rng,
+    };
+  }
+
+  const scenario = content.scenarios.get(scenarioId);
+  const zone = scenario?.zones?.find(
+    (z) => floor.depth >= z.floorRange[0] && floor.depth <= z.floorRange[1],
+  );
+  const poolSet = zone?.enemyPool ? new Set(zone.enemyPool) : null;
+  const eligibleEnemies = [...content.enemies.values()].filter(
+    (e) => !e.isBoss && (poolSet ? poolSet.has(e.id) : e.minDepth <= floor.depth),
+  );
+  if (eligibleEnemies.length === 0) {
+    return {
+      floor: { ...floor, respawnTurnCounter: nextCounter },
+      rng,
+    };
+  }
+
+  let nextRng = rng;
+  const anchorPick = pick(nextRng, candidates);
+  nextRng = anchorPick.next;
+  const anchor = anchorPick.value;
+  const cluster = candidates
+    .filter((c) => chebyshevDistance(anchor, c) <= 3)
+    .slice(0, 4);
+  if (cluster.length < 2) {
+    return {
+      floor: { ...floor, respawnTurnCounter: nextCounter },
+      rng: nextRng,
+    };
+  }
+
+  const desiredRoll = nextInt(nextRng, 2, Math.min(4, cluster.length));
+  nextRng = desiredRoll.next;
+  const maxAllowed = Math.min(
+    desiredRoll.value,
+    respawnMaxTotal - respawnCount,
+    initialBudget - currentRegularCount,
+  );
+  if (maxAllowed <= 0) {
+    return {
+      floor: { ...floor, respawnTurnCounter: nextCounter },
+      rng: nextRng,
+    };
+  }
+
+  const spawned: Actor[] = [];
+  for (let k = 0; k < maxAllowed; k += 1) {
+    const pos = cluster[k]!;
+    const enemyPick = pick(nextRng, eligibleEnemies);
+    nextRng = enemyPick.next;
+    const def = enemyPick.value;
+    const seq = respawnCount + k + 1;
+    spawned.push({
+      id: `f${floor.depth}-respawn-${seq}`,
+      kind: def.id as ActorKind,
+      name: `${def.name} (배회)`,
+      pos,
+      hp: def.maxHp,
+      maxHp: def.maxHp,
+      stamina: 10,
+      maxStamina: 10,
+      mana: 10,
+      maxMana: 10,
+      attack: def.attack,
+      defense: def.defense,
+      fovRadius: def.fovRadius,
+      level: floor.depth,
+      xp: 0,
+      nextLevelXp: 0,
+      xpValue: Math.max(4, Math.round(def.xpValue * 0.55)),
+      tier: 'minion',
+      isRespawned: true,
+      rangedRange: def.rangedRange,
+      rangedDamage: def.rangedDamage,
+      inflictStatusId: def.inflictStatusId,
+      inflictDuration: def.inflictDuration,
+      skills: [],
+      cooldowns: {},
+      statuses: [],
+      inventory: [],
+      equippedWeapon: null,
+      equippedArmor: null,
+    });
+  }
+
+  return {
+    floor: {
+      ...floor,
+      enemies: [...floor.enemies, ...spawned],
+      respawnTurnCounter: nextCounter,
+      respawnCount: respawnCount + spawned.length,
+    },
+    rng: nextRng,
   };
 }
 
@@ -2160,15 +2336,25 @@ export function stepGame(
 
   const enemyOutcome = runEnemyTurns(intermediateState, content, turnEvents);
 
-  const finalFloor: FloorState = {
-    ...updatedFloor,
-    enemies: enemyOutcome.enemies,
-    groundItems: enemyOutcome.groundItems,
-  };
+  const respawned = maybeRespawnMinions(
+    {
+      ...updatedFloor,
+      enemies: enemyOutcome.enemies,
+      groundItems: enemyOutcome.groundItems,
+    },
+    enemyOutcome.player,
+    visible,
+    state.scenarioId,
+    content,
+    enemyOutcome.rng,
+    enemyOutcome.status,
+  );
+
+  const finalFloor: FloorState = respawned.floor;
 
   const finalState: GameState = {
     ...intermediateState,
-    rng: enemyOutcome.rng,
+    rng: respawned.rng,
     player: enemyOutcome.player,
     status: enemyOutcome.status,
     defeatedBossIds: enemyOutcome.defeatedBossIds,

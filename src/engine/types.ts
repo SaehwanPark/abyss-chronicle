@@ -268,6 +268,7 @@ export interface Actor {
   readonly isBoss?: boolean | undefined;
   readonly eliteTrait?: EliteTrait | undefined;
   readonly isSummoned?: boolean | undefined;
+  readonly isRespawned?: boolean | undefined;
   readonly summonCount?: number | undefined;
   readonly bossPhase?: number | undefined;
   readonly stunCooldown?: number | undefined;
@@ -306,6 +307,10 @@ export interface FloorState {
   readonly zoneName?: string | undefined;
   readonly gateBossId?: string | undefined;
   readonly initialEnemyBudget?: number | undefined;
+  readonly respawnEnabled?: boolean | undefined;
+  readonly respawnTurnCounter?: number | undefined;
+  readonly respawnCount?: number | undefined;
+  readonly respawnMaxTotal?: number | undefined;
   readonly map: DungeonMap;
   readonly enemies: readonly Actor[];
   readonly groundItems: readonly GroundItem[];
