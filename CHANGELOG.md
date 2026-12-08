@@ -16,6 +16,23 @@
 
 ## [Unreleased]
 
+### 추가됨 (Added)
+- **UI/UX 개편 및 키보드 완결 조작**
+  - 명시적 `InteractionMode` 상태 머신과 키보드 전용 타겟팅(`1~4`, 방향키, `Tab` 순환, `Enter` 확정, `Esc` 0턴 취소) 및 상황별 도움말(`?`) (#23, #30)
+  - 고정 뷰포트·자동 추적 카메라(`camera.ts`), `x` 타일 관찰 모드, `Shift+X` 전체 지도 모달 및 안전 경로 이동 (#24, #31)
+  - 정보 우선순위에 맞춘 우측 HUD 재구성 및 키보드 중심 가방(`I`), 조우(`F`), 캐릭터 상세(`V`), 게임 메뉴(`M`) 모달 (#25, #32)
+  - 플레이어 메시지 로그(`P`), 발견 이벤트 기록, FOV 기반 주변 시야 요약 (`messageLog.ts`) (#26, #33)
+  - 다해상도(1280×720~3840×2160) 레이아웃, 키보드 전용 통합 동선, `reduced-motion` 동등성 Playwright E2E 게이트 (`e2e/ui-ux-gate.spec.ts`) 및 콘텐츠 스트레스 계약 테스트 (`tests/uiStress.contract.test.ts`) (#27, #34)
+
+### 변경됨 (Changed)
+- 프로젝트 공식 명칭을 **굴마실 (Gulmasil)**로 리브랜딩하고 핵심 문서를 한국어로 정비 (#28, #29)
+- UI/UX 디자인 지침(`docs/UI_UX_DESIGN.md`) 및 브라우저 상호작용 스킬 지침 정합성 강화
+- 조우 타일 진입 시(`executeSingleAction`, `advanceAutoAction`) 자동으로 조우 다이얼로그를 표시하고, `stepAutoAction` 자동 탐색 중 조우를 만나면 `encounter_spotted` 사유로 중단하도록 개선 (#35, #36)
+
+### 수정됨 (Fixed)
+- `EncounterModal`과 `InventoryModal` 열기 시 초기 포커스를 닫기 버튼이 아닌 모달 카드(`tabIndex={-1}`)에 두어 방향키/`a~l` 선택 후 `Enter` 확정이 정상 동작하도록 수정, 조우 `1~9` 숫자 핫키 즉시 확정 및 애니메이션 중 대기 액션 실행 보장 (#35, #36)
+- `InventoryModal` 및 `EncounterModal`에서 키보드로 선택 항목을 이동할 때 `scrollIntoView({ block: 'nearest' })`로 스크롤이 선택 항목을 따라오도록 수정 (#37)
+
 ## [1.1.0] - 2026-12-07
 
 ### 추가됨 (Added)
