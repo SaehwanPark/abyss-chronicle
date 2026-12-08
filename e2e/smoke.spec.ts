@@ -219,4 +219,31 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('surroundings summary renders and message history (P) opens/closes with 0 turns (#26)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        errors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+    await expect(page.locator('.surroundings-text')).toContainText('주변 시야:');
+
+    await page.keyboard.press('KeyP');
+    await expect(page.locator('#message-history-title')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#message-history-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    expect(errors).toEqual([]);
+  });
 });
