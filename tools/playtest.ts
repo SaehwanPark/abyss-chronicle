@@ -212,7 +212,7 @@ function runBatchCli(): void {
   ];
   const classes = ['warrior', 'pyromancer', 'rogue', 'paladin'];
 
-  process.stdout.write('[심연록 헤드리스 정책 시뮬레이션]\n');
+  process.stdout.write('[굴마실 헤드리스 정책 시뮬레이션]\n');
   for (const cls of classes) {
     for (const pol of policies) {
       const results = seeds.map((s) => simulateRun(s, cls, pol));
