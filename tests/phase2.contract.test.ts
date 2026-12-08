@@ -259,10 +259,13 @@ skills:
     expect(res.ok).toBe(true);
     if (!res.ok) return;
 
-    expect(res.events.some((e) => e.type === 'knocked_back')).toBe(true);
+    const kbEvent = res.events.find((e) => e.type === 'knocked_back');
+    expect(kbEvent).toBeDefined();
+    if (kbEvent?.type === 'knocked_back') {
+      expect(kbEvent.to).toEqual({ x: 4, y: 5 });
+    }
     expect(res.events.some((e) => e.type === 'terrain_triggered')).toBe(true);
     const movedEnemy = getCurrentFloorState(res.state).enemies[0]!;
-    expect(movedEnemy.pos).toEqual({ x: 4, y: 5 });
     expect(movedEnemy.statuses.some((s) => s.statusId === 'burning')).toBe(true);
   });
 

@@ -217,6 +217,8 @@ export type BiomeKind = 'crypt' | 'fungal_cavern' | 'obsidian_sanctum';
 
 export type EliteTrait = 'berserk' | 'regenerating' | 'venomous' | 'warded';
 
+export type ActorTier = 'minion' | 'elite' | 'boss';
+
 export interface TelegraphIntent {
   readonly targetPos: Coord;
   readonly radius: number;
@@ -262,11 +264,13 @@ export interface Actor {
   readonly nextLevelXp: number;
   readonly xpValue?: number | undefined;
   readonly gold?: number | undefined;
+  readonly tier?: ActorTier | undefined;
   readonly isBoss?: boolean | undefined;
   readonly eliteTrait?: EliteTrait | undefined;
   readonly isSummoned?: boolean | undefined;
   readonly summonCount?: number | undefined;
   readonly bossPhase?: number | undefined;
+  readonly stunCooldown?: number | undefined;
   readonly pendingTelegraph?: TelegraphIntent | undefined;
   readonly lastSeenPlayerPos?: Coord | undefined;
   readonly rangedRange?: number | undefined;
@@ -301,6 +305,7 @@ export interface FloorState {
   readonly zoneId?: string | undefined;
   readonly zoneName?: string | undefined;
   readonly gateBossId?: string | undefined;
+  readonly initialEnemyBudget?: number | undefined;
   readonly map: DungeonMap;
   readonly enemies: readonly Actor[];
   readonly groundItems: readonly GroundItem[];

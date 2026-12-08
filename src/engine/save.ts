@@ -146,11 +146,13 @@ const ActorSchema = z.object({
   nextLevelXp: z.number().int().min(0),
   xpValue: z.number().int().optional(),
   gold: z.number().int().min(0).optional(),
+  tier: z.enum(['minion', 'elite', 'boss']).optional(),
   isBoss: z.boolean().optional(),
   eliteTrait: z.enum(['berserk', 'regenerating', 'venomous', 'warded']).optional(),
   isSummoned: z.boolean().optional(),
   summonCount: z.number().int().optional(),
   bossPhase: z.number().int().optional(),
+  stunCooldown: z.number().int().min(0).optional(),
   pendingTelegraph: z
     .object({
       targetPos: CoordSchema,
@@ -221,6 +223,7 @@ const FloorStateSchema = z.object({
   zoneId: z.string().optional(),
   zoneName: z.string().optional(),
   gateBossId: z.string().optional(),
+  initialEnemyBudget: z.number().int().min(0).optional(),
   map: z.object({
     width: z.number().int().min(1),
     height: z.number().int().min(1),

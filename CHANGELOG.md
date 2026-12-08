@@ -31,6 +31,10 @@
   - `SkillAoeSchema`(`around_self`, `cleave`, `line_pierce`, `burst`, `visible_multi`) 및 공유 기하 함수 `resolveSkillAreaAndTargets` 도입
   - `cleave_strike`(전방 3칸), `whirlwind`(주변 8칸), `flame_nova`/`cinder_storm`/`acid_flask`(3×3), `inferno_blast`(5×5), `piercing_shot`(직선 관통), `multi_shot`(가시 다중) 광역 개편
   - 스킬당 1회 비용/쿨다운/자가효과, 스냅샷 대상 순서 처리, 빈 바닥 타일 조준·청색 범위 프리뷰(`DungeonCanvas`)·집계 로그(`formatTurnEventsForLog`) 반영
+- **몬스터 무리 배치·정예 위계·구역 보스 개편 (#62, Slice D)**
+  - `deep_campaign` 구역별 적 예산(`16`/`22`/`28`) 및 방 단위 무리(`2~4`/`3~6`/`4~8`) 배치, 빈 방/상점 안전 공간 유지, 무리당 원거리 적 상한(2)·층별 정예 예산 제한·잡졸 XP 보정
+  - 명시적 `ActorTier`(`minion`/`elite`/`boss`) 및 `getActorTier` 도입, 보스 연속 기절 방지(`stunCooldown`), 반경 2+ 예고 공격 2턴 대응창 부여
+  - 3대 구역 보스 Phase 2 차별화(납골당 파수꾼 갑옷 파괴, 균사의 여왕 반경 2 포자 폭발 및 제한 재생, 심연의 지배자 방벽·화염·소환)
 
 ## [1.2.0] - 2026-12-08
 
