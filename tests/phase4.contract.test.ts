@@ -13,14 +13,14 @@ describe('Phase 4 콘텐츠 확장 및 정책 시뮬레이션 계약', () => {
     const pal = createNewRun('cls-1', content, 3, 'crypt_relic', 'paladin');
 
     expect(w.player.maxHp).toBe(32);
-    expect(w.player.equippedWeapon?.defId).toBe('rusty_dagger');
+    expect(w.player.equippedWeapon?.defId).toBe('short_sword');
     expect(w.player.skills).toContain('cleave_strike');
 
-    expect(p.player.maxMana).toBe(14);
+    expect(p.player.maxMana).toBe(19);
     expect(p.player.skills).toContain('flame_nova');
 
     expect(r.player.skills).toContain('poison_dart');
-    expect(pal.player.equippedArmor?.defId).toBe('leather_armor');
+    expect(pal.player.equippedArmor?.defId).toBe('chain_mail');
     expect(pal.player.skills).toContain('holy_smite');
   });
 

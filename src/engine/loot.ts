@@ -177,7 +177,8 @@ export function rollEquipmentInstance(
   const compatible = [...content.affixes.values()].filter(
     (a) =>
       a.minDepth <= depth &&
-      a.appliesTo.includes(def.kind as 'weapon' | 'armor'),
+      a.appliesTo.includes(def.kind as 'weapon' | 'armor') &&
+      (!a.weaponTypes || (def.weaponType && a.weaponTypes.includes(def.weaponType))),
   );
   const prefixes = compatible.filter((a) => a.slot === 'prefix');
   const suffixes = compatible.filter((a) => a.slot === 'suffix');
@@ -327,20 +328,22 @@ function itemMeleeContrib(item: ItemInstance | null): number {
 
 function itemRangedContrib(item: ItemInstance | null): number {
   if (!item) return 0;
+  const heavyPenalty = item.armorWeight === 'heavy' ? 2 : 0;
   const base =
     item.weaponType === 'bow'
       ? (item.rangedPowerBonus ?? item.attackBonus ?? 0)
       : (item.rangedPowerBonus ?? 0);
-  return base + Math.floor((item.dexBonus ?? 0) / 2);
+  return base + Math.floor((item.dexBonus ?? 0) / 2) - heavyPenalty;
 }
 
 function itemSpellContrib(item: ItemInstance | null): number {
   if (!item) return 0;
+  const heavyPenalty = item.armorWeight === 'heavy' ? 2 : 0;
   const base =
     item.weaponType === 'staff'
       ? (item.spellPowerBonus ?? item.attackBonus ?? 0)
       : (item.spellPowerBonus ?? 0);
-  return base + Math.floor((item.intBonus ?? 0) / 2);
+  return base + Math.floor((item.intBonus ?? 0) / 2) - heavyPenalty;
 }
 
 /** 후보 장비를 현재 장착 장비와 비교해 수치 차이와 특수 효과 요약을 반환합니다. */
@@ -379,6 +382,15 @@ export function compareEquipment(
             ? '경량 단검(STR/DEX)'
             : '근접 무기';
     specialNotes.push(`무기 유형: ${label}`);
+  }
+  if (candidate.armorWeight === 'heavy' && equipped?.armorWeight !== 'heavy') {
+    specialNotes.push('중갑 페널티: 원거리/주문 위력 -2');
+  } else if (
+    candidate.armorWeight &&
+    candidate.armorWeight !== 'heavy' &&
+    equipped?.armorWeight === 'heavy'
+  ) {
+    specialNotes.push('중갑 페널티 해제: 원거리/주문 위력 +2');
   }
   if (candidate.onHitStatusId && candidate.onHitStatusId !== equipped?.onHitStatusId) {
     specialNotes.push(`적중 효과 추가: ${candidate.onHitStatusId}`);

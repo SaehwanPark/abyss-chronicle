@@ -50,6 +50,13 @@ items:
     attackBonus: 2
     minDepth: 1
     description: 근접 위력 +2 (경량 단검).
+  - id: short_sword
+    name: 수습생 검
+    kind: weapon
+    weaponType: melee
+    attackBonus: 2
+    minDepth: 1
+    description: 근접 위력 +2.
   - id: hunting_bow
     name: 사냥용 단궁
     kind: weapon
@@ -58,6 +65,31 @@ items:
     attackBonus: 3
     minDepth: 1
     description: 사거리 5, 원거리 위력 +3 (기본 사격 가능).
+  - id: composite_bow
+    name: 합성 장궁
+    kind: weapon
+    weaponType: bow
+    range: 6
+    attackBonus: 5
+    dexBonus: 1
+    minDepth: 4
+    description: 사거리 6, 원거리 위력 +5, 민첩 +1.
+  - id: heavy_crossbow
+    name: 중쇠뇌
+    kind: weapon
+    weaponType: bow
+    range: 6
+    attackBonus: 7
+    minDepth: 7
+    description: 사거리 6, 원거리 위력 +7.
+  - id: apprentice_staff
+    name: 견습생 지팡이
+    kind: weapon
+    weaponType: staff
+    attackBonus: 2
+    maxManaBonus: 2
+    minDepth: 1
+    description: 주문 위력 +2, 최대 MP +2.
   - id: iron_sword
     name: 강철 검
     kind: weapon
@@ -84,10 +116,19 @@ items:
     name: 마력 지팡이
     kind: weapon
     weaponType: staff
-    attackBonus: 3
+    attackBonus: 4
     maxManaBonus: 4
     minDepth: 2
-    description: 주문 위력 +3, 최대 MP +4.
+    description: 주문 위력 +4, 최대 MP +4.
+  - id: crimson_staff
+    name: 진홍 마도 지팡이
+    kind: weapon
+    weaponType: staff
+    attackBonus: 7
+    intBonus: 2
+    maxManaBonus: 6
+    minDepth: 6
+    description: 주문 위력 +7, 지능 +2, 최대 MP +6.
   - id: battle_axe
     name: 전투 도끼
     kind: weapon
@@ -107,36 +148,64 @@ items:
   - id: apprentice_robe
     name: 견습생 로브
     kind: armor
+    armorWeight: robe
     defenseBonus: 1
     maxManaBonus: 3
+    intBonus: 1
     minDepth: 1
-    description: 방어력 +1, 최대 MP +3.
+    description: 방어 +1, 최대 MP +3, 지능 +1.
+  - id: scholar_robe
+    name: 학자의 로브
+    kind: armor
+    armorWeight: robe
+    defenseBonus: 2
+    maxManaBonus: 5
+    spellPowerBonus: 2
+    minDepth: 5
+    description: 방어 +2, 최대 MP +5, 주문 위력 +2.
   - id: leather_armor
     name: 가죽 갑옷
     kind: armor
+    armorWeight: light
     defenseBonus: 2
+    dexBonus: 1
     minDepth: 1
-    description: 방어력 +2.
+    description: 방어 +2, 민첩 +1 (경갑).
+  - id: ranger_cloak
+    name: 순찰자 외투
+    kind: armor
+    armorWeight: light
+    defenseBonus: 3
+    rangedPowerBonus: 2
+    maxStaminaBonus: 3
+    minDepth: 5
+    description: 방어 +3, 원거리 위력 +2, 최대 ST +3 (경갑).
   - id: chain_mail
     name: 사슬 갑옷
     kind: armor
+    armorWeight: heavy
     defenseBonus: 3
-    minDepth: 3
-    description: 방어력 +3.
+    strBonus: 1
+    minDepth: 2
+    description: "방어 +3, 힘 +1 (중갑: 원거리/주문 위력 -2)."
   - id: plate_armor
     name: 판금 갑옷
     kind: armor
+    armorWeight: heavy
     defenseBonus: 5
     maxHpBonus: 4
-    minDepth: 6
-    description: 방어력 +5, 최대 HP +4.
+    strBonus: 2
+    minDepth: 5
+    description: "방어 +5, 최대 HP +4, 힘 +2 (중갑: 원거리/주문 위력 -2)."
   - id: obsidian_plate
     name: 흑요석 판금
     kind: armor
+    armorWeight: heavy
     defenseBonus: 7
     fireResist: 1
-    minDepth: 9
-    description: 방어력 +7, 화염 저항 +1.
+    strBonus: 2
+    minDepth: 8
+    description: "방어 +7, 화염 저항 +1, 힘 +2 (중갑: 원거리/주문 위력 -2)."
 
   # 보스 고유 보상 (9종 = 3보스 × 3종)
   - id: guardian_halberd
@@ -233,6 +302,41 @@ items:
     minDepth: 99
     description: 공격 +6, 최대 MP +8, 처치 시 MP +3.
 
+  - id: crypt_stalker_bow
+    name: 납골당 추적자의 활
+    kind: weapon
+    weaponType: bow
+    range: 6
+    isUnique: true
+    attackBonus: 6
+    dexBonus: 2
+    minDepth: 99
+    description: 사거리 6, 원거리 위력 +6, 민첩 +2.
+  - id: thorn_longbow
+    name: 가시덩굴 장궁
+    kind: weapon
+    weaponType: bow
+    range: 6
+    isUnique: true
+    attackBonus: 7
+    onHitStatusId: poisoned
+    onHitStatusDuration: 3
+    onHitStatusChance: 0.55
+    minDepth: 99
+    description: 사거리 6, 원거리 위력 +7, 적중 시 55% 중독(3턴).
+  - id: obsidian_crossbow
+    name: 흑요석 쇠뇌
+    kind: weapon
+    weaponType: bow
+    range: 6
+    isUnique: true
+    attackBonus: 9
+    onHitStatusId: burning
+    onHitStatusDuration: 3
+    onHitStatusChance: 0.5
+    minDepth: 99
+    description: 사거리 6, 원거리 위력 +9, 적중 시 50% 화상(3턴).
+
 affixes:
   - id: keen
     name: 예리한
@@ -290,6 +394,33 @@ affixes:
     minDepth: 2
     weight: 10
     attackBonus: 2
+  - id: eagle_eye
+    name: 매의 눈
+    slot: prefix
+    appliesTo: [weapon]
+    weaponTypes: [bow]
+    minDepth: 2
+    weight: 10
+    dexBonus: 2
+    rangedPowerBonus: 1
+  - id: archmage_prefix
+    name: 마도사의
+    slot: prefix
+    appliesTo: [weapon]
+    weaponTypes: [staff]
+    minDepth: 2
+    weight: 10
+    intBonus: 2
+    spellPowerBonus: 1
+  - id: titan_prefix
+    name: 거인의
+    slot: prefix
+    appliesTo: [weapon]
+    weaponTypes: [melee]
+    minDepth: 2
+    weight: 10
+    strBonus: 2
+    meleePowerBonus: 1
   - id: sturdy
     name: 견고한
     slot: prefix

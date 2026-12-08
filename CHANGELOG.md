@@ -23,6 +23,10 @@
   - 활/쇠뇌 기본 사격(`shoot`) 계약 및 최소 활(`hunting_bow`) 콘텐츠 추가: 0 STA, 1턴, 탄약 없음, 시야/사거리/벽·앞선 적 차단 판정 공유, 무효 시 0턴/0자원/0RNG
   - 브라우저 `T` 키·HUD `[T] 사격` 타겟팅, 캐릭터 상세(`V`) 능력치·위력 표시, 가방(`I`) 장비 비교 개선, CLI(`shoot:x,y`, `--class`)·MCP·관찰 동등성 반영
   - 저장 스키마 v6(`SAVE_SCHEMA_VERSION = 6`) 상향 및 랭킹 그룹(`:combat-v2`) 분리(기존 탐험 기록 보존)
+- **순수 3직업·혼합 직업·장비 전문화·보스 보상 개편 (#60, Slice B)**
+  - 순수 3직업(`warrior`, 신규 `ranger`, `pyromancer`) 및 혼합 2직업(`rogue` 중독 시너지, `paladin` 비용 기반 치유/근접) 정립
+  - `heavy` 방어구 원거리/주문 위력 -2 페널티, 무기 유형별 접두/접미 옵션 필터링(`weaponTypes`), 전 구역 상점·3보스 고유 보상의 근접/활/지팡이 3아키타입 공급
+  - 검증된 CC0 DCSS 32×32 `ranger`/`rogue`/`bow`/`crossbow` 타일 도입 및 `ASSET_PROVENANCE.md`·`CREDITS.txt` 동기화, 5직업 플레이테스트 지원
 
 ## [1.2.0] - 2026-12-08
 

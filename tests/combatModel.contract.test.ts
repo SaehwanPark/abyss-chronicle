@@ -63,25 +63,26 @@ describe('전투 모델·능력치·기본 사격 계약 (#59 Slice A)', () => {
     const pyro = createNewRun('stats-p', content, 1, 'crypt_relic', 'pyromancer');
     const rogue = createNewRun('stats-r', content, 1, 'crypt_relic', 'rogue');
 
-    expect(effectiveStats(warrior.player)).toEqual({ str: 10, dex: 5, int: 3 });
-    expect(effectiveStats(pyro.player)).toEqual({ str: 3, dex: 5, int: 10 });
-    expect(effectiveStats(rogue.player)).toEqual({ str: 7, dex: 8, int: 3 });
+    // 시작 장비(leather_armor DEX+1, apprentice_robe INT+1)가 반영된 유효 능력치
+    expect(effectiveStats(warrior.player)).toEqual({ str: 10, dex: 6, int: 3 });
+    expect(effectiveStats(pyro.player)).toEqual({ str: 3, dex: 5, int: 11 });
+    expect(effectiveStats(rogue.player)).toEqual({ str: 7, dex: 9, int: 3 });
 
-    // 전사는 녹슨 단검(+2) + STR 10(+5) + base 1 = 8
+    // 전사는 수습생 검(+2) + STR 10(+5) + base 1 = 8
     expect(effectiveMeleePower(warrior.player)).toBe(8);
-    // 독살자는 단검 장착 시 max(STR 7, DEX 8)=8 -> +4 + base 1 + 2 = 7
+    // 독살자는 단검 장착 시 max(STR 7, DEX 9)=9 -> +4 + base 1 + 2 = 7
     expect(effectiveMeleePower(rogue.player)).toBe(7);
 
     // 활 장착 시 원거리 위력은 증가하지만 근접 위력에는 활 보너스가 합산되지 않는다
     const bow = createBaseItemInstance(content.items.get('hunting_bow')!, 'bow-1');
     const withBow: Actor = { ...warrior.player, equippedWeapon: bow };
-    expect(effectiveRangedPower(withBow)).toBe(1 + Math.floor(5 / 2) + 3);
+    expect(effectiveRangedPower(withBow)).toBe(1 + Math.floor(6 / 2) + 3);
     expect(effectiveMeleePower(withBow)).toBe(1 + Math.floor(10 / 2));
 
     // 지팡이 장착 시 주문 위력이 증가하고 근접 위력에는 합산되지 않는다
     const staff = createBaseItemInstance(content.items.get('oak_staff')!, 'staff-1');
     const withStaff: Actor = { ...pyro.player, equippedWeapon: staff };
-    expect(effectiveSpellPower(withStaff)).toBe(1 + Math.floor(10 / 2) + 3);
+    expect(effectiveSpellPower(withStaff)).toBe(1 + Math.floor(11 / 2) + 4);
     expect(effectiveMeleePower(withStaff)).toBe(1 + Math.floor(3 / 2));
   });
 
@@ -99,8 +100,9 @@ describe('전투 모델·능력치·기본 사격 계약 (#59 Slice A)', () => {
       flatDamage: 2,
       powerMultiplier: 0.8,
     });
-    // spellPower = 1 + 5 = 6 -> 2 + round(4.8) = 7 (물리 방어 10 무시)
-    expect(dmgNoStaff).toBe(7);
+    // 화염 술사 시작 장비(apprentice_staff +2, apprentice_robe INT+1 -> spellPower = 1 + 5 + 2 = 8)
+    // 2 + round(8 * 0.8) = 8 (물리 방어 10 무시)
+    expect(dmgNoStaff).toBe(8);
 
     const staff = createBaseItemInstance(content.items.get('oak_staff')!, 'staff-1');
     const withStaff: Actor = { ...pyro.player, equippedWeapon: staff };
@@ -113,8 +115,8 @@ describe('전투 모델·능력치·기본 사격 계약 (#59 Slice A)', () => {
       flatDamage: 2,
       powerMultiplier: 0.8,
     });
-    // spellPower = 1 + 5 + 3 = 9 -> 2 + round(7.2) = 9
-    expect(dmgWithStaff).toBe(9);
+    // spellPower = 1 + 5 + 4 = 10 -> 2 + round(8) = 10
+    expect(dmgWithStaff).toBe(10);
 
     const dmgVsFireResist = computeCombatDamage({
       attacker: withStaff,
@@ -125,7 +127,7 @@ describe('전투 모델·능력치·기본 사격 계약 (#59 Slice A)', () => {
       flatDamage: 2,
       powerMultiplier: 0.8,
     });
-    expect(dmgVsFireResist).toBe(6);
+    expect(dmgVsFireResist).toBe(7);
   });
 
   it('기본 사격은 0 STA·1턴·사거리/시야/차단 판정을 따르고, 무효 사격은 턴/자원/RNG를 소비하지 않는다', () => {
@@ -223,8 +225,8 @@ describe('전투 모델·능력치·기본 사격 계약 (#59 Slice A)', () => {
     const equipped = stepGame(damaged, { type: 'equip_item', itemId: 'staff-1' }, content);
     expect(equipped.ok).toBe(true);
     if (!equipped.ok) return;
-    // maxMana는 +4 되지만 현재 mana는 턴 말 자연회복(+1)만 반영되어 6 (장착 회복 악용 방지)
-    expect(equipped.state.player.maxMana).toBe(damaged.player.maxMana + 4);
+    // apprentice_staff(+2 MP) -> oak_staff(+4 MP) 교체이므로 maxMana는 +2 증가
+    expect(equipped.state.player.maxMana).toBe(damaged.player.maxMana + 2);
     expect(equipped.state.player.mana).toBe(6);
   });
 
@@ -273,7 +275,7 @@ describe('전투 모델·능력치·기본 사격 계약 (#59 Slice A)', () => {
     const obs = reloaded.observe();
     expect(obs.canShoot).toBe(true);
     expect(obs.shootRange).toBe(5);
-    expect(obs.stats).toEqual({ str: 10, dex: 5, int: 3 });
+    expect(obs.stats).toEqual({ str: 10, dex: 6, int: 3 });
 
     const shootSkill = createShootTargetSkill(obs);
     expect(shootSkill?.id).toBe(SHOOT_TARGET_ID);

@@ -78,29 +78,39 @@ export function effectiveMeleePower(actor: Actor): number {
   );
 }
 
+export const HEAVY_ARMOR_POWER_PENALTY = 2;
+
 export function effectiveRangedPower(actor: Actor): number {
+  const heavyPenalty =
+    actor.equippedArmor?.armorWeight === 'heavy' ? HEAVY_ARMOR_POWER_PENALTY : 0;
   if (!actor.stats) {
-    return actor.attack + weaponRangedBonus(actor.equippedWeapon);
+    return Math.max(0, actor.attack + weaponRangedBonus(actor.equippedWeapon) - heavyPenalty);
   }
   const stats = effectiveStats(actor);
-  return (
+  return Math.max(
+    0,
     actor.attack +
-    Math.floor(stats.dex / 2) +
-    weaponRangedBonus(actor.equippedWeapon) +
-    (actor.equippedArmor?.rangedPowerBonus ?? 0)
+      Math.floor(stats.dex / 2) +
+      weaponRangedBonus(actor.equippedWeapon) +
+      (actor.equippedArmor?.rangedPowerBonus ?? 0) -
+      heavyPenalty,
   );
 }
 
 export function effectiveSpellPower(actor: Actor): number {
+  const heavyPenalty =
+    actor.equippedArmor?.armorWeight === 'heavy' ? HEAVY_ARMOR_POWER_PENALTY : 0;
   if (!actor.stats) {
-    return actor.attack + weaponSpellBonus(actor.equippedWeapon);
+    return Math.max(0, actor.attack + weaponSpellBonus(actor.equippedWeapon) - heavyPenalty);
   }
   const stats = effectiveStats(actor);
-  return (
+  return Math.max(
+    0,
     actor.attack +
-    Math.floor(stats.int / 2) +
-    weaponSpellBonus(actor.equippedWeapon) +
-    (actor.equippedArmor?.spellPowerBonus ?? 0)
+      Math.floor(stats.int / 2) +
+      weaponSpellBonus(actor.equippedWeapon) +
+      (actor.equippedArmor?.spellPowerBonus ?? 0) -
+      heavyPenalty,
   );
 }
 
@@ -185,6 +195,8 @@ export function computeCombatDamage(options: {
   readonly damageType: DamageType;
   readonly powerMultiplier?: number | undefined;
   readonly flatDamage?: number | undefined;
+  readonly bonusVsStatusId?: string | undefined;
+  readonly bonusVsStatusMultiplier?: number | undefined;
 }): number {
   const {
     attacker,
@@ -194,6 +206,8 @@ export function computeCombatDamage(options: {
     damageType,
     powerMultiplier,
     flatDamage,
+    bonusVsStatusId,
+    bonusVsStatusMultiplier,
   } = options;
   const power =
     delivery === 'melee'
@@ -201,12 +215,19 @@ export function computeCombatDamage(options: {
       : delivery === 'ranged'
         ? effectiveRangedPower(attacker)
         : effectiveSpellPower(attacker);
-  const raw =
+  let raw =
     flatDamage !== undefined && powerMultiplier !== undefined
       ? Math.round(flatDamage + power * powerMultiplier)
       : flatDamage !== undefined
         ? flatDamage
         : Math.round(power * (powerMultiplier ?? 1));
+  if (
+    bonusVsStatusId &&
+    bonusVsStatusMultiplier &&
+    defender.statuses.some((s) => s.statusId === bonusVsStatusId)
+  ) {
+    raw = Math.round(raw * bonusVsStatusMultiplier);
+  }
   const mitigation =
     damageType === 'physical'
       ? effectiveDefense(defender, content)

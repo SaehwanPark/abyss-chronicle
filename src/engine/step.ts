@@ -1797,6 +1797,8 @@ export function stepGame(
           damageType: effect.damageType,
           powerMultiplier: effect.powerMultiplier,
           flatDamage: effect.flatDamage,
+          bonusVsStatusId: effect.bonusVsStatusId,
+          bonusVsStatusMultiplier: effect.bonusVsStatusMultiplier,
         });
         const nextHp = Math.max(0, target.hp - dmg);
         enemies[targetIndex] = { ...target, hp: nextHp };
