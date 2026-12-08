@@ -210,4 +210,30 @@ describe('광역 전투 엔진·스킬 및 조준 UX 계약 (#61 Slice C)', () =
     });
     expect(preview.targetEnemies.map((e) => e.id)).toEqual(['e1', 'e2', 'e3']);
   });
+
+  it('광역기(burst)는 유효 범위 내에 시야 밖(visible=false) 적이 있어도 피해를 입힌다', () => {
+    const base = createNewRun('aoe-out-of-fov', content, 1, 'crypt_relic', 'pyromancer');
+    // 플레이어 (2,4), 폭발 중심 (6,4) -> (7,3)은 폭발 반경 1 이내이고 (6,4)에서 시선이 열려 있지만 플레이어 FOV 밖으로 마스킹
+    const outOfFovEnemy = makeEnemy('hidden-in-blast', 7, 3, 15);
+    let arena = makeOpenArena(base, { x: 2, y: 4 }, [outOfFovEnemy]);
+    const vis = arena.visible.map((row, y) =>
+      row.map((v, x) => (x === 7 && y === 3 ? false : v)),
+    );
+    arena = { ...arena, visible: vis };
+
+    const res = stepGame(
+      arena,
+      { type: 'use_skill', skillId: 'flame_nova', target: { x: 6, y: 4 } },
+      content,
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    const hit = res.events.find(
+      (e): e is Extract<GameEvent, { type: 'attacked' }> =>
+        e.type === 'attacked' && e.targetId === 'hidden-in-blast',
+    );
+    expect(hit).toBeDefined();
+    expect(hit?.damage).toBeGreaterThan(0);
+  });
 });
