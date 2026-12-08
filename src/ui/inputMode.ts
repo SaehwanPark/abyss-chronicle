@@ -19,6 +19,10 @@ export type InteractionMode =
   | { readonly kind: 'target'; readonly skillId: string; readonly cursor: Coord }
   | { readonly kind: 'examine'; readonly cursor: Coord }
   | { readonly kind: 'level_map'; readonly cursor: Coord }
+  | { readonly kind: 'inventory'; readonly selectedItemId?: string | undefined }
+  | { readonly kind: 'encounter'; readonly selectedChoiceId?: string | undefined }
+  | { readonly kind: 'character' }
+  | { readonly kind: 'menu' }
   | { readonly kind: 'help'; readonly returnMode: InteractionMode };
 
 export interface KeyInputEvent {
@@ -49,7 +53,15 @@ export type UiIntent =
   | { readonly kind: 'open_examine' }
   | { readonly kind: 'open_level_map' }
   | { readonly kind: 'cycle_examine'; readonly delta: 1 | -1 }
-  | { readonly kind: 'confirm_level_map' };
+  | { readonly kind: 'confirm_level_map' }
+  | { readonly kind: 'open_inventory' }
+  | { readonly kind: 'open_encounter' }
+  | { readonly kind: 'open_character' }
+  | { readonly kind: 'open_menu' }
+  | { readonly kind: 'modal_nav'; readonly delta: 1 | -1 }
+  | { readonly kind: 'modal_select_index'; readonly index: number }
+  | { readonly kind: 'modal_confirm' }
+  | { readonly kind: 'modal_drop' };
 
 export interface TargetCandidate {
   readonly enemy: ObservedEnemy;
@@ -96,11 +108,25 @@ export const PLAY_MODE_HINTS: readonly CommandHint[] = [
   { keys: '방향키 / WASD / Vi', label: '이동·근접 공격' },
   { keys: '1~4', label: '스킬 사용' },
   { keys: 'O / R / G', label: '자동 탐색 / 휴식 / 줍기' },
+  { keys: 'I / V / F / M', label: '가방 / 상세 / 조우 / 메뉴' },
   { keys: 'x / Shift+X', label: '관찰 / 전체 지도 (0턴)' },
   { keys: 'Space / .', label: '1턴 대기' },
   { keys: 'Enter / > / <', label: '계단 이동·탈출' },
   { keys: 'Esc', label: '자동 행동 취소' },
   { keys: '?', label: '도움말' },
+];
+
+export const INVENTORY_MODE_HINTS: readonly CommandHint[] = [
+  { keys: '방향키 / a~l', label: '아이템 선택 (0턴)' },
+  { keys: 'Enter', label: '사용 / 장착' },
+  { keys: 'Delete / Backspace', label: '버리기' },
+  { keys: 'Esc / I', label: '가방 닫기 (0턴)' },
+];
+
+export const ENCOUNTER_MODE_HINTS: readonly CommandHint[] = [
+  { keys: '방향키 / 1~9', label: '선택지 고르기 (0턴)' },
+  { keys: 'Enter', label: '선택 확정' },
+  { keys: 'Esc / F', label: '조우 닫기 (0턴)' },
 ];
 
 export const EXAMINE_MODE_HINTS: readonly CommandHint[] = [
@@ -218,6 +244,75 @@ export function resolveKeyIntent(
     return { kind: 'none' };
   }
 
+  if (mode.kind === 'inventory') {
+    if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyI')) {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    if (event.code === 'ArrowUp' || event.code === 'KeyK') {
+      return { kind: 'modal_nav', delta: -1 };
+    }
+    if (event.code === 'ArrowDown' || event.code === 'KeyJ') {
+      return { kind: 'modal_nav', delta: 1 };
+    }
+    if (!event.repeat && /^Key[A-L]$/.test(event.code)) {
+      const idx = event.code.charCodeAt(3) - 65;
+      return { kind: 'modal_select_index', index: idx };
+    }
+    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+      return { kind: 'modal_confirm' };
+    }
+    if (!event.repeat && (event.code === 'Delete' || event.code === 'Backspace')) {
+      return { kind: 'modal_drop' };
+    }
+    return { kind: 'none' };
+  }
+
+  if (mode.kind === 'encounter') {
+    if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyF')) {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    if (event.code === 'ArrowUp' || event.code === 'KeyK') {
+      return { kind: 'modal_nav', delta: -1 };
+    }
+    if (event.code === 'ArrowDown' || event.code === 'KeyJ') {
+      return { kind: 'modal_nav', delta: 1 };
+    }
+    if (!event.repeat && /^Digit[1-9]$/.test(event.code)) {
+      const idx = Number(event.code.replace('Digit', '')) - 1;
+      return { kind: 'modal_select_index', index: idx };
+    }
+    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+      return { kind: 'modal_confirm' };
+    }
+    return { kind: 'none' };
+  }
+
+  if (mode.kind === 'character') {
+    if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyV')) {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    return { kind: 'none' };
+  }
+
+  if (mode.kind === 'menu') {
+    if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyM')) {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    return { kind: 'none' };
+  }
+
   // mode.kind === 'play'
   if (!event.repeat && event.code === 'Escape') {
     return { kind: 'cancel' };
@@ -261,6 +356,18 @@ export function resolveKeyIntent(
   }
   if (!event.repeat && event.code === 'KeyX') {
     return event.shiftKey ? { kind: 'open_level_map' } : { kind: 'open_examine' };
+  }
+  if (!event.repeat && event.code === 'KeyI') {
+    return { kind: 'open_inventory' };
+  }
+  if (!event.repeat && event.code === 'KeyF') {
+    return { kind: 'open_encounter' };
+  }
+  if (!event.repeat && event.code === 'KeyV') {
+    return { kind: 'open_character' };
+  }
+  if (!event.repeat && event.code === 'KeyM') {
+    return { kind: 'open_menu' };
   }
   if (!event.repeat && event.key === '<') {
     return { kind: 'game_action', action: { type: 'ascend' } };

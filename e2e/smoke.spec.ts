@@ -36,9 +36,10 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     const pngBuffer = await canvas.screenshot();
     expect(pngBuffer.byteLength).toBeGreaterThan(2500);
 
-    // Starting a new run with a different seed preserves single canvas and turn 0.
+    // Starting a new run via Menu (M) preserves single canvas and turn 0.
+    await page.keyboard.press('KeyM');
     await page.getByLabel('시드').fill('smoke-seed-10');
-    await page.getByRole('button', { name: '새 런' }).click();
+    await page.getByRole('button', { name: '새 런 시작' }).click();
 
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready');
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
@@ -172,6 +173,48 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(page.locator('#level-map-title')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#level-map-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('inventory (I), character (V), and menu (M) modals open/navigate/close with 0 turns (#25)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        errors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // I opens inventory, Esc closes with 0 turns
+    await page.keyboard.press('KeyI');
+    await expect(page.locator('#inventory-modal-title')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // V opens character details, Esc closes with 0 turns
+    await page.keyboard.press('KeyV');
+    await expect(page.locator('#character-modal-title')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#character-modal-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // M opens game menu, Esc closes with 0 turns
+    await page.keyboard.press('KeyM');
+    await expect(page.locator('#game-menu-title')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#game-menu-title')).toHaveCount(0);
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
     expect(errors).toEqual([]);
