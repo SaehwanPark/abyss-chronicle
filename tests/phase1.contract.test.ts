@@ -330,7 +330,7 @@ describe('Phase 1 던전 루프 계약', () => {
     });
     expect(adjAllowed.stepsTaken).toBe(1);
 
-    // 2) 함정 피해 시 took_damage로 중단
+    // 2) 알려진 함정은 자동 경로가 우회하고, 피해 발생 시 took_damage로 중단한다
     const trapOffsetState: GameState = {
       ...base,
       player: {
@@ -364,8 +364,23 @@ describe('Phase 1 던전 루프 계약', () => {
       x: startPos.x + 2,
       y: startPos.y,
     });
-    expect(trapRes.stepsTaken).toBe(1);
-    expect(trapRes.stoppedReason).toBe('took_damage');
+    expect(trapRes.stoppedReason).toBe('arrived');
+    expect(trapRes.observation.player.hp).toBe(10);
+
+    // 3) 실제 피해 발생 시 (예: 독 상태이상 피해) 자동 행동이 took_damage로 중단한다
+    const poisonedState: GameState = {
+      ...trapOffsetState,
+      player: {
+        ...trapOffsetState.player,
+        hp: 8,
+        statuses: [{ statusId: 'poisoned', remainingTurns: 2 }],
+      },
+    };
+    const poisonSession = new GameSession('poison-safety-test', content, 1);
+    poisonSession.loadSave(JSON.stringify(poisonedState));
+    const restRes = poisonSession.rest(5);
+    expect(restRes.stepsTaken).toBe(1);
+    expect(restRes.stoppedReason).toBe('took_damage');
   });
 
   it('didPlayerTakeDamage는 0 피해는 무시하고 회복으로 상쇄된 실제 피해는 감지한다', async () => {

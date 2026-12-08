@@ -408,7 +408,12 @@ export function projectObservation(
   };
 }
 
-/** 알려진(explored) 타일만을 이용해 목표 지점까지의 경로를 계산합니다. */
+/** 플레이어 관찰 기준으로 알려진 위험 지형(함정/독구름)인지 판별합니다. */
+export function isKnownHazardTile(tile: PlayerObservation['tiles'][number][number]): boolean {
+  return tile === 'fire_trap' || tile === 'poison_cloud' || tile === 'spike_trap';
+}
+
+/** 알려진(explored) 안전한 타일만을 이용해 목표 지점까지의 경로를 계산합니다. */
 export function findKnownPath(
   obs: PlayerObservation,
   goal: Coord,
@@ -420,7 +425,9 @@ export function findKnownPath(
     obs.mapHeight,
     (c) => {
       const tile = obs.tiles[c.y]?.[c.x];
-      if (!tile || tile === 'unknown' || tile === 'wall') return false;
+      if (!tile || tile === 'unknown' || tile === 'wall' || isKnownHazardTile(tile)) {
+        return false;
+      }
       if (sameCoord(c, goal)) return true;
       return !obs.visibleEnemies.some((e) => sameCoord(e.pos, c));
     },
@@ -462,7 +469,9 @@ function findNearestExplorationTarget(obs: PlayerObservation): Coord | null {
       const key = `${nx},${ny}`;
       if (visited.has(key)) continue;
       const tile = obs.tiles[ny]?.[nx];
-      if (!tile || tile === 'unknown' || tile === 'wall') continue;
+      if (!tile || tile === 'unknown' || tile === 'wall' || isKnownHazardTile(tile)) {
+        continue;
+      }
       if (obs.visibleEnemies.some((e) => e.pos.x === nx && e.pos.y === ny)) {
         continue;
       }
