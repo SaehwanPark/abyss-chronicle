@@ -510,6 +510,13 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
         document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
+
+    // Default scenario is deep_campaign right on initial load, and unlimited inventory toggle works at 0 turns
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '끄기 (12칸)' }).click();
+    await expect(page.getByRole('button', { name: '켜짐 (무제한)' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.quick-panel-row')).toContainText('/∞');
     expect(errors).toEqual([]);
   });
 });

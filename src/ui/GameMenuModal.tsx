@@ -12,6 +12,7 @@ interface GameMenuModalProps {
   readonly seedInput: string;
   readonly animationSpeed: AnimationSpeed;
   readonly muted: boolean;
+  readonly unlimitedInventory: boolean;
   readonly onChangeClassId: (id: string) => void;
   readonly onChangeScenarioId: (id: string) => void;
   readonly onChangeSeedInput: (seed: string) => void;
@@ -22,6 +23,7 @@ interface GameMenuModalProps {
   readonly onAbandonRun: () => void;
   readonly onChangeAnimationSpeed: (speed: AnimationSpeed) => void;
   readonly onToggleMute: () => void;
+  readonly onToggleUnlimitedInventory: () => void;
   readonly onClose: () => void;
 }
 
@@ -34,6 +36,7 @@ export function GameMenuModal({
   seedInput,
   animationSpeed,
   muted,
+  unlimitedInventory,
   onChangeClassId,
   onChangeScenarioId,
   onChangeSeedInput,
@@ -44,6 +47,7 @@ export function GameMenuModal({
   onAbandonRun,
   onChangeAnimationSpeed,
   onToggleMute,
+  onToggleUnlimitedInventory,
   onClose,
 }: GameMenuModalProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -204,6 +208,17 @@ export function GameMenuModal({
             ))}
             <button type="button" onClick={onToggleMute} aria-pressed={muted}>
               {muted ? '음소거됨' : '소리 켜짐'}
+            </button>
+          </div>
+          <div className="menu-btn-row" style={{ marginTop: 8 }}>
+            <span>무제한 인벤토리:</span>
+            <button
+              type="button"
+              className={unlimitedInventory ? 'active' : ''}
+              aria-pressed={unlimitedInventory}
+              onClick={onToggleUnlimitedInventory}
+            >
+              {unlimitedInventory ? '켜짐 (무제한)' : '끄기 (12칸)'}
             </button>
           </div>
         </div>

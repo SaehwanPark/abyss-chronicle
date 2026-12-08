@@ -77,6 +77,7 @@ function parseCommandToken(token: string): GameAction | null {
 function main(): void {
   const args = process.argv.slice(2);
   let seed = 'abyss-0';
+  let scenarioId = 'deep_campaign';
   let commandsRaw = '';
   let jsonMode = false;
 
@@ -84,6 +85,9 @@ function main(): void {
     const arg = args[i];
     if (arg === '--seed' && args[i + 1]) {
       seed = args[i + 1]!;
+      i += 1;
+    } else if (arg === '--scenario' && args[i + 1]) {
+      scenarioId = args[i + 1]!;
       i += 1;
     } else if (arg === '--commands' && args[i + 1]) {
       commandsRaw = args[i + 1]!;
@@ -93,7 +97,12 @@ function main(): void {
     }
   }
 
-  const session = new GameSession(seed, getNodeContentPack());
+  const session = new GameSession(
+    seed,
+    getNodeContentPack(),
+    undefined,
+    scenarioId,
+  );
   const tokens = commandsRaw
     ? commandsRaw.split(',').map((s) => s.trim()).filter(Boolean)
     : [];

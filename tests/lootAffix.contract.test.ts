@@ -5,6 +5,7 @@ import {
   createNewRun,
   createRng,
   deserializeSave,
+  MAX_INVENTORY_SIZE,
   rollEquipmentInstance,
   serializeSave,
   stepGame,
@@ -254,5 +255,63 @@ describe('Campaign D: 장비 인스턴스 · 랜덤 옵션 · 전리품 비교 �
     );
     expect(cmp.attackDiff).toBe(3);
     expect(cmp.specialNotes).toContain('적중 효과 추가: burning');
+  });
+
+  it('set_rules 무제한 인벤토리 옵션은 0턴으로 적용되며 12칸 초과 줍기와 저장 왕복을 지원한다', () => {
+    const base = createNewRun('unlim-inv', content);
+    const fullBag = Array.from({ length: MAX_INVENTORY_SIZE }, (_, i) => ({
+      id: `full-${i}`,
+      defId: 'healing_potion',
+      name: '치유 물약',
+      kind: 'consumable' as const,
+      description: 'HP 10 회복',
+    }));
+    const floor = base.floors[0]!;
+    const extraItem = {
+      id: 'extra-13',
+      defId: 'mana_potion',
+      name: '마나 물약',
+      kind: 'consumable' as const,
+      description: 'MP 6 회복',
+    };
+    const rigged: GameState = {
+      ...base,
+      player: { ...base.player, inventory: fullBag },
+      floors: [
+        {
+          ...floor,
+          groundItems: [{ item: extraItem, pos: base.player.pos }],
+        },
+        ...base.floors.slice(1),
+      ],
+    };
+
+    const blocked = stepGame(rigged, { type: 'pickup' }, content);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.reason).toBe('inventory_full');
+
+    const toggled = stepGame(
+      rigged,
+      { type: 'set_rules', unlimitedInventory: true },
+      content,
+    );
+    expect(toggled.ok).toBe(true);
+    if (!toggled.ok) return;
+    expect(toggled.state.turn).toBe(rigged.turn);
+    expect(toggled.state.unlimitedInventory).toBe(true);
+
+    const picked = stepGame(toggled.state, { type: 'pickup' }, content);
+    expect(picked.ok).toBe(true);
+    if (!picked.ok) return;
+    expect(picked.state.player.inventory).toHaveLength(MAX_INVENTORY_SIZE + 1);
+
+    const loaded = deserializeSave(serializeSave(picked.state));
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) {
+      expect(loaded.state.unlimitedInventory).toBe(true);
+      expect(loaded.state.player.inventory).toHaveLength(
+        MAX_INVENTORY_SIZE + 1,
+      );
+    }
   });
 });

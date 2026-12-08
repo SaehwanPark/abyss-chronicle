@@ -153,6 +153,7 @@ export interface PlayerObservation {
   readonly visibleShop: FloorShop | null;
   readonly visibleRelicPos: Coord | null;
   readonly itemsHere: readonly ItemInstance[];
+  readonly unlimitedInventory: boolean;
   readonly relicHere: boolean;
   readonly encounterHere: FloorEncounter | null;
   readonly shopHere: FloorShop | null;
@@ -268,6 +269,10 @@ export const GameActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('sell_item'),
     itemId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal('set_rules'),
+    unlimitedInventory: z.boolean(),
   }),
   z.object({ type: z.literal('abandon') }),
 ]);
@@ -421,7 +426,7 @@ export function projectObservation(
 
     if (
       state.pendingBossReward &&
-      state.player.inventory.length < MAX_INVENTORY_SIZE
+      (state.unlimitedInventory || state.player.inventory.length < MAX_INVENTORY_SIZE)
     ) {
       for (const reward of state.pendingBossReward.choices) {
         legalActions.push({
@@ -438,7 +443,7 @@ export function projectObservation(
         if (
           !entry.sold &&
           currentGold >= entry.price &&
-          state.player.inventory.length < MAX_INVENTORY_SIZE
+          (state.unlimitedInventory || state.player.inventory.length < MAX_INVENTORY_SIZE)
         ) {
           legalActions.push({
             action: { type: 'buy_item', itemId: entry.item.id },
@@ -602,6 +607,7 @@ export function projectObservation(
     visibleShop,
     visibleRelicPos,
     itemsHere,
+    unlimitedInventory: Boolean(state.unlimitedInventory),
     relicHere,
     encounterHere,
     shopHere,
@@ -719,6 +725,7 @@ export class GameSession {
     scenarioId = 'crypt_relic',
     classId = 'warrior',
     runIdOverride?: string,
+    unlimitedInventory = false,
   ) {
     this.content = content;
     this.state = createNewRun(
@@ -728,6 +735,7 @@ export class GameSession {
       scenarioId,
       classId,
       runIdOverride,
+      unlimitedInventory,
     );
   }
 
@@ -737,6 +745,7 @@ export class GameSession {
     scenarioId = 'crypt_relic',
     classId = 'warrior',
     runIdOverride?: string,
+    unlimitedInventory = false,
   ): PlayerObservation {
     this.state = createNewRun(
       seed,
@@ -745,6 +754,7 @@ export class GameSession {
       scenarioId,
       classId,
       runIdOverride,
+      unlimitedInventory,
     );
     return this.observe();
   }

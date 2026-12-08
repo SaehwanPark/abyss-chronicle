@@ -31,7 +31,9 @@ export function ShopModal({
 
   const canTrade =
     observation.status === 'playing' && observation.visibleEnemies.length === 0;
-  const bagFull = observation.player.inventory.length >= MAX_INVENTORY_SIZE;
+  const bagFull =
+    !observation.unlimitedInventory &&
+    observation.player.inventory.length >= MAX_INVENTORY_SIZE;
 
   return (
     <div
@@ -124,7 +126,8 @@ export function ShopModal({
 
           <div className="morgue-card">
             <h3>
-              내 가방 ({observation.player.inventory.length}/{MAX_INVENTORY_SIZE})
+              내 가방 ({observation.player.inventory.length}/
+              {observation.unlimitedInventory ? '∞' : MAX_INVENTORY_SIZE})
             </h3>
             {observation.player.inventory.length === 0 ? (
               <p className="muted">판매할 아이템이 없습니다.</p>

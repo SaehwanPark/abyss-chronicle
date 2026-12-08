@@ -16,7 +16,21 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
 ### 추가됨 (Added)
+- **심층 캠페인 확장 (Campaign A~I, #38~#47)**
+  - **탐험 기록·사망 원인·TOP 10 및 Morgue** (#39): 구조화된 `DeathCause`(직접 공격, 상태 이상 최초 출처, 함정/지형, 조우 대가), `runId` 멱등 기록, 추이적 TOP 10 랭킹, `Shift+H` 0턴 열람 및 상세 Morgue 모달
+  - **구역 기반 진행·대형 지도·생성 계약** (#40): `ScenarioZoneSchema`, 48×36~56×40 대형 맵, 유한 재생성 및 도달 가능성 검증, 구역 보스 관문 봉인(`gate_sealed`)
+  - **레벨별 스킬 학습·4슬롯 장착** (#41): `learnedSkills`/`pendingSkillChoices` 분리, 0턴 `learn_skill`/`equip_skill`, 교전/쿨다운 교체 방지, `Shift+S` 스킬 관리 모달
+  - **장비 인스턴스·랜덤 옵션·전리품 비교** (#42): `rollEquipmentInstance` 시드 확정 희귀도/접두/접미 옵션, 적중 상태/처치 회복/저항 효과, `compareEquipment` 비교 UI
+  - **애셋 확보·라이선스 검증** (#43): `crawl/tiles` 고정 리비전 CC0-1.0 32×32 PNG 13종 추가(총 49 PNG) 및 출처/해시 기록
+  - **몬스터 역할·정예·구역 보스·고유 보상·HP HUD** (#44): 정예 특성 4종, 소환수 파밍 방지, 예고 공격(1턴 대응 기회), 시야 내 보스 상단 중앙 HP HUD, 보스 고유 보상 선택 모달
+  - **골드 경제·던전 내 상점·거래 UX** (#45): 단일 골드, 유한 시드 재고 상점, 0턴 원자적 `buy_item`/`sell_item`, `ShopModal`
+  - **3구역 12층 콘텐츠 통합 및 평가** (#46, #47): 20종 적/보스, 23종 스킬, 14종 옵션, 9종 고유 보상, 10종 조우, `deep_campaign` 통합 및 `docs/audit/2026-12-08-deep-campaign-eval.md` 밸런스 평가
+- **무제한 인벤토리 옵션 및 기본 시나리오 전환**
+  - 게임 메뉴(`M`)에서 0턴으로 **무제한 인벤토리** 켜기/끄기 지원(현재 런 및 새 런 반영)
+  - 브라우저·CLI·MCP 기본 시나리오를 `deep_campaign`으로 전환
 - **UI/UX 개편 및 키보드 완결 조작**
   - 명시적 `InteractionMode` 상태 머신과 키보드 전용 타겟팅(`1~4`, 방향키, `Tab` 순환, `Enter` 확정, `Esc` 0턴 취소) 및 상황별 도움말(`?`) (#23, #30)
   - 고정 뷰포트·자동 추적 카메라(`camera.ts`), `x` 타일 관찰 모드, `Shift+X` 전체 지도 모달 및 안전 경로 이동 (#24, #31)
@@ -25,6 +39,7 @@
   - 다해상도(1280×720~3840×2160) 레이아웃, 키보드 전용 통합 동선, `reduced-motion` 동등성 Playwright E2E 게이트 (`e2e/ui-ux-gate.spec.ts`) 및 콘텐츠 스트레스 계약 테스트 (`tests/uiStress.contract.test.ts`) (#27, #34)
 
 ### 변경됨 (Changed)
+- 누적 XP 대비 선형 `nextLevelXp` 폭주를 누적 이차 곡선으로 수정해 12층 캠페인 도달 레벨을 `Lv 10~15` 범위로 조정, 독살자(`rogue`) 초반 체력/방어 보정 (#47)
 - 프로젝트 공식 명칭을 **굴마실 (Gulmasil)**로 리브랜딩하고 핵심 문서를 한국어로 정비 (#28, #29)
 - UI/UX 디자인 지침(`docs/UI_UX_DESIGN.md`) 및 브라우저 상호작용 스킬 지침 정합성 강화
 - 조우 타일 진입 시(`executeSingleAction`, `advanceAutoAction`) 자동으로 조우 다이얼로그를 표시하고, `stepAutoAction` 자동 탐색 중 조우를 만나면 `encounter_spotted` 사유로 중단하도록 개선 (#35, #36)
