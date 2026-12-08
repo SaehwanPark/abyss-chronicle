@@ -16,6 +16,8 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
 ### 추가 및 변경됨 (Added & Changed)
 - **전투 정체성 기반·능력치·피해 모델·기본 사격 계약 (#59, Slice A)**
   - `STR`/`DEX`/`INT` 기본 능력치 및 레벨당 직업별 `statGrowth`, 파생 위력(`effectiveMeleePower`/`effectiveRangedPower`/`effectiveSpellPower`), 파생 자원 상한(`computeDerivedResourceCaps`) 순수 계산 도입(이중 계산 및 장착 회복 악용 방지)

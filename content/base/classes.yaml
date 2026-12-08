@@ -7,7 +7,7 @@ classes:
     maxStamina: 10
     maxMana: 5
     attack: 1
-    defense: 2
+    defense: 3
     stats:
       str: 10
       dex: 5
