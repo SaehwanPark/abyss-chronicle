@@ -688,7 +688,7 @@ export function App() {
     <div className="app-shell">
       <header className="top-bar">
         <div className="brand">
-          <h1>심연록 · Abyss Chronicle</h1>
+          <h1>굴마실 · Gulmasil</h1>
           <span className="version-badge">v{observation.version}</span>
           <span className="floor-badge">
             지하 {observation.currentFloor} / {observation.totalFloors}층
@@ -1074,7 +1074,7 @@ export function App() {
         >
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 id="help-modal-title">심연록 플레이 가이드</h2>
+              <h2 id="help-modal-title">굴마실 플레이 가이드</h2>
               <button
                 ref={closeHelpBtnRef}
                 type="button"

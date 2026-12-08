@@ -1,68 +1,68 @@
-# Abyss Chronicle — project proposal
+# 굴마실 (Gulmasil) — 프로젝트 제안서
 
-Status: initial design baseline (2026-12-07). This is a proposal and roadmap, not a claim of implementation. Update it when a design decision changes; detailed contracts may move into focused specifications as slices mature.
+상태: 초기 설계 기준선 (2026-12-07). 이 문서는 설계 제안서이자 로드맵이며 구현 완료 선언이 아닙니다. 설계 결정이 바뀔 때 함께 갱신하며, 슬라이스가 성숙함에 따라 세부 계약은 개별 스펙 문서로 분리될 수 있습니다.
 
-## 1. Concept and product boundaries
+## 1. 컨셉 및 제품 경계
 
-Abyss Chronicle (심연록, 深淵錄) is a browser-native, open-source, single-player dungeon-crawling roguelike RPG. It combines DCSS Tiles' tactical decision-making and replayability, Diablo-inspired pointing-device interaction, smooth 2D presentation, and data-defined scenarios and content.
+굴마실(Gulmasil)은 브라우저 네이티브, 오픈소스, 싱글플레이어 던전 탐색 로그라이크 RPG입니다. DCSS Tiles의 전술적 의사결정과 리플레이성, 디아블로에서 영감을 얻은 포인팅 디바이스 상호작용, 부드러운 2D 연출, 데이터로 정의된 시나리오와 콘텐츠를 결합합니다.
 
-The objective is to lower operational friction without lowering the intellectual demands of play. Build a good game first, not a generic RPG engine or a clone of either reference.
+목표는 플레이의 지적 요구 수준을 낮추지 않으면서 조작 마찰을 줄이는 것입니다. 범용 RPG 엔진이나 어느 한 참고작의 복제품이 아니라 좋은 게임을 먼저 만드는 데 집중합니다.
 
-Initial assumptions:
-- Traditional turn-based, grid-based simulation; no real-time combat. Player actions advance logical time; menus, inspection and invalid actions do not.
-- Procedural dungeons, run-based progression and permadeath; saving resumes a run, not an unrestricted undo feature.
-- Desktop browser as the initial target, local-first single-player, no required account, backend or network connection after resources load (offline installation is a later option).
-- No multiplayer, persistent power progression, full scripting language, content editor, large overworld or mandatory mobile support before the core loop is fun.
-- Korean and English are desirable; use stable identifiers and separate localized strings from mechanics from the outset, without committing to complete translations at every early slice.
+초기 전제:
+- 전통적 턴제·그리드 기반 시뮬레이션; 실시간 전투 없음. 플레이어 행동만 논리 시간을 진행하며, 메뉴·관찰·무효 행동은 시간을 진행하지 않음.
+- 절차적 던전, 런 기반 진행 및 영구적 죽음(permadeath); 저장은 무제한 되돌리기가 아니라 진행 중인 런을 이어하기 위한 기능.
+- 데스크톱 브라우저를 1차 대상으로 하는 로컬 우선 싱글플레이어; 리소스 로드 후 계정·백엔드·네트워크 연결 불필요(오프라인 설치는 추후 옵션).
+- 코어 루프가 재미있어지기 전까지 멀티플레이어, 영구 능력치 누적, 범용 스크립팅 언어, 콘텐츠 에디터, 대형 오버월드, 모바일 전면 지원은 제외.
+- 한국어와 영어 지원이 바람직함; 초기부터 안정적인 식별자(ID)를 사용하고 지역화 문자열을 메커니즘에서 분리하되, 모든 초기 슬라이스에 완벽한 번역을 강제하지는 않음.
 
-## 2. What should make the game fun?
+## 2. 무엇이 게임을 재미있게 만드는가?
 
-The core loop is explore -> assess -> act -> resolve -> loot/grow -> decide whether to proceed, retreat or pursue another objective.
+코어 루프: 탐색 → 판단 → 행동 → 결과 처리 → 획득/성장 → 전진·후퇴·다른 목표 추구 결정.
 
-| Pillar | Intended player experience | Anti-pattern |
+| 축 | 의도한 플레이어 경험 | 안티패턴 |
 | --- | --- | --- |
-| Tactical problem solving | Terrain, enemies, abilities and scarce resources create distinct viable solutions | Repeatedly clicking the strongest attack |
-| Exploration and discovery | Uncertain rooms, encounters and rewards invite curiosity | Empty corridors, repetitive room templates |
-| Adaptive builds | Found equipment changes how a run is played | Strictly dominant upgrades or predetermined builds |
-| Risk and reward | Retreat, optional encounters and resource spending matter | Mandatory full clearing or tedious safe farming |
-| Emergent narrative | A run produces memorable situations and meaningful consequences | Cosmetic quest text or repetitive scripted errands |
+| 전술적 문제 해결 | 지형, 적, 능력, 희소한 자원이 서로 다른 유효 해법을 만듦 | 가장 강한 공격만 반복 클릭 |
+| 탐색과 발견 | 불확실한 방, 조우, 보상이 호기심을 자극 | 빈 복도, 반복되는 방 템플릿 |
+| 적응적 빌드 | 발견한 장비가 런의 플레이 방식을 바꿈 | 무조건 우월한 업그레이드나 고정된 빌드 |
+| 위험과 보상 | 후퇴, 선택적 조우, 자원 소모가 의미를 가짐 | 강제 전멸(풀 클리어)이나 지루한 안전 파밍 |
+| 창발적 서사 | 한 번의 런이 기억에 남는 상황과 의미 있는 결과를 만듦 | 장식용 퀘스트 텍스트나 반복 심부름 |
 
-Example: a warrior discovers a poison dagger, adapts to a mobile build, then encounters poison-resistant undead. A captive alchemist can supply fire consumables, but freeing the alchemist requires navigating an elite enemy near a narrow corridor and a volatile trap. The player may fight, improvise, retreat, or abandon the objective. The value comes from the interaction of existing rules, not the number of assets.
+예시: 전사가 독 단검을 발견해 기동형 빌드로 전환했다가, 독에 내성이 있는 언데드를 만납니다. 갇힌 연금술사는 화염 소모품을 공급해 줄 수 있지만, 구출하려면 좁은 복도와 불안정한 함정 근처의 정예 적을 돌파해야 합니다. 플레이어는 싸우거나, 임기응변을 발휘하거나, 후퇴하거나, 목표를 포기할 수 있습니다. 가치는 애셋 개수가 아니라 기존 규칙의 상호작용에서 나옵니다.
 
-Follow the spirit of DCSS: meaningful choices, transparent mechanics, and avoidance of tedious but optimal behavior. Do not import a mechanic simply because the reference game has it. Prefer a few mechanically distinct monsters and items over many stat variants.
+DCSS의 정신을 따릅니다: 의미 있는 선택, 투명한 메커니즘, 지루하지만 최적인 반복 행동 회피. 참고 게임에 있다는 이유만으로 메커니즘을 가져오지 않으며, 단순 능력치 변형 다수보다 메커니즘이 뚜렷하게 다른 소수의 몬스터와 아이템을 선호합니다.
 
-## 3. Interaction and presentation
+## 3. 상호작용 및 연출
 
-### Input and information
+### 입력과 정보
 
-Keyboard and pointing-device paths should reach the same actions and gameplay outcomes. Both must support a complete run, including targeting, inventory, inspection, stairs, wait/rest and escape from dialogs. Provide configurable bindings where practical; do not make hover the only way to obtain information.
+키보드와 포인팅 디바이스 경로는 동일한 행동과 게임플레이 결과에 도달해야 합니다. 타겟팅, 인벤토리, 관찰, 계단, 대기/휴식, 대화상자 탈출까지 양쪽 모두 완주를 지원해야 합니다. 가능한 경우 설정 가능한 키 바인딩을 제공하며, 호버(hover)를 정보를 얻는 유일한 수단으로 만들지 않습니다.
 
-| Intent | Keyboard example | Pointer example |
+| 의도 | 키보드 예시 | 포인터 예시 |
 | --- | --- | --- |
-| Move | Directions/WASD; configurable diagonal input | Click a known reachable tile; preview path |
-| Melee / interact | Direction or context action | Click adjacent hostile, door or object |
-| Target an ability | Hotkey, select, confirm | Quick slot, select, confirm |
-| Inspect | Look mode, navigate targets | Hover or explicit inspect |
-| Pick up, inventory, rest | Dedicated bindings | Context control / HUD |
-| Explore | Auto-explore command | Auto-explore control |
+| 이동 | 방향키/WASD; 설정 가능한 대각선 입력 | 알려진 도달 가능 타일 클릭; 경로 미리보기 |
+| 근접/상호작용 | 방향 또는 맥락 행동 | 인접한 적·문·오브젝트 클릭 |
+| 능력 타겟팅 | 단축키, 선택, 확정 | 퀵슬롯, 선택, 확정 |
+| 관찰 | 관찰(Look) 모드, 대상 순환 | 호버 또는 명시적 관찰 |
+| 줍기, 가방, 휴식 | 전용 단축키 | 맥락 컨트롤 / HUD |
+| 탐색 | 자동 탐색 명령 | 자동 탐색 컨트롤 |
 
-These bindings are provisional. Keep the main viewport central, HUD with HP/resources/status and threat information, compact combat log, quick slots, minimap and mission summary as appropriate. Use progressive disclosure, consistent terminology, readable contrast and indicators not solely dependent on color.
+이 바인딩은 잠정안입니다. 메인 뷰포트를 중앙에 두고, HP/자원/상태와 위협 정보를 담은 HUD, 간결한 전투 로그, 퀵슬롯, 미니맵, 미션 요약을 적절히 배치합니다. 점진적 정보 공개, 일관된 용어, 읽기 쉬운 대비, 색상에만 의존하지 않는 표시자를 사용합니다.
 
-Automatic multi-step movement, exploration and rest must revalidate each step and stop on newly perceived threats, damage, important state change, unreachable paths or explicit cancellation. Do not reveal unknown tiles or enemies through pathfinding, previews or warnings. Avoid accidental consumption of valuable resources and unintentional attacks or turns. Show known range, costs, targets and relevant uncertainties before commitment; do not expose hidden RNG results.
+자동 다단계 이동, 탐색, 휴식은 매 단계마다 재검증하며 새로 인지된 위협, 피해, 중요 상태 변화, 도달 불가 경로, 명시적 취소 시 중단해야 합니다. 경로 탐색, 미리보기, 경고로 미탐색 타일이나 숨은 적을 누출하지 마세요. 귀중한 자원의 실수 소모나 의도치 않은 공격·턴 소비를 방지합니다. 확정 전 알려진 사거리, 비용, 대상, 관련 불확실성을 보여주되 숨겨진 RNG 결과는 노출하지 않습니다.
 
-### Discrete simulation, continuous presentation
+### 이산적 시뮬레이션, 연속적 연출
 
-Grid coordinates, occupancy, FOV and action costs are authoritative. Sprites interpolate between logical positions. Engine advancement is independent of requestAnimationFrame, animation duration and browser refresh rate. An action produces ordered domain events; renderers may group concurrent visual effects but cannot determine rules or advance simulation time.
+그리드 좌표, 점유, 시야(FOV), 행동 비용이 권위를 가집니다. 스프라이트는 논리 위치 사이를 보간합니다. 엔진 진행은 `requestAnimationFrame`, 애니메이션 지속 시간, 브라우저 주사율과 무관합니다. 행동은 정렬된 도메인 이벤트를 생성하며, 렌더러는 동시 시각 효과를 묶을 수 있지만 규칙을 결정하거나 시뮬레이션 시간을 진행할 수 없습니다.
 
-Start with 60–100 ms movement, 100–150 ms melee lunge and simple hit flashes, projectile trajectories, death fades and sound. Treat these as UX tuning hypotheses, not acceptance constants. Support faster/reduced/no animation and mute controls. Keep input buffering bounded; cancel stale queued actions when the player's decision context changes. Animation speed must never alter game outcomes.
+초기에는 이동 60~100ms, 근접 돌진 100~150ms와 단순 피격 점멸, 투사체 궤적, 사망 페이드, 사운드로 시작합니다. 이는 고정 합격 기준이 아니라 UX 튜닝 가설입니다. 빠름/감소/애니메이션 끄기 및 음소거 설정을 지원합니다. 입력 버퍼링은 제한적으로 유지하고, 플레이어의 결정 맥락이 바뀌면 오래된 대기 행동을 취소합니다. 애니메이션 속도는 절대 게임 결과를 바꾸지 않아야 합니다.
 
-## 4. Content and scenario design
+## 4. 콘텐츠 및 시나리오 설계
 
-Use validated data definitions with stable IDs and references for classes, enemies, abilities, weapons, armor, consumables, status effects, loot tables, biomes, encounter templates, missions, story text and scenarios. A definition is not a runtime entity instance. Track content version and schema version, resolve references once during loading, and report errors with file and field context.
+직업, 적, 능력, 무기, 방어구, 소모품, 상태 이상, 전리품 테이블, 바이옴, 조우 템플릿, 미션, 스토리 텍스트, 시나리오는 검증된 데이터 정의와 안정적 ID·참조를 사용합니다. 정의(definition)는 런타임 엔티티 인스턴스가 아닙니다. 콘텐츠 버전과 스키마 버전을 추적하고, 로딩 시 한 번 참조를 해석하며, 파일과 필드 맥락이 담긴 오류를 보고합니다.
 
-Use a small typed vocabulary of targets, conditions, effects and triggers that grows from actual gameplay: damage, heal, status, push/pull, move, spawn, reveal, terrain changes and event-driven effects. Engine code defines mechanics; data selects and combines them. Avoid arbitrary executable scripts or a general DSL until demonstrated needs warrant it. New mechanic families may require engine code; new variants of existing mechanics should not.
+실제 게임플레이에서 자라나는 작은 타입화된 어휘(대상, 조건, 효과, 트리거)를 사용합니다: 피해, 회복, 상태, 밀치기/당기기, 이동, 소환, 시야 공개, 지형 변화, 이벤트 기반 효과. 엔진 코드가 메커니즘을 정의하고 데이터가 이를 선택·조합합니다. 입증된 필요 전까지 임의 실행 스크립트나 범용 DSL은 피합니다. 새로운 메커니즘 계열에는 엔진 코드가 필요할 수 있지만, 기존 메커니즘의 새 변형에는 필요하지 않아야 합니다.
 
-Illustrative ability (not a frozen schema):
+예시 능력(고정 스키마 아님):
 
     id: shield_bash
     target: adjacent_enemy
@@ -80,110 +80,104 @@ Illustrative ability (not a frozen schema):
         duration: 1
         probability: 0.6
 
-Validate shape, ranges, unique IDs, reference integrity, effect compatibility, spawn/loot constraints and scenario reachability. Use data packs as a future modding seam; no runtime untrusted code loading is needed initially.
+형태, 범위, 고유 ID, 참조 무결성, 효과 호환성, 스폰/전리품 제약, 시나리오 도달 가능성을 검증합니다. 데이터 팩을 향후 모딩 경계로 활용하며, 초기에는 신뢰할 수 없는 외부 코드 런타임 로딩이 필요하지 않습니다.
 
-### Missions and stories
+### 미션과 스토리
 
-Prefer independent, replayable scenarios with explicit victory/failure conditions and optional local objectives. Missions should change the player's decisions, not merely add checklists.
+명시적인 승리/패배 조건과 선택적 지역 목표를 갖춘 독립적이고 반복 플레이 가능한 시나리오를 선호합니다. 미션은 단순 체크리스트가 아니라 플레이어의 결정을 바꿔야 합니다.
 
-- First scenario: recover a relic in a crypt and escape alive; balance depth, supplies and retreat.
-- Later candidates: escort prisoners to safety, disable seals in a chosen order, steal treasure and escape rather than kill all enemies.
-- Local encounters: rescue an alchemist, accept a cursed weapon, interact with a faction or shrine, share scarce healing with a wounded traveler.
-- Model missions through typed events, conditions, objectives, rewards and failures. Check that procedural generation can place required objectives and exits; guarantee a valid completion path or reject/regenerate the layout.
+- 첫 시나리오: 지하 묘지에서 유물을 회수하고 살아 탈출하기; 깊이, 보급품, 후퇴의 균형.
+- 후속 후보: 포로 호위 탈출, 선택한 순서대로 봉인 해제, 모든 적 처치 대신 보물을 훔쳐 탈출.
+- 지역 조우: 연금술사 구출, 저주받은 무기 수락, 세력·제단과 상호작용, 부상당한 여행자와 희소한 회복 나누기.
+- 미션은 타입화된 이벤트, 조건, 목표, 보상, 실패로 모델링합니다. 절차적 생성이 필수 목표와 출구를 배치할 수 있는지 검사하고, 유효한 완주 경로를 보장하거나 레이아웃을 거부·재생성합니다.
 
-## 5. Architecture and technical stack
+## 5. 아키텍처 및 기술 스택
 
-A functional, domain-driven simulation is the source of truth. Prefer a small, explicit set of bounded responsibilities over an elaborate DDD or ECS framework.
+함수형·도메인 주도 시뮬레이션이 단일 진실 원천입니다. 거대한 DDD나 ECS 프레임워크보다 작고 명시적인 책임 경계를 선호합니다.
 
-    UI / renderer / headless runner / MCP adapter
+    UI / 렌더러 / 헤드리스 러너 / MCP 어댑터
                  |
-         application commands + observations
+         애플리케이션 명령 + 관찰
                  |
-         pure domain transitions + events
+         순수 도메인 전이 + 이벤트
                  |
-         validated content + explicit RNG state
+         검증된 콘텐츠 + 명시적 RNG 상태
 
-Conceptual contract: step(state, action, content) -> { state, events } or a typed rejection. Keep RNG state explicit, seeded and serializable; do not rely on wall-clock time, global randomness, browser APIs or unordered iteration for rules. Separate authoritative state from player-visible observations and presentation state. If monsters act at different speeds, use explicit action costs and deterministic scheduling/tie-breaking. Define invariants for occupancy, HP, death, time, resource usage and event order as each system arrives.
+개념 계약: `step(state, action, content) -> { state, events }` 또는 타입화된 거부(rejection). RNG 상태는 명시적·시드 기반·직렬화 가능하게 유지하며, 규칙에 벽시계 시간, 전역 난수, 브라우저 API, 비결정적 순회를 사용하지 않습니다. 권위 상태(authoritative state)와 플레이어 가시 관찰(observation), 연출 상태를 분리합니다. 몬스터 속도가 다를 경우 명시적 행동 비용과 결정론적 스케줄링/동률 처리를 사용합니다. 점유, HP, 사망, 시간, 자원 사용, 이벤트 순서 불변식을 시스템 도입 시 함께 정의합니다.
 
-Proposed layout (create only when needed):
-- src/engine/: domain types, transitions, combat, AI, scheduling, FOV, pathfinding, generation.
-- src/content/: schema, loaders, registry and validation.
-- src/application/: sessions, command/observation contract, shared orchestration.
-- src/renderer/ and src/ui/: PixiJS, React, keyboard/pointer adapters, HUD.
-- src/platform/: browser persistence and audio.
-- content/base/, assets/: source data, presentation assets and provenance.
-- tools/: headless CLI, MCP server, simulation/content checks.
-- tests/: focused contracts and cross-system scenarios; colocate unit tests if simpler.
-- docs/: current design, architecture and gameplay contracts, operational instructions.
+제안 디렉터리 구조(필요 시 생성):
+- `src/engine/`: 도메인 타입, 전이, 전투, AI, 스케줄링, FOV, 경로 탐색, 생성.
+- `src/content/`: 스키마, 로더, 레지스트리, 검증.
+- `src/application/`: 세션, 명령/관찰 계약, 공통 오케스트레이션.
+- `src/renderer/` 및 `src/ui/`: PixiJS, React, 키보드/포인터 어댑터, HUD.
+- `src/platform/`: 브라우저 영속성 및 오디오.
+- `content/base/`, `assets/`: 원본 데이터, 연출 애셋 및 출처 기록.
+- `tools/`: 헤드리스 CLI, MCP 서버, 시뮬레이션/콘텐츠 검사.
+- `tests/`: 집중된 계약 및 시스템 간 시나리오 테스트.
+- `docs/`: 최신 설계, 아키텍처, 게임플레이 계약, 운영 안내.
 
-| Area | Initial choice | Rationale / alternative |
+| 영역 | 초기 선택 | 근거 / 대안 |
 | --- | --- | --- |
-| Language | TypeScript strict | Shared engine in browser and Node; explicit domain contracts |
-| Build | Vite, npm, lockfile | Small toolchain and static deployment |
-| Renderer | PixiJS | Rendering-focused; keep simulation independent. Canvas 2D is acceptable for the first spike if cheaper; Phaser is an alternative if its extra services are justified |
-| UI | React + CSS | Accessible DOM controls for HUD and menus; avoid per-frame React state updates |
-| Data | YAML authoring -> validated data; JSON acceptable | Readable diffs; prefer one canonical source per definition |
-| Validation | Zod, or JSON Schema if tooling interoperability wins | Runtime validation and clear failure messages; avoid duplicate sources of truth |
-| Audio | Web Audio or thin library | Respect browser gesture requirements and mute preferences |
-| Persistence | IndexedDB; localStorage for settings | Versioned saves; include seed, RNG, content/schema version and state; explicit handling of incompatible saves |
-| Tests | Vitest, Playwright | Contract tests plus real browser coverage where needed |
-| AI playtest | Node headless runner + MCP SDK | Same application and engine code, no browser required for rules |
-| Hosting | Static build (GitHub Pages candidate) | No production server dependency |
+| 언어 | TypeScript strict | 브라우저와 Node에서 엔진 공유; 명시적 도메인 계약 |
+| 빌드 | Vite, npm, lockfile | 작은 툴체인 및 정적 배포 |
+| 렌더러 | PixiJS | 렌더링 집중; 시뮬레이션 독립 유지 |
+| UI | React + CSS | HUD와 메뉴용 접근 가능한 DOM 컨트롤; 프레임마다 React 상태 갱신 회피 |
+| 데이터 | YAML 저작 → 검증된 데이터 | 읽기 쉬운 diff; 정의당 단일 정규 소스 선호 |
+| 검증 | Zod | 런타임 검증과 명확한 오류 메시지; 진실 원천 중복 회피 |
+| 오디오 | Web Audio | 브라우저 제스처 요구사항 및 음소거 설정 준수 |
+| 영속성 | localStorage / IndexedDB | 버전 관리된 저장; 시드, RNG, 콘텐츠/스키마 버전, 상태 포함 |
+| 테스트 | Vitest, Playwright | 계약 테스트 및 실제 브라우저 커버리지 |
+| AI 플레이테스트 | Node 헤드리스 러너 + MCP SDK | 동일한 애플리케이션·엔진 코드, 규칙 검증에 브라우저 불필요 |
+| 호스팅 | 정적 빌드 (GitHub Pages 후보) | 프로덕션 서버 의존성 없음 |
 
-Pin compatible versions at the first implementation slice; verify package support and browser behavior then. Avoid speculative abstractions, network layers and dependencies. Bundle or load validated content locally; avoid shipping dev tooling/MCP server to the production client. No current build commands or dependencies are claimed.
+### MCP 및 헤드리스 플레이테스트
 
-### MCP and headless playtesting
+MCP는 플레이어 대상 서버 요구사항이 아니라 1급 개발 인터페이스로 취급합니다. Node CLI와 로컬 stdio MCP 어댑터는 브라우저와 동일한 세션/명령 계층을 호출해야 합니다.
 
-Treat MCP as a first-class development interface, not a player-facing server requirement. A Node CLI and local stdio MCP adapter should call the same session/command layer as the browser.
+제안 도구: `new_run(seed, scenario, class)`, `observe(session)`, `legal_actions(session)`, `act(session, action)`, `get_events(session, cursor)`, 저장/불러오기 또는 `export_replay`, `end_run`. 간결한 구조화 관찰(알려진 맵, 시야 내 액터, 인벤토리, 목표, 최근 이벤트, 가능 행동)과 타입화된 거부를 반환합니다. 거부된 명령은 턴을 소비하지 않아야 합니다. 출력과 다중 행동 예산을 제한하고 의미 있는 결정 지점에서 배치를 중단합니다. 명시적 특권 진단 질의는 플레이어 동등 관찰과 분리하며, 일반 플레이테스트 정책에서는 절대 숨은 상태를 사용하지 않습니다.
 
-Proposed tools: new_run(seed, scenario, class), observe(session), legal_actions(session) or bounded affordances, act(session, action), get_events(session, cursor), save/load or export_replay, and end_run. Names are illustrative. Return compact structured observations (known map, visible actors, inventory, objectives, recent events, available actions) and typed rejections. A rejected command must not consume a turn. Bound output and multi-action budgets; stop batches at meaningful decision points. Separate explicit privileged diagnostic queries from player-equivalent observations, never use hidden state in ordinary playtesting policies. Use local isolated test saves and avoid arbitrary file paths, shell execution or exposed network endpoints.
+## 6. 아트, 사운드 및 라이선스
 
-Implement the minimal new_run/observe/act loop alongside the first playable slice; add replay, batch policies and diagnostics as needed. Check equivalence of browser, CLI and MCP transitions for identical seed/content/action sequences. Headless tests validate rules; Playwright and visual review validate actual rendering, input and accessibility.
+초기에는 일관된 32×32 픽셀 아트 그리드, 읽기 쉬운 실루엣, 일관된 원근/광원/팔레트, 정돈된 현대적 UI를 목표로 합니다. 해상도나 배율을 고정하기 전에 실제 애셋을 평가하고, 짜깁기보다 일관된 기본 세트를 선호합니다. 모든 몬스터마다 수작업 프레임 세트를 요구하는 대신 절차적 트윈과 파티클로 정적 스프라이트를 애니메이션합니다.
 
-## 6. Art, sound and licensing
+후보 출처: [DCSS Tiles 저장소](https://github.com/crawl/crawl), [Dungeon Crawl 32x32 Tiles](https://opengameart.org/content/dungeon-crawl-32x32-tiles), [Kenney Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon), [Kenney Roguelike/RPG Pack](https://kenney.nl/assets/roguelike-rpg-pack), [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio). 도입 전 정확한 애셋 라이선스와 원본 리비전을 검증해야 하며, 모든 DCSS 애셋이 CC0라고 가정하지 마세요. DCSS GPL 코드를 MIT 프로젝트로 복사하지 마세요. 디아블로 애셋이나 독점 자료는 사용하지 마세요.
 
-Target a cohesive 32x32 pixel-art grid initially, readable silhouettes, consistent perspective/light/palette, and modern uncluttered UI. Evaluate actual assets before fixing resolution or scaling; prefer a coherent base set over a patchwork. Use procedural tweens and particles to animate static sprites rather than requiring bespoke frame sets for every monster.
+CC0-1.0 및 CC-BY-4.0을 선호합니다. 각 파일 또는 동질적 소스 팩을 안정적 애셋 ID, 경로, 원본 URL/리비전, 원저작자, SPDX 라이선스, 저작자 표시, 수정 여부와 함께 매니페스트에 기록합니다. 불명확하거나 모호하거나 NC/ND이거나 미승인된 라이선스는 거부합니다. CC0 출처라도 감사 가능성을 위해 기록합니다.
 
-Candidate sources: [DCSS Tiles repository](https://github.com/crawl/crawl), [Dungeon Crawl 32x32 Tiles](https://opengameart.org/content/dungeon-crawl-32x32-tiles), [Kenney Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon), [Kenney Roguelike/RPG Pack](https://kenney.nl/assets/roguelike-rpg-pack), [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio). These are candidates, not approved imports. Verify the precise asset license and source revision before inclusion; do not assume all DCSS assets are CC0. Do not copy DCSS GPL code into the MIT project. Do not use Diablo assets or proprietary material.
+## 7. 로드맵 (의존성 순 수직 슬라이스)
 
-Prefer CC0-1.0 and CC-BY-4.0. Track each file or homogeneous source pack in a manifest with stable asset ID, path, source URL/revision, original author, SPDX license, attribution, and modification indication. Generate human-readable credits and distribute required notices alongside assets. Reject unknown, ambiguous, NC/ND or unapproved licenses; separately review dependencies. Record even CC0 provenance for auditability. Keep source packs, unused binaries and simulation dumps out of the repository unless genuinely required; keep runtime assets and manifests reproducible.
+각 단계는 거대한 단일 PR이 아니라 작고 플레이 가능하거나 관찰 가능한 슬라이스로 구성합니다. 각 슬라이스에서 연출과 엔진을 통합하고 [AGENTS.md](../AGENTS.md)의 워크플로를 따릅니다. 실행 가능한 사람 이슈는 일상적인 로드맵 작업보다 우선합니다.
 
-## 7. Roadmap (dependency-ordered vertical slices)
-
-Each phase contains small playable or observable slices, not a single giant PR. Integrate presentation and engine in each slice; use the workflow in [AGENTS.md](../AGENTS.md). Open human issues take precedence over routine roadmap work when actionable.
-
-| Phase | Scope and ordering | Exit criterion |
+| 단계 | 범위 및 순서 | 종료 기준 |
 | --- | --- | --- |
-| 0 — playable foundation | Strict TS project; seeded room/corridor generation, movement/FOV, turn loop, one hostile, melee, death and victory/exit; both input paths, basic tiles and interpolation; minimal headless/MCP session | A short complete run in browser and via MCP, same seed/actions produce same state; invalid inputs do not advance time |
-| 1 — dungeon loop | Multi-floor generation and stairs, safe auto-explore/rest, items, equipment, progression, save/resume, enemy AI | Explore/fight/loot/grow/descend/finish without developer intervention; save/resume preserves deterministic continuation |
-| 2 — tactical depth | Data-defined skills, statuses, ranged combat, terrain effects, differentiated enemies and adaptive builds | Multiple sensible tactics can solve distinct encounters; no universally dominant default action in curated cases |
-| 3 — scenarios and missions | First complete relic scenario, objectives, optional encounters, failure/reward, narrative text | Required targets reachable; pursuing or abandoning optional objectives changes play meaningfully |
-| 4 — content and balance | Additional classes, enemies, biomes, equipment and missions; seeded policy simulations, tuning | Repeated runs differ in decisions and builds, not just layout; known degenerate strategies investigated |
-| 5 — public MVP | Polish, audio, onboarding, accessibility, performance, credits, docs, static deployment, content authoring guide | New player can complete a run without assistance; keyboard/pointer parity and documented clean build/play verified |
+| 0 — 플레이 가능한 기반 | 엄격 TS 프로젝트; 시드 기반 방/복도 생성, 이동/FOV, 턴 루프, 적 1종, 근접전, 사망·승리/탈출; 양쪽 입력 경로, 기본 타일·보간; 최소 헤드리스/MCP 세션 | 브라우저와 MCP에서 짧은 완주 가능, 동일 시드/행동 시 동일 상태; 무효 입력은 시간 미진행 |
+| 1 — 던전 루프 | 다층 생성 및 계단, 안전한 자동 탐색/휴식, 아이템, 장비, 성장, 저장/재개, 적 AI | 개발자 개입 없이 탐색/전투/획득/성장/하강/완료; 저장/재개 시 결정론적 연속성 보존 |
+| 2 — 전술적 깊이 | 데이터 정의 스킬, 상태 이상, 원거리 전투, 지형 효과, 차별화된 적, 적응적 빌드 | 여러 합리적 전술로 서로 다른 조우 해결; 큐레이팅된 케이스에서 보편적 지배 행동 없음 |
+| 3 — 시나리오 및 미션 | 첫 유물 시나리오 완성, 목표, 선택적 조우, 실패/보상, 서사 텍스트 | 필수 목표 도달 가능; 선택 목표 수행·포기가 플레이를 의미 있게 바꿈 |
+| 4 — 콘텐츠 및 밸런스 | 추가 직업, 적, 바이옴, 장비, 미션; 시드 기반 정책 시뮬레이션, 튜닝 | 반복 런이 지형뿐 아니라 결정과 빌드에서 차이를 보임; 알려진 퇴행 전략 조사 완료 |
+| 5 — 공개 MVP | 다듬기, 오디오, 온보딩, 접근성, 성능, 크레딧, 문서, 정적 배포, 콘텐츠 저작 가이드 | 신규 플레이어가 도움 없이 완주 가능; 키보드/포인터 동등성 및 문서화된 클린 빌드/플레이 검증 |
 
-Phase 0 should be very small (one floor, one enemy type and one win condition). The first public MVP may target one scenario, 8–10 floors, 4 classes, 3 biomes, 20–30 ordinary enemy types, 3 bosses, 15–20 weapons, 10–15 armor types, 15 consumables, 20–30 active skills and 10–15 local encounters, with 45–90 minute runs. These are sizing hypotheses, not required quotas. Reduce scope if the loop is already satisfying or content is redundant. Implement the smallest scenario objective early; richer mission framework can wait until phase 3.
+## 8. 평가: 지표를 플레이어 경험으로 해석하기
 
-## 8. Evaluation: translate metrics into player experience
+재현 가능한 정책 봇(공격적, 방어적, 자원 절약형, 탐색 중심)과 큐레이팅된 전술 fixture로 시드 배치를 실행합니다. 플레이어 가시 데이터와 진단 데이터를 분리합니다. 변경 비교 시 쌍을 이룬 시드(paired seeds)를 사용하고, 정책의 한계, 효과 크기, 대표 런, 회귀를 보고합니다.
 
-Run seeded batches with reproducible policy bots (aggressive, defensive, resource-conserving, exploration-focused) and curated tactical fixtures. Separate player-visible and diagnostic data. Use paired seeds when comparing changes; report policy limitations, effect magnitude, representative runs and regressions. No statistical significance gate or arbitrary equal-win-rate target.
-
-| Dimension | Evidence | Player-facing interpretation |
+| 차원 | 증거 | 플레이어 관점 해석 |
 | --- | --- | --- |
-| Correctness | Repeated seed/action traces, save roundtrip, invalid-action invariants, no unreachable required goals | Fair, reproducible runs; no softlocks |
-| Tactical depth | Policy performance gap; curated terrain/ability decisions; review of dominant actions | Better judgment creates meaningful advantages |
-| Build diversity | Equipment/ability choices, survival conditioned on class and seed, distinct tactical patterns | Found loot changes how one plays |
-| Exploration | Layout/encounter distributions, dead-end and backtrack burden, discovery rate | New runs feel different; little empty walking |
-| Resource pressure | Use timing, death with unused items, rest/farming patterns | Consumables matter without forcing tedious optimization |
-| Mission design | Completion/abandonment, opportunity cost and representative trajectories | Optional goals produce genuine tradeoffs |
-| Interaction | Task completion, inputs, errors, unwanted turns, animation wait; compare keyboard/pointer | Intention translates into action with little friction |
-| Difficulty | Depth-specific deaths, causes, telegraphing, recovery opportunities | Losses are understandable and teachable |
+| 정확성 | 반복 시드/행동 트레이스, 저장 왕복, 무효 행동 불변식, 도달 불가 필수 목표 없음 | 공정하고 재현 가능한 런; 소프트락 없음 |
+| 전술적 깊이 | 정책 간 성능 격차; 큐레이팅된 지형/능력 결정; 지배적 행동 검토 | 더 나은 판단이 의미 있는 이점을 만듦 |
+| 빌드 다양성 | 장비/능력 선택, 직업·시드별 생존, 구별되는 전술 패턴 | 발견한 전리품이 플레이 방식을 바꿈 |
+| 탐색 | 레이아웃/조우 분포, 막다른 길·되돌아가기 부담, 발견율 | 새 런이 다르게 느껴지고 빈 걷기가 적음 |
+| 자원 압박 | 사용 타이밍, 미사용 아이템을 남긴 사망, 휴식/파밍 패턴 | 지루한 최적화를 강요하지 않으면서 소모품이 중요함 |
+| 미션 설계 | 완료/포기 비율, 기회비용 및 대표 궤적 | 선택 목표가 진짜 트레이드오프를 만듦 |
+| 상호작용 | 과제 완료, 입력 수, 오류, 의도치 않은 턴, 애니메이션 대기; 키보드/포인터 비교 | 의도가 작은 마찰로 행동으로 이어짐 |
+| 난이도 | 깊이별 사망, 원인, 전조(telegraphing), 회복 기회 | 패배가 이해 가능하고 배울 점이 있음 |
 
-Keep automated tests and playtest evidence proportionate. Set quantitative targets only after a baseline or explicit contract exists; deterministic equivalence, invalid-action no-turn and required reachability are hard invariants. Automated policies identify issues, not subjective fun. Record qualitative observations and actual human play when available; do not block routine progress on a human being present. Prioritize removing dominant strategies and boring repetition over adding features.
+자동화 테스트와 플레이테스트 증거는 비례적으로 유지합니다. 결정론적 동등성, 무효 행동 무턴, 필수 도달 가능성은 엄격한 불변식입니다. 기능 추가보다 지배적 전략과 지루한 반복 제거를 우선하세요.
 
-## 9. References and decision status
+## 9. 참고 자료 및 결정 상태
 
-- [DCSS design philosophy](https://github.com/crawl/crawl/blob/master/crawl-ref/docs/develop/philosophy.md) and [DCSS project](https://crawl.develz.org/).
+- [DCSS 설계 철학](https://github.com/crawl/crawl/blob/master/crawl-ref/docs/develop/philosophy.md) 및 [DCSS 프로젝트](https://crawl.develz.org/).
 - [PixiJS](https://pixijs.com/), [Vite](https://vite.dev/), [Model Context Protocol](https://modelcontextprotocol.io/).
 - [CC0](https://creativecommons.org/publicdomain/zero/1.0/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Chosen initial direction: discrete turn-based rules with continuous rendering; local-first browser; metadata-driven content; headless/MCP parity; independent MIT code and verified asset licenses. Exact package versions, action timing, schema fields, balance, art pack and MVP quantities remain subject to implementation evidence. Record significant changes in the relevant PR and update this proposal; avoid parallel stale specifications.
+선택된 초기 방향: 연속 렌더링을 결합한 이산 턴제 규칙, 로컬 우선 브라우저, 메타데이터 주도 콘텐츠, 헤드리스/MCP 동등성, 독립 MIT 코드 및 검증된 애셋 라이선스.

@@ -1,7 +1,7 @@
-# 심연록 v1.0.0 감사 및 Post-MVP Polish 구현 계획
+# 굴마실 v1.0.0 감사 및 Post-MVP Polish 구현 계획
 
 - 감사일: 2026-12-07
-- 기준: [main / 4c7cc1a](https://github.com/SaehwanPark/abyss-chronicle/commit/4c7cc1a6fee6e2bf9effd8c66fd6c7f657569aa5)
+- 기준: [main / 4c7cc1a](https://github.com/SaehwanPark/gulmasil/commit/4c7cc1a6fee6e2bf9effd8c66fd6c7f657569aa5)
 - 상태: 프로젝트 오너의 피드백을 반영한 구현 계획. 개별 슬라이스의 진척은 GitHub Issues/PR에서 관리한다.
 - 관련 계약: [프로젝트 제안서](../PROJECT_PROPOSAL.md), [애셋 출처 정책](../ASSET_PROVENANCE.md), [AGENTS.md](../../AGENTS.md).
 
@@ -11,7 +11,7 @@
 
 오너가 확정한 방향: 레벨업 시 모든 기본 자원의 완전 회복, 이산적인 턴 처리와 연속적인 시각 표현, 검증된 DCSS 계열 32×32 타일을 기본 아트 방향으로 채택. 구체적인 애셋 파일, 효과 시간, 스케일 및 컨트롤러 구현은 검증 결과에 따라 조정한다. 기존 React/TypeScript/PixiJS 스택과 엔진 계약을 보존한다.
 
-감사는 기준 커밋의 주요 소스, 설계 문서, 계약 테스트 및 [성공한 CI](https://github.com/SaehwanPark/abyss-chronicle/actions/runs/47882342323)에 대한 정적 검토다. 직접 브라우저 재현, 실제 FPS/입력 지연 측정, 밸런스 시뮬레이션 및 개별 애셋 파일 검증은 아직 수행하지 않았다. 아래의 성능 수치와 게임 체감은 검증 가설이다.
+감사는 기준 커밋의 주요 소스, 설계 문서, 계약 테스트 및 [성공한 CI](https://github.com/SaehwanPark/gulmasil/actions/runs/47882342323)에 대한 정적 검토다. 직접 브라우저 재현, 실제 FPS/입력 지연 측정, 밸런스 시뮬레이션 및 개별 애셋 파일 검증은 아직 수행하지 않았다. 아래의 성능 수치와 게임 체감은 검증 가설이다.
 
 ## 2. 발견 사항
 
@@ -25,7 +25,7 @@
 | F | P1 | [CI](../../.github/workflows/ci.yml), [tests](../../tests) | 타입/엔진 테스트/빌드 통과는 브라우저 첫 프레임을 보장하지 않음. 브라우저 검증 필요. |
 | G | P1 | [DungeonCanvas L124–133, L317–417](../../src/renderer/DungeonCanvas.tsx#L124-L133) | 크기가 같은 층/런 전환에서 기존 player ID의 tween 재사용 가능. 실제 재현은 필요. |
 | H | P1 | [session.ts L558–625, L699–735](../../src/application/session.ts#L558-L625) | 이미 보이는 적이 있어도 원거리 클릭 첫 행동 가능; HP 순변화로 피해를 판단하여 같은 턴 회복이 피해를 가릴 수 있음. |
-| I | P2/3 | [DungeonCanvas L135–294](../../src/renderer/DungeonCanvas.tsx#L135-L294), [README.ko.md](../../README.ko.md) | 관측마다 전체 맵 Graphics 재구축; 측정 후 필요한 만큼 최적화. README의 초기 단계 문구 정리. |
+| I | P2/3 | [DungeonCanvas L135–294](../../src/renderer/DungeonCanvas.tsx#L135-L294), [README.md](../../README.md) | 관측마다 전체 맵 Graphics 재구축; 측정 후 필요한 만큼 최적화. README의 초기 단계 문구 정리. |
 
 ## 3. A — 첫 프레임 및 렌더러 생명주기 (P0)
 

@@ -56,15 +56,15 @@ function compactObservation(session: GameSession) {
   };
 }
 
-export function createAbyssMcpServer(): McpServer {
+export function createGulmasilMcpServer(): McpServer {
   const server = new McpServer({
-    name: 'abyss-chronicle',
+    name: 'gulmasil',
     version: '0.1.0',
   });
 
   server.tool(
     'new_run',
-    '지정한 시드, 시나리오, 직업으로 새로운 심연록 던전 런 세션을 생성합니다.',
+    '지정한 시드, 시나리오, 직업으로 새로운 굴마실 던전 런 세션을 생성합니다.',
     {
       seed: z.string().min(1).default('abyss-0'),
       scenarioId: z.string().min(1).default('crypt_relic'),
@@ -232,7 +232,7 @@ export function createAbyssMcpServer(): McpServer {
 }
 
 async function main(): Promise<void> {
-  const server = createAbyssMcpServer();
+  const server = createGulmasilMcpServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

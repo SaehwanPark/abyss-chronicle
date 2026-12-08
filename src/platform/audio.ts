@@ -1,6 +1,6 @@
 import type { GameEvent } from '../engine/index.ts';
 
-const MUTE_STORAGE_KEY = 'abyss-chronicle:muted';
+const MUTE_STORAGE_KEY = 'gulmasil:muted';
 
 export type SoundEffectKind =
   | 'move'

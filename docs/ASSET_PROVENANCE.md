@@ -1,15 +1,15 @@
 # 애셋 출처 및 라이선스 기록 (Asset Provenance)
 
-본 문서는 심연록(Abyss Chronicle)에서 사용하는 그래픽 및 오디오 애셋의 출처와 라이선스를 기록합니다.
+본 문서는 굴마실(Gulmasil)에서 사용하는 그래픽 및 오디오 애셋의 출처와 라이선스를 기록합니다.
 
 ## 현재 런타임 애셋
 
 | 애셋 ID | 경로 | 생성/출처 | 원저작자 | SPDX 라이선스 | 비고 |
 | --- | --- | --- | --- | --- | --- |
 | `dcss-cc0-tileset` | `public/assets/dcss/` (36 PNG + `CREDITS.txt`) | [crawl/tiles](https://github.com/crawl/tiles) (`releases/Nov-2015`, commit `a6ea1655db5c044829d9eea19a232fa6fcac87b0`) | DCSS / rltiles Contributors (`ARTISTS.md`) | CC0-1.0 | `TILES_UNDER_UNKNOWN_LICENSE.md` 미포함 검증 완료, 무수정 32×32 PNG |
-| `procedural-ui-overlays` | `src/renderer/DungeonCanvas.tsx` | PixiJS Graphics 프로시저럴 2D 오버레이 | Abyss Chronicle Authors | MIT | 경로 미리보기, 호버, 미탐색 영역 |
-| `procedural-minimap` | `src/ui/Minimap.tsx` | HTML5 Canvas 2D 프로시저럴 렌더링 | Abyss Chronicle Authors | MIT | 외부 이미지 미사용 |
-| `procedural-web-audio` | `src/platform/audio.ts` | Web Audio API 실시간 파형 합성 | Abyss Chronicle Authors | MIT | 외부 오디오 미사용 |
+| `procedural-ui-overlays` | `src/renderer/DungeonCanvas.tsx` | PixiJS Graphics 프로시저럴 2D 오버레이 | Gulmasil Authors | MIT | 경로 미리보기, 호버, 미탐색 영역 |
+| `procedural-minimap` | `src/ui/Minimap.tsx` | HTML5 Canvas 2D 프로시저럴 렌더링 | Gulmasil Authors | MIT | 외부 이미지 미사용 |
+| `procedural-web-audio` | `src/platform/audio.ts` | Web Audio API 실시간 파형 합성 | Gulmasil Authors | MIT | 외부 오디오 미사용 |
 
 ### `dcss-cc0-tileset` 파일 매핑 및 검증
 

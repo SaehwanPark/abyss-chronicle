@@ -1,4 +1,4 @@
-const SAVE_KEY = 'abyss-chronicle:save:v1';
+const SAVE_KEY = 'gulmasil:save:v1';
 
 /** 브라우저 localStorage에 직렬화된 게임 상태를 저장합니다. */
 export function saveRunToBrowser(serialized: string): boolean {

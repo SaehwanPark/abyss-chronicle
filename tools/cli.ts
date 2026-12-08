@@ -125,7 +125,7 @@ function main(): void {
   }
 
   process.stdout.write(
-    `[심연록 CLI] 시드=${obs.seed} | 턴=${obs.turn} | 상태=${obs.status} | HP=${obs.player.hp}/${obs.player.maxHp}\n`,
+    `[굴마실 CLI] 시드=${obs.seed} | 턴=${obs.turn} | 상태=${obs.status} | HP=${obs.player.hp}/${obs.player.maxHp}\n`,
   );
   process.stdout.write(renderAsciiMap(obs) + '\n');
   if (rejections.length > 0) {

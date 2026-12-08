@@ -1,76 +1,76 @@
-# AGENTS.md — Abyss Chronicle
+# AGENTS.md — 굴마실 (Gulmasil)
 
-These instructions govern all work in this repository. The owner is not assumed to be present during development. Deliver small, verified vertical slices autonomously.
+이 지침은 이 저장소의 모든 작업에 적용됩니다. 개발 중 오너가 항상 상주한다고 가정하지 않으며, 에이전트는 작고 검증된 수직 슬라이스 단위로 자율적으로 결과를 전달해야 합니다.
 
-## 1. Orientation and source of truth
+## 1. 방향성 및 단일 진실 원천 (Source of Truth)
 
-Read [README.md](README.md), [docs/PROJECT_PROPOSAL.md](docs/PROJECT_PROPOSAL.md), relevant current specs, open issues and active PRs before changing behavior. The proposal defines product intent and roadmap; current detailed contracts supersede its provisional implementation sketches when reconciled. Do not treat planned features as implemented. Resolve conflicting documents in the same slice; do not silently change product intent to match a bug.
+동작을 변경하기 전에 [README.md](README.md), [docs/PROJECT_PROPOSAL.md](docs/PROJECT_PROPOSAL.md), 관련 최신 스펙, 열린 이슈 및 진행 중인 PR을 먼저 읽습니다. 제안서는 제품 의도와 로드맵을 정의하며, 현재의 세부 계약은 정합성이 맞춰진 경우 제안서의 임시 구현 스케치보다 우선합니다. 계획된 기능을 구현된 것으로 취급하지 마세요. 문서 간 충돌은 같은 슬라이스 안에서 해결하며, 버그에 맞추기 위해 제품 의도를 조용히 바꾸지 마세요.
 
-Priority: explicit owner requests and actionable human issues, existing in-progress work, then the next dependency-ready roadmap slice. Inspect the issue/PR history and avoid duplicating another agent's work. If an issue is blocked, document why and proceed with independent work. Do not create a backlog of speculative issues in place of implementation.
+우선순위: 오너의 명시적 요청 및 실행 가능한 사람 이슈 → 기존 진행 중인 작업 → 의존성이 준비된 다음 로드맵 슬라이스. 이슈/PR 이력을 확인해 다른 에이전트와 중복 작업을 피하세요. 이슈가 차단(blocked)된 경우 이유를 기록하고 독립적인 작업으로 진행하세요. 구현 대신 추측성 이슈 백로그를 쌓지 마세요.
 
-### Project skills
+### 프로젝트 스킬
 
-Load the relevant `SKILL.md` from `.agents/skills/` when its workflow matches the task. For work across boundaries, use the applicable skills together. Current code and specs establish the available commands and contracts.
+작업 워크플로가 일치할 때 `.agents/skills/`에서 해당 `SKILL.md`를 불러와 따르세요. 경계를 넘나드는 작업에서는 해당하는 스킬을 함께 사용합니다. 현재 코드와 스펙이 실제 사용 가능한 명령과 계약을 정합니다.
 
-| Skill | Use for |
+| 스킬 | 용도 |
 | --- | --- |
-| [abyss-engine-contracts](.agents/skills/abyss-engine-contracts/SKILL.md) | Turn rules, deterministic transitions, or the shared command and observation boundary |
-| [abyss-content-authoring](.agents/skills/abyss-content-authoring/SKILL.md) | Data-defined gameplay, content validation, or procedural objective placement |
-| [abyss-headless-playtest](.agents/skills/abyss-headless-playtest/SKILL.md) | Seeded gameplay reproduction, CLI/MCP playtesting, or balance comparisons |
-| [abyss-browser-interaction](.agents/skills/abyss-browser-interaction/SKILL.md) | Keyboard and pointer parity, targeting, automation, or presentation timing |
-| [abyss-asset-provenance](.agents/skills/abyss-asset-provenance/SKILL.md) | Importing, replacing, or auditing tiles, sprites, effects, or audio |
+| [gulmasil-engine-contracts](.agents/skills/gulmasil-engine-contracts/SKILL.md) | 턴 규칙, 결정론적 상태 전이, 공통 명령 및 관찰 경계 |
+| [gulmasil-content-authoring](.agents/skills/gulmasil-content-authoring/SKILL.md) | 데이터 정의 게임플레이, 콘텐츠 검증, 절차적 목표 배치 |
+| [gulmasil-headless-playtest](.agents/skills/gulmasil-headless-playtest/SKILL.md) | 시드 기반 게임플레이 재현, CLI/MCP 플레이테스트, 밸런스 비교 |
+| [gulmasil-browser-interaction](.agents/skills/gulmasil-browser-interaction/SKILL.md) | 키보드/포인터 동등성, 타겟팅, 자동 행동, 연출 타이밍 |
+| [gulmasil-asset-provenance](.agents/skills/gulmasil-asset-provenance/SKILL.md) | 타일, 스프라이트, 이펙트, 오디오의 도입·교체·출처/라이선스 감사 |
 
-## 2. Engineering rules
+## 2. 엔지니어링 규칙
 
-- Type- and domain-driven programming: model game concepts, valid states and transitions explicitly. Use strict TypeScript; discriminated unions, narrow types, exhaustive cases and typed errors where they improve correctness. Avoid any, unsafe assertions and invalid states hidden behind generic bags of properties. Validate external content, saved data and MCP inputs at boundaries; use typed validated data inside.
-- Functional programming: prefer pure functions, composition, explicit inputs and returned state/events. Keep I/O, clocks, persistence, renderer and MCP transport at boundaries. Avoid ambient RNG and mutable global state. Use local mutation or data-oriented storage only when justified by simplicity/performance, with externally clear contracts. No blanket class ban, but prefer functions and plain data to inheritance and needless DI frameworks.
-- One authoritative engine: browser, CLI and MCP share application commands and transitions. Rendering and audio never decide rules or advance logical time. Seeded randomness and stable ordering must make replay deterministic for matching engine/content versions. Player-equivalent observations must not leak hidden information.
-- Content is data: new instances/variants of existing mechanics should be expressible through validated definitions, not hardcoded IDs, per-monster branches or UI logic. Implement general mechanics only as real content demands them; do not build a generic scripting platform.
-- Keep code readable for human review: 2 spaces for indentation, no hard tabs or non-breaking Unicode spaces; prefer topologically ordered function definitions (helpers before callers) within modules where practical. Use precise names, cohesive modules and simple control flow. Prefer existing conventions and a small dependency surface.
-- Write helpful JSDoc/docstrings for public domain contracts, non-obvious semantics, invariants, units, side effects, error behavior and tricky algorithms. Add comments for why, tradeoffs and surprising constraints, not line-by-line restatements. Keep comments correct as code evolves.
-- Keep repository size reasonable: do not commit caches, builds, bulk simulation logs or unused asset archives. Include only useful reproducible fixtures and runtime assets. Verify provenance and licenses before importing external assets (see proposal).
-- Protect player experience: tactical depth over feature count; keyboard/pointer parity, readable outcomes, safe automation, and animation-independent rules. No tedious optimal strategies by design. Prefer accessible controls and explainable failure.
+- 타입·도메인 주도 프로그래밍: 게임 개념, 유효한 상태, 상태 전이를 명시적으로 모델링합니다. 엄격한 TypeScript(strict)를 사용하고, 정확성을 높이는 곳에 discriminated union, 좁은 타입, exhaustive case, 타입된 오류를 사용합니다. `any`, 안전하지 않은 타입 단언, 일반 속성 백(generic bag) 뒤에 숨은 무효 상태를 피합니다. 외부 콘텐츠, 저장 데이터, MCP 입력은 경계에서 검증하고 내부에서는 검증된 타입 데이터를 사용합니다.
+- 함수형 프로그래밍: 순수 함수, 합성, 명시적 입력과 반환 상태/이벤트를 선호합니다. I/O, 시계, 영속성, 렌더러, MCP 전송은 경계에 둡니다. 암묵적 전역 RNG와 가변 전역 상태를 피합니다. 지역 가변성이나 데이터 지향 저장소는 단순성/성능상 정당화될 때만 외부 계약이 명확한 상태로 사용합니다. 클래스를 전면 금지하지는 않지만 상속이나 불필요한 DI 프레임워크보다 함수와 일반 데이터를 선호합니다.
+- 단일 권위 엔진: 브라우저, CLI, MCP는 애플리케이션 명령과 상태 전이를 공유합니다. 렌더링과 오디오는 규칙을 결정하거나 논리 시간을 진행하지 않습니다. 시드 기반 난수와 안정적인 정렬 순서는 동일한 엔진/콘텐츠 버전에서 리플레이를 결정론적으로 보장해야 합니다. 플레이어 동등 관찰(observation)은 숨은 정보를 누출해서는 안 됩니다.
+- 콘텐츠는 데이터다: 기존 메커니즘의 새 인스턴스/변형은 하드코딩된 ID, 몬스터별 분기, UI 로직이 아니라 검증된 정의 파일로 표현 가능해야 합니다. 실제 콘텐츠가 요구하는 만큼만 일반 메커니즘을 구현하며 범용 스크립팅 플랫폼을 만들지 마세요.
+- 사람이 리뷰하기 쉬운 코드: 들여쓰기는 공백 2칸(하드 탭 및 비분리 공백 문자 금지), 가능한 한 모듈 내에서 도우미 함수가 호출자보다 앞에 오는 위상 정렬 순서를 선호합니다. 정확한 이름, 응집력 있는 모듈, 단순한 제어 흐름을 사용하고 기존 관례와 작은 의존성 표면을 유지하세요.
+- 유용한 JSDoc/주석 작성: 공개 도메인 계약, 비직관적 의미, 불변식, 단위, 부수 효과, 오류 동작 및 까다로운 알고리즘에 JSDoc/주석을 작성합니다. 주석은 코드의 단순 재진술이 아니라 이유, 트레이드오프, 의외의 제약을 설명해야 하며 코드가 진화할 때 정확성을 유지합니다.
+- 저장소 크기 유지: 캐시, 빌드 산출물, 대량 시뮬레이션 로그, 사용하지 않는 애셋 아카이브를 커밋하지 마세요. 유용하고 재현 가능한 fixture와 런타임 애셋만 포함합니다. 외부 애셋을 가져오기 전 출처와 라이선스를 반드시 검증하세요.
+- 플레이어 경험 보호: 기능 수보다 전술적 깊이; 키보드/포인터 동등성, 읽기 쉬운 결과, 안전한 자동 행동, 애니메이션과 무관한 규칙. 설계상 지루한 최적 전략을 유도하지 않습니다. 접근 가능한 조작과 설명 가능한 실패를 지향합니다.
 
-## 3. Tests are executable contracts
+## 3. 테스트는 실행 가능한 계약이다
 
-Unit tests define observable function/domain contracts rather than implementation details. Cover meaningful normal cases, boundaries, invalid input, invariants and regressions. A test should have a specific reason to exist. Do not test trivial getters, language/library behavior, private helper call sequences or duplicate equivalent cases across layers. Prefer table-driven cases for equivalent classes. Refactor tests with production code frequently: remove redundancy, simplify fixtures, and replace brittle snapshots/mocks with assertions on meaningful outcomes. Never delete a useful failing contract merely to obtain green tests.
+단위 테스트는 구현 세부사항이 아니라 관찰 가능한 함수/도메인 계약을 정의합니다. 의미 있는 정상 케이스, 경계값, 무효 입력, 불변식 및 회귀를 다룹니다. 모든 테스트에는 존재해야 할 구체적 이유가 있어야 합니다. 사소한 getter, 언어/라이브러리 동작, 비공개 헬퍼 호출 순서, 또는 계층 간 동등 케이스 중복을 테스트하지 마세요. 동등 클래스에는 table-driven 케이스를 선호합니다. 프로덕션 코드와 함께 테스트도 자주 리팩토링하여 중복을 제거하고 fixture를 단순화하며 깨지기 쉬운 스냅샷/모킹을 의미 있는 결과 단언으로 대체하세요. 녹색 테스트를 얻기 위해 유용한 실패 계약을 삭제하지 마세요.
 
-Use the cheapest sufficient validation:
-- Pure domain logic: focused unit contracts and deterministic seeded fixtures; property/invariant checks where they add coverage.
-- Cross-system behavior: small integration tests through the real command/session API. Validate content schemas/references and generation reachability.
-- Gameplay, balance and AI: headless CLI/MCP by default when GUI is not under test. Reuse real engine; preserve seed, content version, action trace and compact evidence. Evaluate player-equivalent policies separately from privileged diagnostics.
-- Rendering, animation, focus, input mapping, browser persistence and accessibility: targeted real-browser/Playwright testing; inspect visuals where needed. Do not claim headless checks prove GUI correctness.
-- Code or runtime-affecting content/config changes: run relevant contract tests, type checks, build and integration/browser checks as appropriate to the risk; broaden checks for shared core changes. Before merge, run the applicable established CI checks and report actual results.
-- Documentation-only or other changes with neither codebase nor runtime behavior changes: do not run unit tests; conserve tokens and compute. Inspect links, consistency, formatting and diff instead. Asset/content/config changes affecting runtime are not documentation-only.
+가장 저렴하면서도 충분한 검증을 선택하세요:
+- 순수 도메인 로직: 집중된 단위 계약 테스트와 결정론적 시드 fixture; 커버리지가 더해지는 경우 속성/불변식 검사.
+- 시스템 간 동작: 실제 command/session API를 통한 작은 통합 테스트. 콘텐츠 스키마/참조 및 생성 도달 가능성 검증.
+- 게임플레이·밸런스·AI: GUI가 테스트 대상이 아닐 때는 기본적으로 헤드리스 CLI/MCP 사용. 실제 엔진을 재사용하고 시드, 콘텐츠 버전, 행동 트레이스, 간결한 증거를 보존합니다. 플레이어 동등 정책과 특권 진단은 분리하여 평가합니다.
+- 렌더링·애니메이션·포커스·입력 매핑·브라우저 영속성·접근성: 표적화된 실제 브라우저/Playwright 테스트; 필요시 시각적 확인. 헤드리스 검사만으로 GUI 정확성을 증명했다고 주장하지 마세요.
+- 코드 또는 런타임에 영향을 주는 콘텐츠/설정 변경: 위험도에 맞게 관련 계약 테스트, 타입 검사, 빌드, 통합/브라우저 검사를 실행하고 공유 코어 변경 시 범위를 넓힙니다. 병합 전 확립된 필수 CI 검사를 실행하고 실제 결과를 보고하세요.
+- 코드베이스나 런타임 동작에 영향이 없는 문서 전용 변경: 단위 테스트를 실행하지 않아 토큰과 컴퓨팅을 절약하고, 대신 링크·일관성·포맷·diff를 점검합니다. 런타임에 영향을 주는 애셋/콘텐츠/설정 변경은 문서 전용이 아닙니다.
 
-Do not invent test commands before scripts exist, or claim checks that were not run. Maintain runnable MCP/headless instructions as soon as those tools are implemented. Record commands, seed/replay where relevant, pass/fail, and skipped checks with reasons in the PR. No arbitrary test-count or coverage quota.
+스크립트가 존재하기 전에 테스트 명령을 지어내거나 실행하지 않은 검사를 주장하지 마세요. MCP/헤드리스 도구가 구현되어 있는 한 실행 가능한 안내를 유지하세요. PR에는 명령, 관련 시드/리플레이, 통과/실패 및 건너뛴 검사와 이유를 기록합니다. 임의의 테스트 개수나 커버리지 할당량은 없습니다.
 
-## 4. Default workflow: one vertical slice
+## 4. 기본 워크플로: 하나의 수직 슬라이스
 
-1. Read current state, issue/PR context, relevant contracts and roadmap; select the smallest cohesive end-to-end improvement. State scope, non-goals, dependencies and observable acceptance criteria. Reuse an existing matching WIP PR rather than duplicating it.
-2. Sync main without overwriting unrelated work. Create a short-lived descriptive branch from main. Make a small meaningful initial commit and push it; open a WIP/draft PR early, before most implementation. The PR description must explain what changes, why (player or engineering benefit), how (approach and affected contracts), acceptance checklist and planned validation. Link related issues without prematurely closing them.
-3. Implement end-to-end, not isolated speculative layers. Push coherent commits as progress occurs; do not leave significant completed work only locally. Record decisions, plan changes, evidence, caveats and blockers in PR conversation when useful, especially before handing off or switching models. Keep the PR body current; avoid repetitive status spam.
-4. Validate against acceptance criteria and actual gameplay. Review the diff for contract consistency, simplicity, regressions, data/license correctness and test proportionality. Run required checks or report and resolve real blockers. Use MCP/headless instead of GUI when appropriate.
-5. Before completion, synchronize affected core documents (README and translation if present, current design/specs, roadmap/status, run instructions, MCP/CLI contracts and agent guidance as relevant). Remove stale claims; do not add unnecessary documents or duplicate existing guidance. Update release/version bookkeeping only under an adopted versioning policy and actual applicable changes.
-6. Push final commits. Update the PR with completed checklist, validation evidence, decisions and known limitations. Mark ready, respect required checks and review gates, merge into main when complete and authorized, verify merge, and delete the temporary remote/local branch if it is no longer used. Do not force-push main or bypass protections. If unable to merge or delete, record the exact blocker and leave an actionable state. Do not wait for optional human review merely out of habit; follow actual repository rules.
-7. Sync main, verify final state, and proceed to the next actionable issue or dependency-ready roadmap slice unless explicitly asked to stop. An incomplete slice stays open with clear next steps and evidence; never label it complete merely because the session ends.
+1. 현재 상태, 이슈/PR 맥락, 관련 계약 및 로드맵을 읽고 가장 작은 응집력 있는 종단간(end-to-end) 개선을 선택합니다. 범위, 비목표, 의존성, 관찰 가능한 완료 기준을 명시합니다. 일치하는 기존 WIP PR이 있으면 중복 생성하지 말고 재사용합니다.
+2. 관련 없는 작업을 덮어쓰지 않고 `main`을 동기화합니다. `main`에서 짧게 유지되는 설명적인 브랜치를 만듭니다. 작고 의미 있는 초기 커밋을 만들어 푸시하고, 본격 구현 전에 일찍 WIP/Draft PR을 엽니다. PR 설명에는 무엇이 바뀌는지, 왜(플레이어/엔지니어링 이점), 어떻게(접근 방식 및 영향받는 계약), 완료 체크리스트, 계획된 검증을 적습니다. 관련 이슈는 조기 자동 종료 키워드 없이 연결합니다.
+3. 추측성 계층을 따로 쌓지 말고 종단간으로 구현합니다. 진행에 따라 일관된 커밋을 푸시하며 완료된 중요 작업을 로컬에만 두지 마세요. 결정 사항, 계획 변경, 증거, 주의점 및 차단 요인은 필요시 PR 대화에 기록합니다(특히 핸드오프나 모델 전환 전). PR 본문을 최신 상태로 유지하되 반복적인 상태 스팸은 피합니다.
+4. 완료 기준과 실제 게임플레이에 대조해 검증합니다. 계약 일관성, 단순성, 회귀, 데이터/라이선스 정확성, 테스트 비례성 관점에서 diff를 리뷰합니다. 필수 검사를 실행하거나 실제 차단 요인을 보고·해결합니다. 적절할 때 GUI 대신 MCP/헤드리스를 활용합니다.
+5. 완료 전 영향받는 핵심 문서(README 및 번역본, 최신 설계/스펙, 로드맵/상태, 실행 안내, MCP/CLI 계약, 에이전트 지침 등)를 동기화합니다. 오래된 주장을 제거하고 불필요한 문서나 기존 안내 중복을 추가하지 마세요. 버전/릴리스 기록은 채택된 버전 정책과 실제 해당 변경이 있을 때만 갱신합니다.
+6. 최종 커밋을 푸시합니다. 완료된 체크리스트, 검증 증거, 결정 사항, 알려진 제약을 PR에 갱신합니다. Ready로 전환하고 필수 검사 및 리뷰 게이트를 준수하며 완료·권한 충족 시 `main`으로 병합한 뒤 병합을 확인하고 더 이상 쓰지 않는 임시 원격/로컬 브랜치를 삭제합니다. `main`에 강제 푸시하거나 보호 규칙을 우회하지 마세요. 병합이나 삭제가 불가능하면 정확한 차단 사유를 기록하고 실행 가능한 상태를 남깁니다. 관성적으로 선택적 사람 리뷰를 기다리지 말고 실제 저장소 규칙을 따르세요.
+7. `main`을 동기화하고 최종 상태를 확인한 뒤, 명시적 중단 요청이 없는 한 다음 실행 가능한 이슈 또는 의존성이 준비된 로드맵 슬라이스로 진행합니다. 미완료 슬라이스는 명확한 다음 단계와 증거를 남겨 열린 상태로 유지하며, 세션이 끝났다는 이유로 완료로 표기하지 마세요.
 
-Initial empty-repository bootstrap and explicitly authorized documentation-only maintenance may be committed directly to main; do not use this exception for routine runtime implementation.
+초기 빈 저장소 부트스트랩 및 명시적으로 승인된 문서 전용 유지보수는 `main` 직접 커밋이 허용될 수 있으나, 일상적인 런타임 구현에 이 예외를 사용하지 마세요.
 
-## 5. Human bug reports and feature requests
+## 5. 사람 버그 리포트 및 기능 요청
 
-GitHub Issues are the owner-to-agent task channel. Check open issues regularly at slice boundaries. For a bug, reproduce it (prefer a minimal seed/action trace or test), identify the violated contract, fix and verify. For a feature, translate the request into acceptance criteria and choose a reasonable implementation, maintaining product goals. Related work may be split into multiple dependent PRs; keep the issue open until the requested scope is actually resolved.
+GitHub Issues는 오너-에이전트 간 작업 채널입니다. 슬라이스 경계마다 열린 이슈를 정기적으로 확인하세요. 버그의 경우(가능하면 최소 시드/행동 트레이스 또는 테스트로) 재현하고, 위반된 계약을 식별한 뒤 수정 및 검증합니다. 기능 요청은 완료 기준으로 번역하고 제품 목표를 유지하는 합리적 구현을 선택합니다. 관련 작업은 여러 의존 PR로 나눌 수 있으며, 요청된 범위가 실제로 해결될 때까지 이슈를 열어 둡니다.
 
-Follow the same vertical-slice PR workflow. After successful merge and verification, post an issue comment summarizing the original problem/request, how it was addressed, PR/commit links, tests or playtest evidence and any limitations. Only then close the issue as completed. Avoid automatic closing keywords in PRs when they would close the issue before this summary. If declined, duplicate or blocked, explain the disposition and link relevant work; do not close as completed without evidence. Do not close partially resolved issues.
+동일한 수직 슬라이스 PR 워크플로를 따릅니다. 병합과 검증이 성공적으로 끝나면 원래 문제/요청, 해결 방법, PR/커밋 링크, 테스트 또는 플레이테스트 증거 및 제약 사항을 요약한 이슈 코멘트를 남긴 뒤에만 완료(completed) 상태로 이슈를 닫습니다. PR 본문에서 이 요약 이전에 이슈가 닫히게 만드는 자동 종료 키워드 사용을 피하세요. 거절, 중복 또는 차단된 경우 처리 사유를 설명하고 관련 작업을 연결하며 증거 없이 완료로 닫지 마세요. 부분 해결된 이슈를 닫지 마세요.
 
-## 6. Autonomous judgment and handoff
+## 6. 자율적 판단 및 핸드오프
 
-Default to action: humans are not sitting at the terminal. Make the most reasonable decision under ambiguity, favoring simple reversible changes consistent with the project. Record materially important assumptions and tradeoffs in the PR and update the appropriate contract. Investigate using repository history, tests, headless play and documentation rather than requesting confirmation for routine decisions. Continue unblocked work if a dependency cannot be resolved.
+기본은 실행입니다: 사람이 터미널 앞에 앉아 있지 않습니다. 모호함 속에서는 프로젝트와 일치하는 단순하고 되돌릴 수 있는 변경을 우선해 가장 합리적인 결정을 내리세요. 중요한 가정과 트레이드오프는 PR에 기록하고 해당 계약을 갱신합니다. 일상적인 결정에 확인을 요청하기보다 저장소 이력, 테스트, 헤드리스 플레이, 문서를 통해 조사하세요. 의존성을 해결할 수 없으면 차단되지 않은 다른 작업을 이어갑니다.
 
-Escalate only when truly necessary (e.g. credentials, irreversible destructive actions, licensing uncertainty for a required asset, major product direction conflict, or mandatory approval). Never circumvent access controls, expose secrets, make external paid commitments or discard unrelated work. Explain what was tried, what remains blocked, and the next concrete step; do not pretend success.
+정말 필요한 경우(예: 자격 증명, 되돌릴 수 없는 파괴적 작업, 필수 애셋의 라이선스 불확실성, 주요 제품 방향 충돌, 필수 승인)에만 에스컬레이션하세요. 접근 제어를 우회하거나 비밀을 노출하거나 외부 유료 약정을 하거나 관련 없는 작업을 버리지 마세요. 무엇을 시도했고 무엇이 차단되어 있으며 다음 구체적 단계가 무엇인지 설명하고, 성공한 척하지 마세요.
 
-A new agent should be able to resume from main, the current proposal/specs, open issues and WIP PRs without relying on private chat history. Keep this handoff trail compact and accurate.
+새로운 에이전트가 비공개 채팅 기록에 의존하지 않고 `main`, 최신 제안서/스펙, 열린 이슈, WIP PR만으로 작업을 이어받을 수 있어야 합니다. 이 핸드오프 흔적을 간결하고 정확하게 유지하세요.
 
-## 7. Definition of done
+## 7. 완료의 정의 (Definition of Done)
 
-A slice is done when the scoped user-visible or engineering outcome works, acceptance criteria and relevant invariants are met, appropriate validation was actually performed, code and docs agree, provenance is recorded if applicable, and the PR is merged (or the precise merge blocker is recorded). For human issues, also post the resolution comment before closing. The number of features, tests, commits or lines is never the measure of success.
+범위에 포함된 사용자 가시적 결과 또는 엔지니어링 결과가 동작하고, 완료 기준과 관련 불변식이 충족되며, 적절한 검증이 실제로 수행되었고, 코드와 문서가 일치하며, 해당 시 출처가 기록되었고, PR이 병합되었을 때(또는 정확한 병합 차단 사유가 기록되었을 때) 슬라이스가 완료됩니다. 사람 이슈의 경우 닫기 전에 해결 요약 코멘트도 게시해야 합니다. 기능 수, 테스트 수, 커밋 수, 코드 줄 수는 성공의 척도가 아닙니다.
