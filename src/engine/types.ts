@@ -181,15 +181,8 @@ export interface ObservedBossSnapshot {
   readonly maxHp: number;
 }
 
-/** 액터 종류 */
-export type ActorKind =
-  | 'player'
-  | 'goblin'
-  | 'goblin_archer'
-  | 'orc'
-  | 'skeleton'
-  | 'skeleton_mage'
-  | 'abyss_warden';
+/** 액터 종류 (content/base/enemies.yaml 정의 기반) */
+export type ActorKind = 'player' | (string & {});
 
 /** 층별 바이옴 */
 export type BiomeKind = 'crypt' | 'fungal_cavern' | 'obsidian_sanctum';

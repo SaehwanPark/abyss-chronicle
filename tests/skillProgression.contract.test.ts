@@ -24,7 +24,7 @@ describe('Campaign C: 레벨별 스킬 학습 · 4슬롯 장착 계약', () => {
       pos: { x: base.player.pos.x + 1, y: base.player.pos.y },
       hp: 1,
       maxHp: 1,
-      xpValue: 250,
+      xpValue: 100,
     };
     const rigged: GameState = {
       ...base,
@@ -64,20 +64,20 @@ describe('Campaign C: 레벨별 스킬 학습 · 4슬롯 장착 계약', () => {
     const turnBefore = waitRes.state.turn;
     const learn1 = stepGame(
       waitRes.state,
-      { type: 'learn_skill', skillId: 'holy_smite' },
+      { type: 'learn_skill', skillId: 'whirlwind' },
       content,
     );
     expect(learn1.ok).toBe(true);
     if (!learn1.ok) return;
     expect(learn1.state.turn).toBe(turnBefore);
-    expect(learn1.state.player.learnedSkills).toContain('holy_smite');
+    expect(learn1.state.player.learnedSkills).toContain('whirlwind');
     expect(learn1.state.player.skills).toHaveLength(4);
     expect(learn1.state.player.pendingSkillChoices?.length).toBe(1);
 
     // 중복 학습 거부
     const dupLearn = stepGame(
       learn1.state,
-      { type: 'learn_skill', skillId: 'holy_smite' },
+      { type: 'learn_skill', skillId: 'whirlwind' },
       content,
     );
     expect(dupLearn.ok).toBe(false);
@@ -88,12 +88,12 @@ describe('Campaign C: 레벨별 스킬 학습 · 4슬롯 장착 계약', () => {
     // 두 번째 학습 (4슬롯이 이미 가득 찼으므로 learnedSkills에만 추가되고 활성 4슬롯은 유지)
     const learn2 = stepGame(
       learn1.state,
-      { type: 'learn_skill', skillId: 'firebolt' },
+      { type: 'learn_skill', skillId: 'war_cry' },
       content,
     );
     expect(learn2.ok).toBe(true);
     if (!learn2.ok) return;
-    expect(learn2.state.player.learnedSkills).toContain('firebolt');
+    expect(learn2.state.player.learnedSkills).toContain('war_cry');
     expect(learn2.state.player.skills).toHaveLength(4);
     expect(learn2.state.player.pendingSkillChoices).toHaveLength(0);
 

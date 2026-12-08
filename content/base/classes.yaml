@@ -18,12 +18,20 @@ classes:
     skillProgression:
       - level: 2
         choices:
-          - holy_smite
-          - poison_dart
+          - whirlwind
+          - shield_throw
       - level: 4
         choices:
-          - firebolt
-          - flame_nova
+          - war_cry
+          - holy_smite
+      - level: 7
+        choices:
+          - execute_strike
+          - judgment_hammer
+      - level: 10
+        choices:
+          - radiant_strike
+          - sanctuary_aegis
 
   - id: pyromancer
     name: 화염 술사
@@ -43,12 +51,20 @@ classes:
     skillProgression:
       - level: 2
         choices:
-          - holy_smite
-          - poison_dart
+          - ember_lance
+          - arcane_barrier
       - level: 4
         choices:
-          - shield_bash
-          - cleave_strike
+          - cinder_storm
+          - poison_dart
+      - level: 7
+        choices:
+          - inferno_blast
+          - judgment_hammer
+      - level: 10
+        choices:
+          - divine_renewal
+          - sanctuary_aegis
 
   - id: rogue
     name: 독살자
@@ -69,12 +85,20 @@ classes:
     skillProgression:
       - level: 2
         choices:
-          - iron_guard
-          - firebolt
+          - viper_fang
+          - crippling_shot
       - level: 4
         choices:
-          - holy_smite
-          - flame_nova
+          - iron_guard
+          - shadow_ambush
+      - level: 7
+        choices:
+          - acid_flask
+          - whirlwind
+      - level: 10
+        choices:
+          - execute_strike
+          - war_cry
 
   - id: paladin
     name: 성기사
@@ -94,9 +118,17 @@ classes:
     skillProgression:
       - level: 2
         choices:
-          - cleave_strike
-          - firebolt
+          - radiant_strike
+          - sanctuary_aegis
       - level: 4
         choices:
-          - poison_dart
-          - flame_nova
+          - judgment_hammer
+          - cleave_strike
+      - level: 7
+        choices:
+          - divine_renewal
+          - whirlwind
+      - level: 10
+        choices:
+          - execute_strike
+          - war_cry

@@ -4,7 +4,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 [한국어 README](README.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md) · [Content authoring](docs/CONTENT_AUTHORING.md) · [Asset provenance](docs/ASSET_PROVENANCE.md)
 
-**Status: v1.1.0 (Post-MVP Polish).** Full playable release featuring verified DCSS 32×32 CC0 tileset, turn-by-turn continuous movement & combat animations, level-up full recovery, 4 classes, 3 biomes, YAML-driven skills/statuses/scenarios/encounters, Web Audio SFX, minimap, browser save/resume, and headless CLI/MCP/playtest tooling.
+**Status: v1.2.0-dev (Deep Campaign Expansion).** Features verified DCSS 32×32 CC0 tileset (49 PNGs), 3-zone 12-floor `deep_campaign` alongside short scenarios, 4 classes with level-based skill progression and 4 active slots, seeded equipment affixes & unique boss rewards, dungeon shops & gold economy, elite/boss telegraphed attacks & boss HP HUD, run history / TOP 10 / Morgue, and headless CLI/MCP/playtest tooling.
 
 ## Build and Play
 

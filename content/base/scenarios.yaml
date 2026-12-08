@@ -31,6 +31,13 @@ scenarios:
       - blood_shrine
       - captive_alchemist
       - cursed_cache
+      - abandoned_forge
+      - spore_altar
+      - wounded_scout
+      - fungal_spring
+      - obsidian_anvil
+      - dark_obelisk
+      - forgotten_reliquary
     zones:
       - id: forgotten_crypt
         name: "1구역: 잊힌 납골당"
@@ -42,8 +49,15 @@ scenarios:
         roomSizeRange: [4, 7]
         enemyBudget: 7
         hazardBudget: 3
+        enemyPool:
+          - goblin
+          - goblin_archer
+          - skeleton
+          - shield_bearer
+          - wraith
+          - necromancer
         bossFloor: 4
-        bossEnemyId: abyss_warden
+        bossEnemyId: crypt_guardian
         gateSealedUntilBossDefeated: true
       - id: fungal_cavern
         name: "2구역: 포자 동굴"
@@ -55,8 +69,14 @@ scenarios:
         roomSizeRange: [5, 8]
         enemyBudget: 9
         hazardBudget: 4
+        enemyPool:
+          - spider
+          - poison_mushroom
+          - slime
+          - cave_archer
+          - spore_beast
         bossFloor: 8
-        bossEnemyId: abyss_warden
+        bossEnemyId: fungal_queen
         gateSealedUntilBossDefeated: true
       - id: obsidian_sanctum
         name: "3구역: 흑요석 성소"
@@ -68,8 +88,15 @@ scenarios:
         roomSizeRange: [5, 9]
         enemyBudget: 11
         hazardBudget: 5
+        enemyPool:
+          - orc
+          - skeleton_mage
+          - cultist
+          - fire_elemental
+          - obsidian_knight
+          - abyss_fiend
         bossFloor: 12
-        bossEnemyId: abyss_warden
+        bossEnemyId: abyss_overlord
         gateSealedUntilBossDefeated: true
 
 encounters:
@@ -127,6 +154,139 @@ encounters:
         xpReward: 25
       - id: ignore
         label: "위험을 피한다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: abandoned_forge
+    name: "버려진 대장간"
+    description: "식어가는 화로 옆에 정교한 창이 놓여 있습니다."
+    targetFloor: 4
+    choices:
+      - id: claim_spear
+        label: "강철 창을 회수한다 (스태미나 -3, 강철 창 획득)"
+        hpCost: 0
+        staminaCost: 3
+        grantItemIds:
+          - steel_spear
+        xpReward: 25
+      - id: ignore
+        label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: spore_altar
+    name: "포자 제단"
+    description: "발광하는 포자 제단입니다. 독기를 견디면 영약을 얻을 수 있습니다."
+    targetFloor: 5
+    choices:
+      - id: drink_spore
+        label: "포자 정수를 받는다 (중독 2턴, 상급 치유 물약 획득)"
+        hpCost: 0
+        staminaCost: 0
+        inflictStatusId: poisoned
+        inflictStatusDuration: 2
+        grantItemIds:
+          - greater_healing_potion
+        xpReward: 30
+      - id: ignore
+        label: "물러난다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: wounded_scout
+    name: "부상당한 정찰병"
+    description: "동굴 구석에 쓰러진 정찰병이 약초를 청합니다."
+    targetFloor: 6
+    choices:
+      - id: share_aid
+        label: "응급 처치한다 (스태미나 -4, 정화의 두루마리 획득)"
+        hpCost: 0
+        staminaCost: 4
+        grantItemIds:
+          - scroll_of_purification
+        xpReward: 35
+      - id: ignore
+        label: "그냥 지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: fungal_spring
+    name: "발광 샘물"
+    description: "맑은 샘물이 독성 동굴 한가운데 솟아오릅니다."
+    targetFloor: 7
+    choices:
+      - id: gather_water
+        label: "샘물을 담는다 (활력의 영약 획득)"
+        hpCost: 0
+        staminaCost: 2
+        grantItemIds:
+          - elixir_of_vigor
+        xpReward: 35
+      - id: ignore
+        label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: obsidian_anvil
+    name: "흑요석 모루"
+    description: "화염 기운이 감도는 검은 모루입니다. 피를 바쳐 무기를 달굴 수 있습니다."
+    targetFloor: 9
+    choices:
+      - id: temper
+        label: "피로 달군다 (HP -8, 공격력 +2, 흑요석 검 획득)"
+        hpCost: 8
+        staminaCost: 0
+        attackBonus: 2
+        grantItemIds:
+          - obsidian_blade
+        xpReward: 45
+      - id: ignore
+        label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: dark_obelisk
+    name: "어둠의 오벨리스크"
+    description: "고대 룬이 새겨진 비석입니다. 마력을 공명시키면 방어가 단단해집니다."
+    targetFloor: 10
+    choices:
+      - id: resonate
+        label: "공명한다 (화상 2턴, 철벽 5턴, 활력의 영약 획득)"
+        hpCost: 0
+        staminaCost: 0
+        inflictStatusId: burning
+        inflictStatusDuration: 2
+        grantStatusId: shielded
+        grantStatusDuration: 5
+        grantItemIds:
+          - elixir_of_vigor
+        xpReward: 50
+      - id: ignore
+        label: "물러난다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: forgotten_reliquary
+    name: "잊힌 성물함"
+    description: "성소 최심부 직전에 놓인 검은 성물함입니다."
+    targetFloor: 11
+    choices:
+      - id: open_box
+        label: "성물함을 연다 (HP -6, 흑요석 판금 획득)"
+        hpCost: 6
+        staminaCost: 0
+        grantItemIds:
+          - obsidian_plate
+        xpReward: 55
+      - id: ignore
+        label: "지나간다"
         hpCost: 0
         staminaCost: 0
         xpReward: 0
