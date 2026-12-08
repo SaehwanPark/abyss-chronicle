@@ -211,6 +211,9 @@ export interface DungeonMap {
 export interface FloorState {
   readonly depth: number;
   readonly biome: BiomeKind;
+  readonly zoneId?: string | undefined;
+  readonly zoneName?: string | undefined;
+  readonly gateBossId?: string | undefined;
   readonly map: DungeonMap;
   readonly enemies: readonly Actor[];
   readonly groundItems: readonly GroundItem[];
@@ -395,6 +398,7 @@ export type RejectionReason =
   | 'out_of_range'
   | 'no_line_of_sight'
   | 'objective_incomplete'
+  | 'gate_sealed'
   | 'no_encounter_here'
   | 'invalid_command';
 

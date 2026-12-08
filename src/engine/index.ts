@@ -1,5 +1,10 @@
 export { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
-export { generateFloor, type GeneratedFloor } from './mapgen.ts';
+export {
+  generateFloor,
+  MapGenerationError,
+  type FloorGenProfile,
+  type GeneratedFloor,
+} from './mapgen.ts';
 export { directionBetween, findPath } from './pathfinding.ts';
 export {
   buildRunRecord,

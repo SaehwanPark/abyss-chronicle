@@ -156,6 +156,9 @@ const FloorEncounterSchema = z.object({
 const FloorStateSchema = z.object({
   depth: z.number().int().min(1),
   biome: z.enum(['crypt', 'fungal_cavern', 'obsidian_sanctum']),
+  zoneId: z.string().optional(),
+  zoneName: z.string().optional(),
+  gateBossId: z.string().optional(),
   map: z.object({
     width: z.number().int().min(1),
     height: z.number().int().min(1),

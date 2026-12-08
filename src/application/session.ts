@@ -87,6 +87,9 @@ export interface PlayerObservation {
   readonly classId: string;
   readonly className: string;
   readonly biome: BiomeKind;
+  readonly zoneId?: string | undefined;
+  readonly zoneName?: string | undefined;
+  readonly gateSealed: boolean;
   readonly scenarioId: string;
   readonly scenarioName: string;
   readonly relicRequired: boolean;
@@ -393,6 +396,12 @@ export function projectObservation(
     classId: state.classId,
     className: state.className,
     biome: floor.biome,
+    zoneId: floor.zoneId,
+    zoneName: floor.zoneName,
+    gateSealed: Boolean(
+      floor.gateBossId &&
+        floor.enemies.some((e) => e.hp > 0 && e.id === floor.gateBossId),
+    ),
     scenarioId: state.scenarioId,
     scenarioName: state.scenarioName,
     relicRequired: state.relicRequired,

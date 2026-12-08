@@ -166,7 +166,8 @@ export function createNewRun(
   const scenario = content.scenarios.get(scenarioId);
   const classDef = content.classes.get(classId);
   const totalFloors = totalFloorsOverride ?? scenario?.totalFloors ?? 3;
-  const relicRequired = Boolean(scenario && totalFloors >= scenario.relicFloor);
+  const relicRequired =
+    scenario?.relicRequired ?? Boolean(scenario && totalFloors >= scenario.relicFloor);
   const relicFloor = scenario?.relicFloor ?? totalFloors;
   const encounterIds = scenario?.encounterIds ?? [];
 
@@ -174,9 +175,26 @@ export function createNewRun(
   const floors: FloorState[] = [];
 
   for (let depth = 1; depth <= totalFloors; depth += 1) {
+    const zone = scenario?.zones?.find(
+      (z) => depth >= z.floorRange[0] && depth <= z.floorRange[1],
+    );
     const placeRelic = relicRequired && depth === relicFloor;
-    const bossId =
-      depth === relicFloor && totalFloors >= 2 ? scenario?.bossEnemyId : undefined;
+    const bossId = zone
+      ? zone.bossFloor === depth
+        ? zone.bossEnemyId
+        : undefined
+      : depth === relicFloor && totalFloors >= 2
+        ? scenario?.bossEnemyId
+        : undefined;
+    const profile = zone
+      ? {
+          targetRooms: zone.targetRooms,
+          roomSizeRange: zone.roomSizeRange,
+          enemyBudget: zone.enemyBudget,
+          hazardBudget: zone.hazardBudget,
+          enemyPool: zone.enemyPool,
+        }
+      : undefined;
     const generated = generateFloor(
       rng,
       content,
@@ -185,11 +203,20 @@ export function createNewRun(
       placeRelic,
       encounterIds,
       bossId,
+      zone?.mapWidth ?? 32,
+      zone?.mapHeight ?? 22,
+      profile,
     );
     rng = generated.nextRng;
     floors.push({
       depth,
-      biome: biomeForDepth(depth),
+      biome: zone?.biome ?? biomeForDepth(depth),
+      zoneId: zone?.id,
+      zoneName: zone?.name,
+      gateBossId:
+        zone?.gateSealedUntilBossDefeated && generated.bossActorId
+          ? generated.bossActorId
+          : undefined,
       map: generated.map,
       enemies: generated.enemies,
       groundItems: generated.groundItems,
@@ -623,7 +650,17 @@ export function stepGame(
     player = { ...player, hp: player.hp + healed };
     turnEvents.push({ type: 'rested', actorId: player.id, healed });
   } else if (action.type === 'use_exit' || action.type === 'descend') {
+    const gateSealed = Boolean(
+      floor.gateBossId &&
+        enemies.some((e) => e.hp > 0 && e.id === floor.gateBossId),
+    );
     if (floor.map.exitPos && sameCoord(player.pos, floor.map.exitPos)) {
+      if (gateSealed) {
+        return reject(
+          'gate_sealed',
+          '구역 보스를 처치해야 최종 탈출 관문이 열립니다!',
+        );
+      }
       if (state.relicRequired && !relicCollected) {
         return reject(
           'objective_incomplete',
@@ -647,6 +684,12 @@ export function stepGame(
       floor.map.stairsDownPos &&
       sameCoord(player.pos, floor.map.stairsDownPos)
     ) {
+      if (gateSealed) {
+        return reject(
+          'gate_sealed',
+          '구역 보스를 처치해야 다음 구역으로 내려가는 관문이 열립니다!',
+        );
+      }
       const nextFloor = state.floors[state.currentFloor];
       const destPos = nextFloor?.map.stairsUpPos ?? nextFloor?.map.startPos;
       if (!nextFloor || !destPos) {
