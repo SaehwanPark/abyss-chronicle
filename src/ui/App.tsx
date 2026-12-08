@@ -31,9 +31,11 @@ import {
   cycleExamineCursor,
   cycleTargetCursor,
   describeTileAt,
+  ENCOUNTER_MODE_HINTS,
   EXAMINE_MODE_HINTS,
   getExamineTargets,
   getInitialTargetCursor,
+  INVENTORY_MODE_HINTS,
   LEVEL_MAP_MODE_HINTS,
   moveCursorInBounds,
   PLAY_MODE_HINTS,
@@ -42,6 +44,10 @@ import {
   validateTargetCursor,
   type InteractionMode,
 } from './inputMode.ts';
+import { CharacterModal } from './CharacterModal.tsx';
+import { EncounterModal } from './EncounterModal.tsx';
+import { GameMenuModal } from './GameMenuModal.tsx';
+import { InventoryModal } from './InventoryModal.tsx';
 import { LevelMapModal } from './LevelMapModal.tsx';
 import { Minimap } from './Minimap.tsx';
 
@@ -596,10 +602,109 @@ export function App() {
             transitionMode({ kind: 'play' });
             setStatusMessage('전체 지도를 닫았습니다 (0턴).');
           } else if (
+            mode.kind === 'inventory' ||
+            mode.kind === 'encounter' ||
+            mode.kind === 'character' ||
+            mode.kind === 'menu'
+          ) {
+            transitionMode({ kind: 'play' });
+            setStatusMessage('창을 닫았습니다 (0턴).');
+          } else if (
             autoCursorRef.current !== null ||
             queuedActionRef.current !== null
           ) {
             cancelAutoAction('자동 행동을 취소했습니다.');
+          }
+          break;
+        case 'open_inventory':
+          transitionMode({
+            kind: 'inventory',
+            selectedItemId: observation.player.inventory[0]?.id,
+          });
+          break;
+        case 'open_encounter':
+          if (!observation.encounterHere) {
+            setStatusMessage('현재 위치에 상호작용할 조우가 없습니다 (0턴).');
+            break;
+          }
+          transitionMode({
+            kind: 'encounter',
+            selectedChoiceId: observation.encounterChoicesHere[0]?.id,
+          });
+          break;
+        case 'open_character':
+          transitionMode({ kind: 'character' });
+          break;
+        case 'open_menu':
+          transitionMode({ kind: 'menu' });
+          break;
+        case 'modal_nav':
+          if (mode.kind === 'inventory') {
+            const items = observation.player.inventory;
+            if (items.length === 0) break;
+            const curIdx = Math.max(
+              0,
+              items.findIndex((i) => i.id === mode.selectedItemId),
+            );
+            const nextIdx =
+              (curIdx + intent.delta + items.length) % items.length;
+            transitionMode({ ...mode, selectedItemId: items[nextIdx]!.id });
+          } else if (mode.kind === 'encounter') {
+            const choices = observation.encounterChoicesHere;
+            if (choices.length === 0) break;
+            const curIdx = Math.max(
+              0,
+              choices.findIndex((c) => c.id === mode.selectedChoiceId),
+            );
+            const nextIdx =
+              (curIdx + intent.delta + choices.length) % choices.length;
+            transitionMode({ ...mode, selectedChoiceId: choices[nextIdx]!.id });
+          }
+          break;
+        case 'modal_select_index':
+          if (mode.kind === 'inventory') {
+            const item = observation.player.inventory[intent.index];
+            if (item) {
+              transitionMode({ ...mode, selectedItemId: item.id });
+            }
+          } else if (mode.kind === 'encounter') {
+            const choice = observation.encounterChoicesHere[intent.index];
+            if (choice) {
+              transitionMode({ ...mode, selectedChoiceId: choice.id });
+            }
+          }
+          break;
+        case 'modal_confirm':
+          if (mode.kind === 'inventory') {
+            const items = observation.player.inventory;
+            const item =
+              items.find((i) => i.id === mode.selectedItemId) ?? items[0];
+            if (!item) {
+              setStatusMessage('가방이 비어 있습니다.');
+              break;
+            }
+            dispatchAction(
+              item.kind === 'consumable'
+                ? { type: 'use_item', itemId: item.id }
+                : { type: 'equip_item', itemId: item.id },
+            );
+          } else if (mode.kind === 'encounter') {
+            const choices = observation.encounterChoicesHere;
+            const choice =
+              choices.find((c) => c.id === mode.selectedChoiceId) ?? choices[0];
+            if (choice) {
+              dispatchAction({ type: 'interact', choiceId: choice.id });
+            }
+          }
+          break;
+        case 'modal_drop':
+          if (mode.kind === 'inventory') {
+            const items = observation.player.inventory;
+            const item =
+              items.find((i) => i.id === mode.selectedItemId) ?? items[0];
+            if (item) {
+              dispatchAction({ type: 'drop_item', itemId: item.id });
+            }
           }
           break;
         case 'open_examine': {
@@ -755,62 +860,20 @@ export function App() {
           <span className="floor-badge">
             지하 {observation.currentFloor} / {observation.totalFloors}층
           </span>
+          <span className="goal-badge">
+            {observation.relicRequired
+              ? observation.relicCollected
+                ? `${observation.relicName} 회수 완료 → 탈출`
+                : `${observation.relicName} 회수 → 탈출`
+              : `${observation.scenarioName}`}
+          </span>
         </div>
-        <form
-          className="seed-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleNewRun(seedInput);
-          }}
-        >
-          <label htmlFor="class-select">직업</label>
-          <select
-            id="class-select"
-            value={selectedClassId}
-            onChange={(e) => setSelectedClassId(e.target.value)}
-          >
-            {classList.map((cls) => (
-              <option key={cls.id} value={cls.id}>
-                {cls.name}
-              </option>
-            ))}
-          </select>
-          <label htmlFor="scenario-select">시나리오</label>
-          <select
-            id="scenario-select"
-            value={selectedScenarioId}
-            onChange={(e) => setSelectedScenarioId(e.target.value)}
-          >
-            {scenarioList.map((sc) => (
-              <option key={sc.id} value={sc.id}>
-                {sc.name}
-              </option>
-            ))}
-          </select>
-          <label htmlFor="seed-input">시드</label>
-          <input
-            id="seed-input"
-            type="text"
-            value={seedInput}
-            onChange={(e) => setSeedInput(e.target.value)}
-          />
-          <button type="submit">새 런</button>
+        <div className="top-actions">
           <button
             type="button"
-            onClick={() =>
-              handleNewRun(`abyss-${Math.floor(Math.random() * 10000)}`)
-            }
+            onClick={() => transitionMode({ kind: 'menu' })}
           >
-            무작위
-          </button>
-          <button type="button" onClick={handleSave}>
-            저장
-          </button>
-          <button type="button" onClick={handleLoad}>
-            불러오기
-          </button>
-          <button type="button" onClick={toggleMute} aria-pressed={muted}>
-            {muted ? '음소거됨' : '소리 켜짐'}
+            메뉴 (M)
           </button>
           <button
             ref={helpBtnRef}
@@ -819,7 +882,7 @@ export function App() {
           >
             도움말 (?)
           </button>
-        </form>
+        </div>
       </header>
 
       <main className="game-layout">
@@ -861,11 +924,79 @@ export function App() {
             onPresentationComplete={handlePresentationComplete}
           />
           <div className="viewport-footer">
-            <span>
-              {hoverInfo ?? '타일 위에 마우스를 올리면 정보를 표시합니다.'}
+            <span className="hover-desc">
+              {hoverInfo ?? '타일 위에 마우스를 올리거나 [x]로 관찰하세요.'}
             </span>
+            <div className="context-actions">
+              <button
+                type="button"
+                disabled={observation.status !== 'playing'}
+                onClick={handleAutoExplore}
+              >
+                탐색 (O)
+              </button>
+              <button
+                type="button"
+                disabled={
+                  observation.status !== 'playing' ||
+                  observation.visibleEnemies.length > 0 ||
+                  observation.player.hp >= observation.player.maxHp
+                }
+                onClick={handleRest}
+              >
+                휴식 (R)
+              </button>
+              <button
+                type="button"
+                disabled={
+                  observation.status !== 'playing' ||
+                  (observation.itemsHere.length === 0 && !observation.relicHere)
+                }
+                className={
+                  observation.itemsHere.length > 0 || observation.relicHere
+                    ? 'highlight-btn'
+                    : ''
+                }
+                onClick={() => dispatchAction({ type: 'pickup' })}
+              >
+                {observation.relicHere ? '유물 (G)' : '줍기 (G)'}
+              </button>
+              {observation.encounterHere && (
+                <button
+                  type="button"
+                  className="highlight-btn"
+                  disabled={observation.status !== 'playing'}
+                  onClick={() =>
+                    transitionMode({
+                      kind: 'encounter',
+                      selectedChoiceId: observation.encounterChoicesHere[0]?.id,
+                    })
+                  }
+                >
+                  조우 (F)
+                </button>
+              )}
+              {(observation.onStairs === 'down' ||
+                observation.onStairs === 'exit') && (
+                <button
+                  type="button"
+                  className="highlight-btn"
+                  disabled={observation.status !== 'playing'}
+                  onClick={() => dispatchAction({ type: 'descend' })}
+                >
+                  {observation.onStairs === 'exit' ? '탈출 (>)' : '하강 (>)'}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={observation.status !== 'playing'}
+                onClick={() => dispatchAction({ type: 'wait' })}
+              >
+                대기 (Space)
+              </button>
+            </div>
             <div className="anim-controls">
-              <span>애니메이션:</span>
+              <span>속도:</span>
               {(['normal', 'fast', 'instant'] as const).map((speed) => (
                 <button
                   key={speed}
@@ -886,56 +1017,8 @@ export function App() {
 
         <aside className="hud-panel">
           <div className="hud-card">
-            <h2>미니맵</h2>
-            <Minimap observation={observation} cameraBounds={cameraBounds} />
-          </div>
-
-          <div className="hud-card">
-            <h2>시나리오 목표</h2>
-            <p className="muted" style={{ marginBottom: 6 }}>
-              {observation.scenarioName}
-            </p>
-            {observation.relicRequired && (
-              <div className="stat-row">
-                <span>
-                  {observation.relicCollected ? '☑' : '☐'} {observation.relicName} 회수
-                </span>
-                <strong>{observation.relicCollected ? '완료' : '지하 3층'}</strong>
-              </div>
-            )}
-            <div className="stat-row">
-              <span>{observation.status === 'victory' ? '☑' : '☐'} 탈출 계단 생환</span>
-              <strong>{observation.status === 'victory' ? '완료' : '진행 중'}</strong>
-            </div>
-          </div>
-
-          {observation.encounterHere && (
-            <div className="hud-card" style={{ borderColor: 'var(--accent)' }}>
-              <h2>조우: {observation.encounterHere.name}</h2>
-              <p className="muted" style={{ marginBottom: 8 }}>
-                {observation.encounterHere.description}
-              </p>
-              <div className="skill-list">
-                {observation.encounterChoicesHere.map((ch) => (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    className="highlight-btn"
-                    disabled={observation.status !== 'playing'}
-                    onClick={() =>
-                      dispatchAction({ type: 'interact', choiceId: ch.id })
-                    }
-                  >
-                    {ch.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="hud-card">
             <h2>
-              {observation.className} (Lv.{observation.player.level})
+              {observation.className} Lv.{observation.player.level}
             </h2>
             <div className="stat-row">
               <span>체력 (HP)</span>
@@ -954,15 +1037,10 @@ export function App() {
               </strong>
             </div>
             <div className="stat-row">
-              <span>공격 / 방어</span>
+              <span>공격 / 방어 · XP</span>
               <strong>
-                {observation.effectiveAttack} / {observation.effectiveDefense}
-              </strong>
-            </div>
-            <div className="stat-row">
-              <span>경험치 (XP)</span>
-              <strong>
-                {observation.player.xp} / {observation.player.nextLevelXp}
+                {observation.effectiveAttack}/{observation.effectiveDefense} ·{' '}
+                {observation.player.xp}/{observation.player.nextLevelXp}
               </strong>
             </div>
             {observation.player.statuses.length > 0 && (
@@ -978,7 +1056,24 @@ export function App() {
           </div>
 
           <div className="hud-card">
-            <h2>스킬 (단축키 1~4)</h2>
+            <h2>미니맵 · 목표</h2>
+            <Minimap observation={observation} cameraBounds={cameraBounds} />
+            {observation.relicRequired && (
+              <div className="stat-row" style={{ marginTop: 8 }}>
+                <span>
+                  {observation.relicCollected ? '☑' : '☐'} {observation.relicName}
+                </span>
+                <strong>{observation.relicCollected ? '회수 완료' : '미회수'}</strong>
+              </div>
+            )}
+            <div className="stat-row">
+              <span>{observation.status === 'victory' ? '☑' : '☐'} 탈출 계단 생환</span>
+              <strong>{observation.status === 'victory' ? '완료' : '진행 중'}</strong>
+            </div>
+          </div>
+
+          <div className="hud-card">
+            <h2>스킬 (1~4)</h2>
             <div className="skill-list">
               {observation.skills.map((skill, idx) => (
                 <button
@@ -1007,152 +1102,162 @@ export function App() {
           </div>
 
           <div className="hud-card">
-            <h2>행동 제어</h2>
-            <div className="action-buttons">
-              <button
-                type="button"
-                disabled={observation.status !== 'playing'}
-                onClick={handleAutoExplore}
-              >
-                자동 탐색 (O)
-              </button>
-              <button
-                type="button"
-                disabled={
-                  observation.status !== 'playing' ||
-                  observation.visibleEnemies.length > 0 ||
-                  observation.player.hp >= observation.player.maxHp
-                }
-                onClick={handleRest}
-              >
-                휴식 (R)
-              </button>
-              <button
-                type="button"
-                disabled={observation.status !== 'playing'}
-                onClick={() => dispatchAction({ type: 'wait' })}
-              >
-                대기 (Space)
-              </button>
-              <button
-                type="button"
-                disabled={
-                  observation.status !== 'playing' ||
-                  (observation.itemsHere.length === 0 && !observation.relicHere)
-                }
-                className={
-                  observation.itemsHere.length > 0 || observation.relicHere
-                    ? 'highlight-btn'
-                    : ''
-                }
-                onClick={() => dispatchAction({ type: 'pickup' })}
-              >
-                {observation.relicHere ? '유물 회수 (G)' : '줍기 (G)'}
-              </button>
-              {(observation.onStairs === 'down' ||
-                observation.onStairs === 'exit') && (
-                <button
-                  type="button"
-                  className="highlight-btn"
-                  disabled={observation.status !== 'playing'}
-                  onClick={() => dispatchAction({ type: 'descend' })}
-                >
-                  {observation.onStairs === 'exit'
-                    ? '던전 탈출 (>)'
-                    : '아래층으로 (>)'}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="hud-card">
-            <h2>가방 ({observation.player.inventory.length}/12)</h2>
-            {observation.player.inventory.length === 0 ? (
-              <p className="muted">가방이 비어 있습니다.</p>
-            ) : (
-              <ul className="inventory-list">
-                {observation.player.inventory.map((item) => (
-                  <li key={item.id}>
-                    <span title={item.description}>{item.name}</span>
-                    <div className="inv-actions">
-                      <button
-                        type="button"
-                        disabled={observation.status !== 'playing'}
-                        onClick={() =>
-                          dispatchAction(
-                            item.kind === 'consumable'
-                              ? { type: 'use_item', itemId: item.id }
-                              : { type: 'equip_item', itemId: item.id },
-                          )
-                        }
-                      >
-                        {item.kind === 'consumable' ? '사용' : '장착'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={observation.status !== 'playing'}
-                        onClick={() =>
-                          dispatchAction({ type: 'drop_item', itemId: item.id })
-                        }
-                      >
-                        버리기
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="hud-card">
             <h2>시야 내 적 ({observation.visibleEnemies.length})</h2>
             {observation.visibleEnemies.length === 0 ? (
-              <p className="muted">현재 시야에 적이 없습니다.</p>
+              <p className="muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+                현재 시야에 적이 없습니다.
+              </p>
             ) : (
-              <ul className="enemy-list">
-                {observation.visibleEnemies.map((enemy) => {
-                  const isTargeted =
-                    mode.kind === 'target' && sameCoord(enemy.pos, mode.cursor);
-                  return (
-                    <li
-                      key={enemy.id}
-                      onClick={() => {
-                        if (mode.kind === 'target') {
-                          confirmTargetAt(enemy.pos);
-                        }
-                      }}
-                      style={{
-                        cursor: mode.kind === 'target' ? 'crosshair' : 'default',
-                        outline: isTargeted ? '1px solid var(--accent)' : undefined,
-                        background: isTargeted
-                          ? 'rgba(136, 192, 208, 0.16)'
-                          : undefined,
-                      }}
-                    >
-                      <span>
-                        {isTargeted ? '▶ ' : ''}
-                        {enemy.name}
-                      </span>
-                      <span>
-                        HP {enemy.hp}/{enemy.maxHp}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+              <>
+                <ul className="enemy-list">
+                  {observation.visibleEnemies.slice(0, 4).map((enemy) => {
+                    const isTargeted =
+                      mode.kind === 'target' &&
+                      sameCoord(enemy.pos, mode.cursor);
+                    return (
+                      <li
+                        key={enemy.id}
+                        onClick={() => {
+                          if (mode.kind === 'target') {
+                            confirmTargetAt(enemy.pos);
+                          }
+                        }}
+                        style={{
+                          cursor: mode.kind === 'target' ? 'crosshair' : 'default',
+                          outline: isTargeted
+                            ? '1px solid var(--accent)'
+                            : undefined,
+                          background: isTargeted
+                            ? 'rgba(136, 192, 208, 0.16)'
+                            : undefined,
+                        }}
+                      >
+                        <span>
+                          {isTargeted ? '▶ ' : ''}
+                          {enemy.name}
+                        </span>
+                        <span>
+                          HP {enemy.hp}/{enemy.maxHp}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {observation.visibleEnemies.length > 4 && (
+                  <div className="muted" style={{ fontSize: '0.8rem', marginTop: 4 }}>
+                    +{observation.visibleEnemies.length - 4}명 더 있음 ([x]로 확인)
+                  </div>
+                )}
+              </>
             )}
+          </div>
+
+          <div className="hud-card quick-panel-row">
+            <button
+              type="button"
+              onClick={() =>
+                transitionMode({
+                  kind: 'inventory',
+                  selectedItemId: observation.player.inventory[0]?.id,
+                })
+              }
+            >
+              [I] 가방 ({observation.player.inventory.length}/12)
+            </button>
+            <button
+              type="button"
+              onClick={() => transitionMode({ kind: 'character' })}
+            >
+              [V] 상세
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                transitionMode({
+                  kind: 'level_map',
+                  cursor: observation.player.pos,
+                })
+              }
+            >
+              [X] 지도
+            </button>
           </div>
 
           <div className="hud-card log-card">
-            <h2>전투 및 탐색 기록</h2>
+            <h2>최근 기록</h2>
             <ul className="event-log">
-              {[...observation.recentEvents].reverse().map((ev, idx) => (
+              {[...observation.recentEvents].slice(-6).reverse().map((ev, idx) => (
                 <li key={`${observation.turn}-${idx}`}>{formatEvent(ev)}</li>
               ))}
             </ul>
           </div>
         </aside>
       </main>
+
+      {mode.kind === 'inventory' && (
+        <InventoryModal
+          observation={observation}
+          selectedItemId={mode.selectedItemId}
+          onSelectItem={(itemId) =>
+            transitionMode({ kind: 'inventory', selectedItemId: itemId })
+          }
+          onUseOrEquip={(item) =>
+            dispatchAction(
+              item.kind === 'consumable'
+                ? { type: 'use_item', itemId: item.id }
+                : { type: 'equip_item', itemId: item.id },
+            )
+          }
+          onDrop={(item) =>
+            dispatchAction({ type: 'drop_item', itemId: item.id })
+          }
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'encounter' && (
+        <EncounterModal
+          observation={observation}
+          selectedChoiceId={mode.selectedChoiceId}
+          onSelectChoice={(choiceId) =>
+            transitionMode({ kind: 'encounter', selectedChoiceId: choiceId })
+          }
+          onConfirmChoice={(choiceId) =>
+            dispatchAction({ type: 'interact', choiceId })
+          }
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'character' && (
+        <CharacterModal
+          observation={observation}
+          contentPack={contentPack}
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'menu' && (
+        <GameMenuModal
+          observation={observation}
+          classList={classList}
+          scenarioList={scenarioList}
+          selectedClassId={selectedClassId}
+          selectedScenarioId={selectedScenarioId}
+          seedInput={seedInput}
+          animationSpeed={animationSpeed}
+          muted={muted}
+          onChangeClassId={setSelectedClassId}
+          onChangeScenarioId={setSelectedScenarioId}
+          onChangeSeedInput={setSeedInput}
+          onStartNewRun={(nextSeed) => handleNewRun(nextSeed)}
+          onSave={handleSave}
+          onLoad={handleLoad}
+          onChangeAnimationSpeed={setAnimationSpeed}
+          onToggleMute={toggleMute}
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
 
       {mode.kind === 'level_map' && (
         <LevelMapModal
@@ -1189,7 +1294,11 @@ export function App() {
                     ? '관찰 모드 도움말'
                     : mode.returnMode.kind === 'level_map'
                       ? '전체 지도 도움말'
-                      : '굴마실 플레이 가이드'}
+                      : mode.returnMode.kind === 'inventory'
+                        ? '가방 도움말'
+                        : mode.returnMode.kind === 'encounter'
+                          ? '조우 도움말'
+                          : '굴마실 플레이 가이드'}
               </h2>
               <button
                 ref={closeHelpBtnRef}
@@ -1206,7 +1315,11 @@ export function App() {
                   ? EXAMINE_MODE_HINTS
                   : mode.returnMode.kind === 'level_map'
                     ? LEVEL_MAP_MODE_HINTS
-                    : PLAY_MODE_HINTS
+                    : mode.returnMode.kind === 'inventory'
+                      ? INVENTORY_MODE_HINTS
+                      : mode.returnMode.kind === 'encounter'
+                        ? ENCOUNTER_MODE_HINTS
+                        : PLAY_MODE_HINTS
               ).map((hint) => (
                 <li key={hint.keys}>
                   <code>{hint.keys}</code> — {hint.label}

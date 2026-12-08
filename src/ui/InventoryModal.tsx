@@ -1,0 +1,160 @@
+import { useEffect, useRef } from 'react';
+import type { PlayerObservation } from '../application/session.ts';
+import type { ItemInstance } from '../engine/index.ts';
+
+interface InventoryModalProps {
+  readonly observation: PlayerObservation;
+  readonly selectedItemId?: string | undefined;
+  readonly onSelectItem: (itemId: string) => void;
+  readonly onUseOrEquip: (item: ItemInstance) => void;
+  readonly onDrop: (item: ItemInstance) => void;
+  readonly onClose: () => void;
+}
+
+const KIND_LABELS: Record<ItemInstance['kind'], string> = {
+  consumable: '소모품',
+  weapon: '무기',
+  armor: '방어구',
+};
+
+function formatItemComparison(
+  item: ItemInstance,
+  observation: PlayerObservation,
+): string {
+  if (item.kind === 'weapon') {
+    const bonus = item.attackBonus ?? 0;
+    const current = observation.player.equippedWeapon?.attackBonus ?? 0;
+    const diff = bonus - current;
+    const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
+    return `공격 +${bonus} (현재 대비 ${diffStr})`;
+  }
+  if (item.kind === 'armor') {
+    const bonus = item.defenseBonus ?? 0;
+    const current = observation.player.equippedArmor?.defenseBonus ?? 0;
+    const diff = bonus - current;
+    const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
+    return `방어 +${bonus} (현재 대비 ${diffStr})`;
+  }
+  if (item.healAmount && item.healAmount > 0) {
+    return `체력 +${item.healAmount} 회복`;
+  }
+  return item.description;
+}
+
+export function InventoryModal({
+  observation,
+  selectedItemId,
+  onSelectItem,
+  onUseOrEquip,
+  onDrop,
+  onClose,
+}: InventoryModalProps) {
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const items = observation.player.inventory;
+  const activeItem =
+    items.find((i) => i.id === selectedItemId) ?? items[0] ?? null;
+
+  useEffect(() => {
+    closeBtnRef.current?.focus();
+  }, []);
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="inventory-modal-title"
+      onClick={onClose}
+    >
+      <div
+        className="modal-card inventory-modal"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <h2 id="inventory-modal-title">
+            가방 ({items.length}/12) · [I / Esc 닫기]
+          </h2>
+          <button ref={closeBtnRef} type="button" onClick={onClose}>
+            닫기 (Esc)
+          </button>
+        </div>
+
+        <div className="equipped-summary">
+          <div>
+            <span className="muted">장착 무기:</span>{' '}
+            <strong>
+              {observation.player.equippedWeapon
+                ? `${observation.player.equippedWeapon.name} (공격 +${observation.player.equippedWeapon.attackBonus ?? 0})`
+                : '없음'}
+            </strong>
+          </div>
+          <div>
+            <span className="muted">장착 방어구:</span>{' '}
+            <strong>
+              {observation.player.equippedArmor
+                ? `${observation.player.equippedArmor.name} (방어 +${observation.player.equippedArmor.defenseBonus ?? 0})`
+                : '없음'}
+            </strong>
+          </div>
+        </div>
+
+        {items.length === 0 ? (
+          <p className="muted" style={{ padding: '12px 0' }}>
+            가방이 비어 있습니다. 바닥의 아이템 위에서 [G] 키로 주울 수 있습니다.
+          </p>
+        ) : (
+          <ul className="modal-item-list" role="listbox" aria-label="가방 아이템">
+            {items.map((item, idx) => {
+              const letter = String.fromCharCode(97 + idx);
+              const isSelected = activeItem?.id === item.id;
+              return (
+                <li
+                  key={item.id}
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`modal-item-row ${isSelected ? 'selected' : ''}`}
+                  onClick={() => onSelectItem(item.id)}
+                >
+                  <div className="modal-item-main">
+                    <span className="slot-letter">[{letter}]</span>
+                    <strong>{item.name}</strong>
+                    <span className="kind-badge">{KIND_LABELS[item.kind]}</span>
+                  </div>
+                  <div className="muted" style={{ fontSize: '0.82rem' }}>
+                    {formatItemComparison(item, observation)}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {activeItem && (
+          <div className="modal-action-bar">
+            <div className="muted" style={{ fontSize: '0.82rem' }}>
+              {activeItem.description}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                disabled={observation.status !== 'playing'}
+                onClick={() => onUseOrEquip(activeItem)}
+              >
+                {activeItem.kind === 'consumable'
+                  ? '사용 (Enter)'
+                  : '장착 (Enter)'}
+              </button>
+              <button
+                type="button"
+                disabled={observation.status !== 'playing'}
+                onClick={() => onDrop(activeItem)}
+              >
+                버리기 (Del)
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

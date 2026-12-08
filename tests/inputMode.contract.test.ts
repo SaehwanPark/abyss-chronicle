@@ -112,6 +112,36 @@ describe('UI 입력 모드 및 타겟팅 계약 (#23)', () => {
       event: { code: 'Enter', key: 'Enter', targetTagName: 'BUTTON' },
       expectedKind: 'none',
     },
+    {
+      name: 'play 모드에서 I는 가방 열기',
+      mode: { kind: 'play' },
+      event: { code: 'KeyI', key: 'i' },
+      expectedKind: 'open_inventory',
+    },
+    {
+      name: 'inventory 모드에서 a키는 선택만 수행하고 확정하지 않음',
+      mode: { kind: 'inventory' },
+      event: { code: 'KeyA', key: 'a' },
+      expectedKind: 'modal_select_index',
+    },
+    {
+      name: 'inventory 모드에서 Enter는 사용/장착 확정',
+      mode: { kind: 'inventory' },
+      event: { code: 'Enter', key: 'Enter' },
+      expectedKind: 'modal_confirm',
+    },
+    {
+      name: 'inventory 모드에서 Delete는 버리기',
+      mode: { kind: 'inventory' },
+      event: { code: 'Delete', key: 'Delete' },
+      expectedKind: 'modal_drop',
+    },
+    {
+      name: 'play 모드에서 V/M/F는 각각 상세/메뉴/조우 열기',
+      mode: { kind: 'play' },
+      event: { code: 'KeyV', key: 'v' },
+      expectedKind: 'open_character',
+    },
   ])('$name', ({ mode, event, expectedKind }) => {
     const intent = resolveKeyIntent(mode, makeKey(event));
     expect(intent.kind).toBe(expectedKind);
