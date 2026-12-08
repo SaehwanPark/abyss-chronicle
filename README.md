@@ -4,7 +4,7 @@
 
 [English README](README.en.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md) · [콘텐츠 저작 가이드](docs/CONTENT_AUTHORING.md) · [애셋 출처](docs/ASSET_PROVENANCE.md)
 
-**현재 상태: v1.1.0 (Post-MVP Polish).** 검증된 DCSS 32×32 CC0 타일셋, 턴별 연속 이동 및 전투 애니메이션, 레벨업 HP/MP/STA 완전 회복, 4종 직업, 3종 바이옴, YAML 기반 스킬/상태 이상/시나리오/선택적 조우, Web Audio 효과음, 미니맵, 브라우저 저장/불러오기 및 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
+**현재 상태: v1.2.0-dev (심층 캠페인 확장).** 검증된 DCSS 32×32 CC0 타일셋(49 PNG), 3구역 12층 캠페인(`deep_campaign`) 및 기존 단기 시나리오, 4직업(레벨별 스킬 학습·4슬롯 장착), 랜덤 접두/접미 장비·고유 보스 보상, 던전 내 상점·골드 경제, 정예/보스 예고 공격 및 HP HUD, 탐험 기록·TOP 10·Morgue, 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
 
 ## 실행 및 테스트
 

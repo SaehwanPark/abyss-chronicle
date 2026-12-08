@@ -127,3 +127,281 @@ skills:
         powerMultiplier: 1.25
       - type: heal
         amount: 4
+
+  # 전사 확장 스킬
+  - id: whirlwind
+    name: 회전 강타
+    description: 인접한 적에게 강력한 1.6배 물리 일격을 가하고 밀쳐냅니다.
+    target: adjacent_enemy
+    range: 1
+    requiresLos: true
+    cost:
+      stamina: 5
+      mana: 0
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        powerMultiplier: 1.6
+      - type: knockback
+        distance: 1
+  - id: shield_throw
+    name: 방패 투척
+    description: 중거리 적에게 방패를 던져 피해를 주고 기절시킵니다.
+    target: ranged_enemy
+    range: 4
+    requiresLos: true
+    cost:
+      stamina: 4
+      mana: 0
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        flatDamage: 6
+      - type: apply_status
+        statusId: stunned
+        duration: 1
+        probability: 0.75
+  - id: war_cry
+    name: 전투의 함성
+    description: 기세를 끌어올려 방어 상태를 얻고 체력을 5 회복합니다.
+    target: self
+    range: 0
+    requiresLos: false
+    cost:
+      stamina: 4
+      mana: 0
+    cooldown: 4
+    effects:
+      - type: apply_status
+        statusId: shielded
+        duration: 4
+        probability: 1.0
+      - type: heal
+        amount: 5
+  - id: execute_strike
+    name: 처형 일격
+    description: 인접한 적에게 2.0배의 치명적인 물리 일격을 가합니다.
+    target: adjacent_enemy
+    range: 1
+    requiresLos: true
+    cost:
+      stamina: 7
+      mana: 0
+    cooldown: 4
+    effects:
+      - type: damage
+        damageType: physical
+        powerMultiplier: 2.0
+
+  # 화염 술사 확장 스킬
+  - id: ember_lance
+    name: 불꽃 창
+    description: 긴 사거리로 날카로운 화염 창을 발사합니다.
+    target: ranged_enemy
+    range: 6
+    requiresLos: true
+    cost:
+      stamina: 0
+      mana: 5
+    cooldown: 2
+    effects:
+      - type: damage
+        damageType: fire
+        flatDamage: 10
+      - type: apply_status
+        statusId: burning
+        duration: 2
+        probability: 0.5
+  - id: cinder_storm
+    name: 잿빛 폭풍
+    description: 시야 내 적을 화염으로 강타하고 밀쳐내며 화상을 입힙니다.
+    target: ranged_enemy
+    range: 4
+    requiresLos: true
+    cost:
+      stamina: 0
+      mana: 6
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: fire
+        flatDamage: 9
+      - type: knockback
+        distance: 1
+      - type: apply_status
+        statusId: burning
+        duration: 3
+        probability: 0.85
+  - id: arcane_barrier
+    name: 비전 방벽
+    description: 마력으로 방어막을 형성하고 체력을 6 회복합니다.
+    target: self
+    range: 0
+    requiresLos: false
+    cost:
+      stamina: 0
+      mana: 5
+    cooldown: 4
+    effects:
+      - type: apply_status
+        statusId: shielded
+        duration: 4
+        probability: 1.0
+      - type: heal
+        amount: 6
+  - id: inferno_blast
+    name: 업화 폭발
+    description: 막대한 마나를 소모해 시야 내 적에게 15 화염 피해와 확정 화상을 입힙니다.
+    target: ranged_enemy
+    range: 5
+    requiresLos: true
+    cost:
+      stamina: 0
+      mana: 8
+    cooldown: 4
+    effects:
+      - type: damage
+        damageType: fire
+        flatDamage: 15
+      - type: apply_status
+        statusId: burning
+        duration: 4
+        probability: 1.0
+
+  # 독살자 확장 스킬
+  - id: viper_fang
+    name: 독사 송곳니
+    description: 인접한 적을 베어 1.3배 피해와 확정 중독을 입힙니다.
+    target: adjacent_enemy
+    range: 1
+    requiresLos: true
+    cost:
+      stamina: 3
+      mana: 0
+    cooldown: 2
+    effects:
+      - type: damage
+        damageType: physical
+        powerMultiplier: 1.3
+      - type: apply_status
+        statusId: poisoned
+        duration: 4
+        probability: 1.0
+  - id: crippling_shot
+    name: 제압 사격
+    description: 원거리 적을 쏴 피해를 주고 높은 확률로 기절시킵니다.
+    target: ranged_enemy
+    range: 5
+    requiresLos: true
+    cost:
+      stamina: 4
+      mana: 0
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        flatDamage: 6
+      - type: apply_status
+        statusId: stunned
+        duration: 1
+        probability: 0.8
+  - id: shadow_ambush
+    name: 급소 기습
+    description: 인접한 적의 약점을 찔러 1.8배 물리 피해를 입힙니다.
+    target: adjacent_enemy
+    range: 1
+    requiresLos: true
+    cost:
+      stamina: 5
+      mana: 0
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        powerMultiplier: 1.8
+  - id: acid_flask
+    name: 부식성 독병
+    description: 원거리 적에게 부식성 독병을 던져 피해와 장기 중독을 입힙니다.
+    target: ranged_enemy
+    range: 4
+    requiresLos: true
+    cost:
+      stamina: 3
+      mana: 3
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        flatDamage: 8
+      - type: apply_status
+        statusId: poisoned
+        duration: 5
+        probability: 1.0
+
+  # 성기사 확장 스킬
+  - id: radiant_strike
+    name: 빛의 일격
+    description: 인접한 적을 강타하며 자신의 체력을 6 회복합니다.
+    target: adjacent_enemy
+    range: 1
+    requiresLos: true
+    cost:
+      stamina: 3
+      mana: 3
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        powerMultiplier: 1.4
+      - type: heal
+        amount: 6
+  - id: sanctuary_aegis
+    name: 성역의 방패
+    description: 견고한 신성 방어막을 두르고 체력을 8 회복합니다.
+    target: self
+    range: 0
+    requiresLos: false
+    cost:
+      stamina: 2
+      mana: 4
+    cooldown: 4
+    effects:
+      - type: apply_status
+        statusId: shielded
+        duration: 4
+        probability: 1.0
+      - type: heal
+        amount: 8
+  - id: judgment_hammer
+    name: 심판의 철퇴
+    description: 중거리 적에게 신성한 철퇴를 내려쳐 피해와 기절을 입힙니다.
+    target: ranged_enemy
+    range: 3
+    requiresLos: true
+    cost:
+      stamina: 3
+      mana: 4
+    cooldown: 3
+    effects:
+      - type: damage
+        damageType: physical
+        flatDamage: 9
+      - type: apply_status
+        statusId: stunned
+        duration: 1
+        probability: 0.75
+  - id: divine_renewal
+    name: 신성한 재생
+    description: 마나를 집중해 즉시 체력을 14 회복합니다.
+    target: self
+    range: 0
+    requiresLos: false
+    cost:
+      stamina: 0
+      mana: 6
+    cooldown: 5
+    effects:
+      - type: heal
+        amount: 14

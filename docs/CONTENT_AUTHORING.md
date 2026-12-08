@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | `content/base/statuses.yaml` | 상태 이상 | 고유 `id`, 행동 차단 여부, 턴당 피해, 방어 보너스 |
 | `content/base/skills.yaml` | 액티브 스킬 | `apply_status`의 `statusId` 실존 여부, `self` 타겟에 `knockback` 금지 |
-| `content/base/enemies.yaml` | 적 및 보스 | 고유 `id`, `inflictStatusId` 실존 여부, 근접/원거리 스탯 |
-| `content/base/items.yaml` | 소비/장비 아이템 | 고유 `id`, 분류(`consumable` \| `weapon` \| `armor`), 최소 층 |
-| `content/base/classes.yaml` | 플레이어 직업 | `skillIds` 및 `startingItemIds` 참조 무결성 |
-| `content/base/scenarios.yaml` | 시나리오 및 조우 | `relicFloor <= totalFloors`, `bossEnemyId` / `encounterIds` / 보상 아이템 참조 무결성 |
+| `content/base/enemies.yaml` | 적 및 보스 | 고유 `id`, `role`/`summonEnemyId`/`bossRewardIds`/`inflictStatusId` 참조 무결성 |
+| `content/base/items.yaml` | 소비/장비·옵션 | 고유 `id`, `affixes` 접두/접미 호환성·상호 배제 그룹, `onHitStatusId` 참조 무결성 |
+| `content/base/classes.yaml` | 플레이어 직업 | `skillIds`, `skillProgression`(중복 레벨 금지), `startingItemIds` 참조 무결성 |
+| `content/base/scenarios.yaml` | 시나리오·구역·조우 | `zones` 연속/중복/누락 층 검증, `relicFloor <= totalFloors`, `bossEnemyId`/`encounterIds` 참조 |
 
 ## 2. 검증 및 테스트 방법
 

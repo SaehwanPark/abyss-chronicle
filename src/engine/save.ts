@@ -108,15 +108,7 @@ const ObservedBossSchema = z.object({
 
 const ActorSchema = z.object({
   id: z.string(),
-  kind: z.enum([
-    'player',
-    'goblin',
-    'goblin_archer',
-    'orc',
-    'skeleton',
-    'skeleton_mage',
-    'abyss_warden',
-  ]),
+  kind: z.string().min(1),
   name: z.string(),
   pos: CoordSchema,
   hp: z.number().int().min(0),

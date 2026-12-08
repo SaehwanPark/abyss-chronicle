@@ -1,5 +1,6 @@
 version: 1
 enemies:
+  # 1구역: 잊힌 납골당 (1~4층)
   - id: goblin
     name: 고블린
     maxHp: 10
@@ -10,6 +11,7 @@ enemies:
     minDepth: 1
     rangedRange: 0
     rangedDamage: 0
+    role: melee
   - id: goblin_archer
     name: 고블린 궁수
     maxHp: 9
@@ -20,38 +22,248 @@ enemies:
     minDepth: 1
     rangedRange: 4
     rangedDamage: 3
-  - id: orc
-    name: 오크 전사
+    role: ranged
+  - id: skeleton
+    name: 해골 병사
     maxHp: 16
     attack: 5
     defense: 1
-    fovRadius: 6
-    xpValue: 20
-    minDepth: 2
-    rangedRange: 0
-    rangedDamage: 0
-  - id: skeleton
-    name: 해골 병사
-    maxHp: 20
-    attack: 6
-    defense: 2
     fovRadius: 7
-    xpValue: 30
+    xpValue: 22
     minDepth: 2
     rangedRange: 0
     rangedDamage: 0
-  - id: skeleton_mage
-    name: 해골 마법사
-    maxHp: 15
+    role: melee
+  - id: shield_bearer
+    name: 납골당 방패병
+    maxHp: 20
+    attack: 4
+    defense: 3
+    fovRadius: 6
+    xpValue: 25
+    minDepth: 2
+    rangedRange: 0
+    rangedDamage: 0
+    role: melee
+  - id: wraith
+    name: 망령
+    maxHp: 14
+    attack: 6
+    defense: 1
+    fovRadius: 8
+    xpValue: 28
+    minDepth: 3
+    rangedRange: 0
+    rangedDamage: 0
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 7
+    telegraphRadius: 0
+  - id: necromancer
+    name: 강령술사
+    maxHp: 18
     attack: 3
     defense: 1
     fovRadius: 7
-    xpValue: 35
+    xpValue: 34
+    minDepth: 3
+    rangedRange: 4
+    rangedDamage: 4
+    role: summoner
+    summonEnemyId: skeleton
+  - id: crypt_guardian
+    name: 납골당 파수꾼
+    maxHp: 46
+    attack: 7
+    defense: 3
+    fovRadius: 8
+    xpValue: 90
+    minDepth: 99
+    rangedRange: 0
+    rangedDamage: 0
+    isBoss: true
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 10
+    telegraphRadius: 1
+    bossRewardIds:
+      - guardian_halberd
+      - crypt_bulwark
+      - soul_lantern
+
+  # 2구역: 포자 동굴 (5~8층)
+  - id: spider
+    name: 동굴 거미
+    maxHp: 18
+    attack: 6
+    defense: 1
+    fovRadius: 7
+    xpValue: 32
+    minDepth: 5
+    rangedRange: 2
+    rangedDamage: 4
+    inflictStatusId: poisoned
+    inflictDuration: 2
+    role: melee
+  - id: poison_mushroom
+    name: 독버섯 군체
+    maxHp: 22
+    attack: 4
+    defense: 2
+    fovRadius: 6
+    xpValue: 36
+    minDepth: 5
+    rangedRange: 3
+    rangedDamage: 5
+    inflictStatusId: poisoned
+    inflictDuration: 3
+    role: area_control
+    telegraphCooldown: 3
+    telegraphDamage: 7
+    telegraphRadius: 1
+  - id: slime
+    name: 부식성 슬라임
+    maxHp: 28
+    attack: 6
+    defense: 2
+    fovRadius: 5
+    xpValue: 38
+    minDepth: 5
+    rangedRange: 0
+    rangedDamage: 0
+    role: melee
+  - id: cave_archer
+    name: 포자 궁수
+    maxHp: 19
+    attack: 4
+    defense: 1
+    fovRadius: 8
+    xpValue: 40
+    minDepth: 6
+    rangedRange: 5
+    rangedDamage: 6
+    inflictStatusId: poisoned
+    inflictDuration: 2
+    role: ranged
+  - id: spore_beast
+    name: 포자 야수
+    maxHp: 26
+    attack: 8
+    defense: 2
+    fovRadius: 7
+    xpValue: 46
+    minDepth: 6
+    rangedRange: 0
+    rangedDamage: 0
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 10
+    telegraphRadius: 0
+  - id: fungal_queen
+    name: 균사의 여왕
+    maxHp: 64
+    attack: 8
+    defense: 3
+    fovRadius: 8
+    xpValue: 130
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 6
+    inflictStatusId: poisoned
+    inflictDuration: 3
+    isBoss: true
+    role: area_control
+    summonEnemyId: spider
+    telegraphCooldown: 3
+    telegraphDamage: 12
+    telegraphRadius: 1
+    bossRewardIds:
+      - queen_venom_fang
+      - sporeguard_mantle
+      - mycelium_staff
+
+  # 3구역: 흑요석 성소 (9~12층)
+  - id: orc
+    name: 오크 전사
+    maxHp: 24
+    attack: 8
+    defense: 2
+    fovRadius: 6
+    xpValue: 45
+    minDepth: 2
+    rangedRange: 0
+    rangedDamage: 0
+    role: melee
+  - id: skeleton_mage
+    name: 해골 마법사
+    maxHp: 22
+    attack: 4
+    defense: 1
+    fovRadius: 7
+    xpValue: 48
     minDepth: 3
     rangedRange: 5
-    rangedDamage: 5
+    rangedDamage: 7
     inflictStatusId: burning
     inflictDuration: 2
+    role: ranged
+  - id: cultist
+    name: 이교도 사제
+    maxHp: 26
+    attack: 5
+    defense: 2
+    fovRadius: 8
+    xpValue: 54
+    minDepth: 9
+    rangedRange: 5
+    rangedDamage: 7
+    inflictStatusId: burning
+    inflictDuration: 2
+    role: summoner
+    summonEnemyId: skeleton
+  - id: fire_elemental
+    name: 화염 정령
+    maxHp: 30
+    attack: 8
+    defense: 2
+    fovRadius: 7
+    xpValue: 58
+    minDepth: 9
+    rangedRange: 4
+    rangedDamage: 7
+    inflictStatusId: burning
+    inflictDuration: 3
+    role: area_control
+    telegraphCooldown: 3
+    telegraphDamage: 10
+    telegraphRadius: 1
+  - id: obsidian_knight
+    name: 흑요석 기사
+    maxHp: 36
+    attack: 10
+    defense: 4
+    fovRadius: 7
+    xpValue: 66
+    minDepth: 10
+    rangedRange: 0
+    rangedDamage: 0
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 12
+    telegraphRadius: 0
+  - id: abyss_fiend
+    name: 심연 악마
+    maxHp: 34
+    attack: 10
+    defense: 3
+    fovRadius: 8
+    xpValue: 70
+    minDepth: 10
+    rangedRange: 4
+    rangedDamage: 8
+    inflictStatusId: burning
+    inflictDuration: 2
+    role: ranged
   - id: abyss_warden
     name: 심연의 감시자
     maxHp: 38
@@ -69,6 +281,28 @@ enemies:
     summonEnemyId: skeleton
     telegraphCooldown: 3
     telegraphDamage: 10
+    telegraphRadius: 1
+    bossRewardIds:
+      - warden_ember_blade
+      - warden_aegis
+      - abyssal_focus_staff
+  - id: abyss_overlord
+    name: 심연의 지배자
+    maxHp: 82
+    attack: 10
+    defense: 4
+    fovRadius: 8
+    xpValue: 180
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 7
+    inflictStatusId: burning
+    inflictDuration: 2
+    isBoss: true
+    role: area_control
+    summonEnemyId: skeleton
+    telegraphCooldown: 3
+    telegraphDamage: 14
     telegraphRadius: 1
     bossRewardIds:
       - warden_ember_blade
