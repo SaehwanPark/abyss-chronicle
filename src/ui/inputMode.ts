@@ -1,0 +1,332 @@
+import type { ObservedSkill, PlayerObservation } from '../application/session.ts';
+
+type ObservedEnemy = PlayerObservation['visibleEnemies'][number];
+import {
+  chebyshevDistance,
+  DIRECTION_DELTAS,
+  sameCoord,
+  type Coord,
+  type Direction,
+  type GameAction,
+} from '../engine/index.ts';
+
+/**
+ * UI 상호작용 모드를 명시적으로 표현하는 discriminated union.
+ * 독립 boolean 조합 대신 단일 상태로 현재 입력 해석과 복귀 경로를 결정한다.
+ */
+export type InteractionMode =
+  | { readonly kind: 'play' }
+  | { readonly kind: 'target'; readonly skillId: string; readonly cursor: Coord }
+  | { readonly kind: 'help'; readonly returnMode: InteractionMode };
+
+export interface KeyInputEvent {
+  readonly code: string;
+  readonly key: string;
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly repeat: boolean;
+  readonly isComposing?: boolean;
+  readonly keyCode?: number;
+  readonly targetTagName?: string | null;
+}
+
+export type UiIntent =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'game_action'; readonly action: GameAction }
+  | { readonly kind: 'auto_explore' }
+  | { readonly kind: 'rest' }
+  | { readonly kind: 'activate_skill'; readonly slotIndex: number }
+  | { readonly kind: 'move_cursor'; readonly dir: Direction }
+  | { readonly kind: 'cycle_target'; readonly delta: 1 | -1 }
+  | { readonly kind: 'confirm_target' }
+  | { readonly kind: 'cancel' }
+  | { readonly kind: 'open_help' }
+  | { readonly kind: 'close_help' };
+
+export interface TargetCandidate {
+  readonly enemy: ObservedEnemy;
+  readonly distance: number;
+}
+
+export const KEY_TO_DIRECTION: Record<string, Direction> = {
+  ArrowUp: 'n',
+  KeyW: 'n',
+  KeyK: 'n',
+  Numpad8: 'n',
+  ArrowDown: 's',
+  KeyS: 's',
+  KeyJ: 's',
+  Numpad2: 's',
+  ArrowLeft: 'w',
+  KeyA: 'w',
+  KeyH: 'w',
+  Numpad4: 'w',
+  ArrowRight: 'e',
+  KeyD: 'e',
+  KeyL: 'e',
+  Numpad6: 'e',
+  KeyQ: 'nw',
+  KeyY: 'nw',
+  Numpad7: 'nw',
+  KeyE: 'ne',
+  KeyU: 'ne',
+  Numpad9: 'ne',
+  KeyZ: 'sw',
+  KeyB: 'sw',
+  Numpad1: 'sw',
+  KeyC: 'se',
+  KeyN: 'se',
+  Numpad3: 'se',
+};
+
+export interface CommandHint {
+  readonly keys: string;
+  readonly label: string;
+}
+
+export const PLAY_MODE_HINTS: readonly CommandHint[] = [
+  { keys: '방향키 / WASD / Vi', label: '이동·근접 공격' },
+  { keys: '1~4', label: '스킬 사용' },
+  { keys: 'O / R / G', label: '자동 탐색 / 휴식 / 줍기' },
+  { keys: 'Space / .', label: '1턴 대기' },
+  { keys: 'Enter / > / <', label: '계단 이동·탈출' },
+  { keys: 'Esc', label: '자동 행동 취소' },
+  { keys: '?', label: '도움말' },
+];
+
+export const TARGET_MODE_HINTS: readonly CommandHint[] = [
+  { keys: '방향키 / WASD', label: '커서 이동 (0턴)' },
+  { keys: 'Tab / Shift+Tab', label: '유효 대상 순환' },
+  { keys: 'Enter / 클릭', label: '스킬 시전 확정' },
+  { keys: 'Esc', label: '타겟팅 취소 (0턴)' },
+  { keys: '?', label: '도움말' },
+];
+
+function isTextInputTag(tagName: string | null | undefined): boolean {
+  return tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT';
+}
+
+function isInteractiveButtonTag(tagName: string | null | undefined): boolean {
+  return tagName === 'BUTTON' || tagName === 'A';
+}
+
+/**
+ * IME 조합, 브라우저/OS 단축키(Ctrl/Meta/Alt), 텍스트 입력 필드를 필터링한다.
+ */
+export function shouldIgnoreKeyEvent(event: KeyInputEvent): boolean {
+  if (event.isComposing || event.keyCode === 229) return true;
+  if (event.ctrlKey || event.metaKey || event.altKey) return true;
+  if (isTextInputTag(event.targetTagName)) return true;
+  return false;
+}
+
+/**
+ * 현재 InteractionMode에 따라 키보드 이벤트를 순수 UI/게임 의도로 변환한다.
+ * repeat 키 입력은 이동 및 커서 이동에만 허용한다.
+ */
+export function resolveKeyIntent(
+  mode: InteractionMode,
+  event: KeyInputEvent,
+): UiIntent {
+  if (shouldIgnoreKeyEvent(event)) {
+    return { kind: 'none' };
+  }
+
+  const buttonFocused = isInteractiveButtonTag(event.targetTagName);
+
+  if (mode.kind === 'help') {
+    if (!event.repeat && (event.code === 'Escape' || event.key === '?')) {
+      return { kind: 'close_help' };
+    }
+    return { kind: 'none' };
+  }
+
+  if (mode.kind === 'target') {
+    if (!event.repeat && event.code === 'Escape') {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    if (!event.repeat && event.code === 'Tab') {
+      return { kind: 'cycle_target', delta: event.shiftKey ? -1 : 1 };
+    }
+    const dir = KEY_TO_DIRECTION[event.code];
+    if (dir) {
+      return { kind: 'move_cursor', dir };
+    }
+    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+      return { kind: 'confirm_target' };
+    }
+    return { kind: 'none' };
+  }
+
+  // mode.kind === 'play'
+  if (!event.repeat && event.code === 'Escape') {
+    return { kind: 'cancel' };
+  }
+  if (!event.repeat && event.key === '?') {
+    return { kind: 'open_help' };
+  }
+  if (
+    !event.repeat &&
+    (event.code === 'Digit1' ||
+      event.code === 'Digit2' ||
+      event.code === 'Digit3' ||
+      event.code === 'Digit4')
+  ) {
+    const slotIndex = Number(event.code.replace('Digit', '')) - 1;
+    return { kind: 'activate_skill', slotIndex };
+  }
+
+  const dir = KEY_TO_DIRECTION[event.code];
+  if (dir) {
+    return { kind: 'game_action', action: { type: 'move', dir } };
+  }
+
+  if (
+    !event.repeat &&
+    (event.code === 'Period' ||
+      event.code === 'Numpad5' ||
+      (event.code === 'Space' && !buttonFocused))
+  ) {
+    return { kind: 'game_action', action: { type: 'wait' } };
+  }
+
+  if (!event.repeat && event.code === 'KeyO') {
+    return { kind: 'auto_explore' };
+  }
+  if (!event.repeat && event.code === 'KeyR') {
+    return { kind: 'rest' };
+  }
+  if (!event.repeat && event.code === 'KeyG') {
+    return { kind: 'game_action', action: { type: 'pickup' } };
+  }
+  if (!event.repeat && event.key === '<') {
+    return { kind: 'game_action', action: { type: 'ascend' } };
+  }
+  if (
+    !event.repeat &&
+    (event.key === '>' || (event.code === 'Enter' && !buttonFocused))
+  ) {
+    return { kind: 'game_action', action: { type: 'descend' } };
+  }
+
+  return { kind: 'none' };
+}
+
+/**
+ * 현재 시야(FOV)와 사거리 내의 유효한 타겟 후보를 결정론적 순서(거리 → y → x → id)로 반환한다.
+ * PlayerObservation.visibleEnemies만 사용하므로 숨은 정보를 노출하지 않는다.
+ */
+export function getValidTargetCandidates(
+  obs: PlayerObservation,
+  skill: ObservedSkill,
+): TargetCandidate[] {
+  const candidates: TargetCandidate[] = [];
+  for (const enemy of obs.visibleEnemies) {
+    const distance = chebyshevDistance(obs.player.pos, enemy.pos);
+    if (distance > 0 && distance <= skill.range) {
+      candidates.push({ enemy, distance });
+    }
+  }
+  candidates.sort((a, b) => {
+    if (a.distance !== b.distance) return a.distance - b.distance;
+    if (a.enemy.pos.y !== b.enemy.pos.y) return a.enemy.pos.y - b.enemy.pos.y;
+    if (a.enemy.pos.x !== b.enemy.pos.x) return a.enemy.pos.x - b.enemy.pos.x;
+    return a.enemy.id.localeCompare(b.enemy.id);
+  });
+  return candidates;
+}
+
+/**
+ * 타겟팅 모드 진입 시 가장 가까운 유효 적을 기본 커서로 선택한다.
+ */
+export function getInitialTargetCursor(
+  obs: PlayerObservation,
+  skill: ObservedSkill,
+): { readonly cursor: Coord; readonly hasValidTarget: boolean } {
+  const candidates = getValidTargetCandidates(obs, skill);
+  if (candidates.length > 0) {
+    return { cursor: candidates[0]!.enemy.pos, hasValidTarget: true };
+  }
+  return { cursor: obs.player.pos, hasValidTarget: false };
+}
+
+/**
+ * 유효한 타겟 후보 사이를 Tab/Shift+Tab으로 순환한다.
+ */
+export function cycleTargetCursor(
+  obs: PlayerObservation,
+  skill: ObservedSkill,
+  currentCursor: Coord,
+  delta: 1 | -1,
+): Coord | null {
+  const candidates = getValidTargetCandidates(obs, skill);
+  if (candidates.length === 0) return null;
+  const idx = candidates.findIndex((c) => sameCoord(c.enemy.pos, currentCursor));
+  if (idx === -1) {
+    return delta === 1
+      ? candidates[0]!.enemy.pos
+      : candidates[candidates.length - 1]!.enemy.pos;
+  }
+  const nextIdx = (idx + delta + candidates.length) % candidates.length;
+  return candidates[nextIdx]!.enemy.pos;
+}
+
+/**
+ * 커서를 맵 경계 내에서 1칸 이동한다.
+ */
+export function moveCursorInBounds(
+  cursor: Coord,
+  dir: Direction,
+  mapWidth: number,
+  mapHeight: number,
+): Coord {
+  const d = DIRECTION_DELTAS[dir];
+  const nx = Math.max(0, Math.min(mapWidth - 1, cursor.x + d.x));
+  const ny = Math.max(0, Math.min(mapHeight - 1, cursor.y + d.y));
+  return { x: nx, y: ny };
+}
+
+/**
+ * 알려진 관찰 정보 기준으로 타겟 위치의 사전 유효성을 검사한다.
+ * 최종 판정은 항상 session/engine이 수행한다.
+ */
+export function validateTargetCursor(
+  obs: PlayerObservation,
+  skill: ObservedSkill,
+  cursor: Coord,
+):
+  | { readonly valid: true; readonly enemyId: string }
+  | { readonly valid: false; readonly reason: string } {
+  if (!skill.usableNow) {
+    return {
+      valid: false,
+      reason:
+        skill.cooldownRemaining > 0
+          ? `${skill.name}은(는) ${skill.cooldownRemaining}턴 후 사용 가능합니다.`
+          : `${skill.name}을(를) 사용할 자원이 부족합니다.`,
+    };
+  }
+  const dist = chebyshevDistance(obs.player.pos, cursor);
+  if (dist === 0) {
+    return { valid: false, reason: '자신이 아닌 대상을 선택하세요.' };
+  }
+  if (dist > skill.range) {
+    return {
+      valid: false,
+      reason: `사거리 밖입니다 (현재 거리: ${dist}, 최대 사거리: ${skill.range}).`,
+    };
+  }
+  if (!obs.visible[cursor.y]?.[cursor.x]) {
+    return { valid: false, reason: '시야 밖의 위치는 조준할 수 없습니다.' };
+  }
+  const enemy = obs.visibleEnemies.find((e) => sameCoord(e.pos, cursor));
+  if (!enemy) {
+    return { valid: false, reason: '선택한 타일에 적이 없습니다.' };
+  }
+  return { valid: true, enemyId: enemy.id };
+}

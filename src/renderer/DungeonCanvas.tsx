@@ -56,6 +56,9 @@ interface DungeonCanvasProps {
   readonly reducedMotion?: boolean;
   readonly previewPath: readonly Coord[];
   readonly hoverTile: Coord | null;
+  readonly targetCursor?: Coord | null;
+  readonly targetRange?: number | null;
+  readonly targetValid?: boolean;
   readonly animationSpeed: AnimationSpeed;
   readonly onTileClick: (coord: Coord) => void;
   readonly onTileHover: (coord: Coord | null) => void;
@@ -190,6 +193,9 @@ export function DungeonCanvas({
   reducedMotion = false,
   previewPath,
   hoverTile,
+  targetCursor = null,
+  targetRange = null,
+  targetValid = false,
   animationSpeed,
   onTileClick,
   onTileHover,
@@ -572,12 +578,32 @@ export function DungeonCanvas({
     }
   }, [observation, readyVersion]);
 
-  // 경로 미리보기 & 호버 하이라이트
+  // 경로 미리보기, 타겟팅 범위/커서 & 호버 하이라이트
   useEffect(() => {
     const pathLayer = pathLayerRef.current;
     if (readyVersion === 0 || !pathLayer) return;
 
     pathLayer.clear();
+
+    if (targetRange !== null && targetRange > 0) {
+      const origin = observation.player.pos;
+      const minX = Math.max(0, origin.x - targetRange);
+      const maxX = Math.min(observation.mapWidth - 1, origin.x + targetRange);
+      const minY = Math.max(0, origin.y - targetRange);
+      const maxY = Math.min(observation.mapHeight - 1, origin.y + targetRange);
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          if (x === origin.x && y === origin.y) continue;
+          if (!observation.visible[y]?.[x]) continue;
+          const tile = observation.tiles[y]?.[x];
+          if (!tile || tile === 'wall' || tile === 'unknown') continue;
+          pathLayer
+            .rect(x * TILE_SIZE + 1, y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2)
+            .fill({ color: 0x88c0d0, alpha: 0.14 });
+        }
+      }
+    }
+
     for (const c of previewPath) {
       const px = c.x * TILE_SIZE + TILE_SIZE / 2;
       const py = c.y * TILE_SIZE + TILE_SIZE / 2;
@@ -591,7 +617,33 @@ export function DungeonCanvas({
         .rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2)
         .stroke({ width: 2, color: 0xebcb8b, alpha: 0.85 });
     }
-  }, [previewPath, hoverTile, readyVersion]);
+
+    if (targetCursor) {
+      const px = targetCursor.x * TILE_SIZE;
+      const py = targetCursor.y * TILE_SIZE;
+      const color = targetValid ? 0xa3be8c : 0xbf616a;
+      pathLayer
+        .rect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4)
+        .stroke({ width: 2.5, color, alpha: 0.95 });
+      const cx = px + TILE_SIZE / 2;
+      const cy = py + TILE_SIZE / 2;
+      pathLayer
+        .circle(cx, cy, 3)
+        .fill({ color, alpha: 0.9 });
+    }
+  }, [
+    previewPath,
+    hoverTile,
+    targetCursor,
+    targetRange,
+    targetValid,
+    observation.player.pos,
+    observation.mapWidth,
+    observation.mapHeight,
+    observation.visible,
+    observation.tiles,
+    readyVersion,
+  ]);
 
   // 액터 렌더링, 보간 및 이벤트 기반 전투/환경 이펙트
   useEffect(() => {

@@ -14,7 +14,6 @@ import {
   directionBetween,
   sameCoord,
   type Coord,
-  type Direction,
   type GameAction,
   type GameEvent,
 } from '../engine/index.ts';
@@ -27,6 +26,16 @@ import {
   DungeonCanvas,
   type AnimationSpeed,
 } from '../renderer/DungeonCanvas.tsx';
+import {
+  cycleTargetCursor,
+  getInitialTargetCursor,
+  moveCursorInBounds,
+  PLAY_MODE_HINTS,
+  resolveKeyIntent,
+  TARGET_MODE_HINTS,
+  validateTargetCursor,
+  type InteractionMode,
+} from './inputMode.ts';
 import { Minimap } from './Minimap.tsx';
 
 function formatEvent(event: GameEvent): string {
@@ -84,37 +93,6 @@ function formatEvent(event: GameEvent): string {
   }
 }
 
-const KEY_TO_DIRECTION: Record<string, Direction> = {
-  ArrowUp: 'n',
-  KeyW: 'n',
-  KeyK: 'n',
-  Numpad8: 'n',
-  ArrowDown: 's',
-  KeyS: 's',
-  KeyJ: 's',
-  Numpad2: 's',
-  ArrowLeft: 'w',
-  KeyA: 'w',
-  KeyH: 'w',
-  Numpad4: 'w',
-  ArrowRight: 'e',
-  KeyD: 'e',
-  KeyL: 'e',
-  Numpad6: 'e',
-  KeyQ: 'nw',
-  KeyY: 'nw',
-  Numpad7: 'nw',
-  KeyE: 'ne',
-  KeyU: 'ne',
-  Numpad9: 'ne',
-  KeyZ: 'sw',
-  KeyB: 'sw',
-  Numpad1: 'sw',
-  KeyC: 'se',
-  KeyN: 'se',
-  Numpad3: 'se',
-};
-
 export function App() {
   const contentPack = useMemo(() => getBrowserContentPack(), []);
   const classList = useMemo(
@@ -134,9 +112,8 @@ export function App() {
   const [observation, setObservation] = useState<PlayerObservation>(() =>
     sessionRef.current.observe(),
   );
-  const [targetingSkill, setTargetingSkill] = useState<ObservedSkill | null>(
-    null,
-  );
+  const [mode, setMode] = useState<InteractionMode>({ kind: 'play' });
+  const modeRef = useRef<InteractionMode>(mode);
   const [statusMessage, setStatusMessage] = useState<string>(
     '방향키/WASD 또는 클릭으로 이동하세요. 스킬(1~4), 자동 탐색(O), 휴식(R), 줍기(G)를 사용할 수 있습니다.',
   );
@@ -158,9 +135,29 @@ export function App() {
   const queuedActionRef = useRef<GameAction | null>(null);
   const soundRef = useRef<SoundController>(new SoundController());
   const [muted, setMuted] = useState<boolean>(() => soundRef.current.isMuted());
-  const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeHelpBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasHelpOpenRef = useRef(false);
+
+  const transitionMode = useCallback((nextMode: InteractionMode) => {
+    if (nextMode.kind !== 'play') {
+      autoCursorRef.current = null;
+      queuedActionRef.current = null;
+      setIsAutoStepping(false);
+    }
+    modeRef.current = nextMode;
+    setMode(nextMode);
+  }, []);
+
+  const activeTargetingSkill = useMemo(() => {
+    if (mode.kind !== 'target') return null;
+    return observation.skills.find((s) => s.id === mode.skillId) ?? null;
+  }, [mode, observation.skills]);
+
+  const targetValidation = useMemo(() => {
+    if (mode.kind !== 'target' || !activeTargetingSkill) return null;
+    return validateTargetCursor(observation, activeTargetingSkill, mode.cursor);
+  }, [mode, activeTargetingSkill, observation]);
 
   const toggleMute = useCallback(() => {
     const next = !soundRef.current.isMuted();
@@ -181,12 +178,15 @@ export function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  const helpOpen = mode.kind === 'help';
+
   useEffect(() => {
     if (helpOpen) {
       closeHelpBtnRef.current?.focus();
-    } else {
+    } else if (wasHelpOpenRef.current) {
       helpBtnRef.current?.focus();
     }
+    wasHelpOpenRef.current = helpOpen;
   }, [helpOpen]);
 
   const formatAutoStopMessage = useCallback(
@@ -256,7 +256,7 @@ export function App() {
     );
     const result = sessionRef.current.act(action);
     setObservation(result.observation);
-    setTargetingSkill(null);
+    transitionMode({ kind: 'play' });
     if (!result.ok) {
       queuedActionRef.current = null;
       setStatusMessage(result.message);
@@ -289,13 +289,15 @@ export function App() {
       result.observation.visibleEnemies.some((e) => !prevEnemyIds.has(e.id));
     if (dangerAppeared) {
       queuedActionRef.current = null;
+      autoCursorRef.current = null;
+      setIsAutoStepping(false);
     }
 
     transitionSeqRef.current += 1;
     isPresentingRef.current = true;
     setLastEvents(result.events);
     setTransitionSeq(transitionSeqRef.current);
-  }, []);
+  }, [transitionMode]);
 
   const advanceAutoAction = useCallback(() => {
     const cursor = autoCursorRef.current;
@@ -340,6 +342,13 @@ export function App() {
       if (seq !== transitionSeqRef.current) return;
       isPresentingRef.current = false;
 
+      if (modeRef.current.kind !== 'play') {
+        autoCursorRef.current = null;
+        queuedActionRef.current = null;
+        setIsAutoStepping(false);
+        return;
+      }
+
       const queued = queuedActionRef.current;
       if (queued) {
         queuedActionRef.current = null;
@@ -371,7 +380,7 @@ export function App() {
 
   const startAutoAction = useCallback(
     (intent: AutoActionIntent) => {
-      setTargetingSkill(null);
+      transitionMode({ kind: 'play' });
       queuedActionRef.current = null;
       autoCursorRef.current = sessionRef.current.createAutoCursor(intent);
       setIsAutoStepping(true);
@@ -379,11 +388,12 @@ export function App() {
         advanceAutoAction();
       }
     },
-    [advanceAutoAction],
+    [advanceAutoAction, transitionMode],
   );
 
   const activateSkillSlot = useCallback(
     (skill: ObservedSkill) => {
+      if (observation.status !== 'playing') return;
       if (!skill.usableNow) {
         setStatusMessage(
           skill.cooldownRemaining > 0
@@ -396,12 +406,32 @@ export function App() {
         dispatchAction({ type: 'use_skill', skillId: skill.id });
         return;
       }
-      setTargetingSkill(skill);
+      const { cursor, hasValidTarget } = getInitialTargetCursor(observation, skill);
+      transitionMode({ kind: 'target', skillId: skill.id, cursor });
       setStatusMessage(
-        `[${skill.name}] 타겟팅 모드: 사거리(${skill.range}) 내의 적을 클릭하세요 (Esc로 취소).`,
+        hasValidTarget
+          ? `[${skill.name}] 타겟팅 (사거리 ${skill.range}): 방향키/Tab 선택, Enter/클릭 시전, Esc 취소`
+          : `[${skill.name}] 사거리(${skill.range}) 내 유효한 적이 없습니다. 방향키로 확인하거나 Esc로 취소하세요 (턴 미소비).`,
       );
     },
-    [dispatchAction],
+    [dispatchAction, observation, transitionMode],
+  );
+
+  const confirmTargetAt = useCallback(
+    (coord: Coord) => {
+      if (!activeTargetingSkill) return;
+      const check = validateTargetCursor(observation, activeTargetingSkill, coord);
+      if (!check.valid) {
+        setStatusMessage(check.reason);
+        return;
+      }
+      dispatchAction({
+        type: 'use_skill',
+        skillId: activeTargetingSkill.id,
+        target: coord,
+      });
+    },
+    [activeTargetingSkill, dispatchAction, observation],
   );
 
   const handleAutoExplore = useCallback(() => {
@@ -438,7 +468,7 @@ export function App() {
     setLastEvents([]);
     setTransitionSeq(0);
     setRunSeq((s) => s + 1);
-    setTargetingSkill(null);
+    transitionMode({ kind: 'play' });
     setObservation(res.observation);
     setSeedInput(res.observation.seed);
     setStatusMessage(
@@ -460,7 +490,7 @@ export function App() {
       setTransitionSeq(0);
       setRunSeq((s) => s + 1);
       setSeedInput(cleanSeed);
-      setTargetingSkill(null);
+      transitionMode({ kind: 'play' });
       const obs = sessionRef.current.reset(
         cleanSeed,
         undefined,
@@ -480,12 +510,12 @@ export function App() {
     (coord: Coord) => {
       if (observation.status !== 'playing') return;
 
-      if (targetingSkill) {
-        dispatchAction({
-          type: 'use_skill',
-          skillId: targetingSkill.id,
-          target: coord,
-        });
+      if (mode.kind === 'target') {
+        confirmTargetAt(coord);
+        return;
+      }
+
+      if (mode.kind !== 'play') {
         return;
       }
 
@@ -513,129 +543,126 @@ export function App() {
 
       startAutoAction({ kind: 'step_towards', target: coord, maxSteps: 40 });
     },
-    [observation, targetingSkill, dispatchAction, startAutoAction],
+    [observation, mode.kind, confirmTargetAt, dispatchAction, startAutoAction],
   );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT')
-      ) {
+      const targetEl = e.target as HTMLElement | null;
+      const intent = resolveKeyIntent(mode, {
+        code: e.code,
+        key: e.key,
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        repeat: e.repeat,
+        isComposing: e.isComposing,
+        keyCode: e.keyCode,
+        targetTagName: targetEl?.tagName ?? null,
+      });
+
+      if (intent.kind === 'none') {
         return;
       }
 
-      if (e.code === 'Escape') {
-        if (helpOpen) {
-          e.preventDefault();
-          setHelpOpen(false);
-          return;
+      e.preventDefault();
+
+      switch (intent.kind) {
+        case 'close_help':
+          if (mode.kind === 'help') {
+            transitionMode(mode.returnMode);
+          }
+          break;
+        case 'open_help':
+          transitionMode({ kind: 'help', returnMode: mode });
+          break;
+        case 'cancel':
+          if (mode.kind === 'target') {
+            transitionMode({ kind: 'play' });
+            setStatusMessage('스킬 타겟팅을 취소했습니다 (턴 미소비).');
+          } else if (
+            autoCursorRef.current !== null ||
+            queuedActionRef.current !== null
+          ) {
+            cancelAutoAction('자동 행동을 취소했습니다.');
+          }
+          break;
+        case 'move_cursor':
+          if (mode.kind === 'target') {
+            const nextCursor = moveCursorInBounds(
+              mode.cursor,
+              intent.dir,
+              observation.mapWidth,
+              observation.mapHeight,
+            );
+            transitionMode({ ...mode, cursor: nextCursor });
+          }
+          break;
+        case 'cycle_target':
+          if (mode.kind === 'target' && activeTargetingSkill) {
+            const nextCursor = cycleTargetCursor(
+              observation,
+              activeTargetingSkill,
+              mode.cursor,
+              intent.delta,
+            );
+            if (nextCursor) {
+              transitionMode({ ...mode, cursor: nextCursor });
+            } else {
+              setStatusMessage(
+                `[${activeTargetingSkill.name}] 사거리(${activeTargetingSkill.range}) 내 유효한 적이 없습니다.`,
+              );
+            }
+          }
+          break;
+        case 'confirm_target':
+          if (mode.kind === 'target') {
+            confirmTargetAt(mode.cursor);
+          }
+          break;
+        case 'activate_skill': {
+          const skill = observation.skills[intent.slotIndex];
+          if (skill) {
+            activateSkillSlot(skill);
+          }
+          break;
         }
-        if (targetingSkill) {
-          e.preventDefault();
-          setTargetingSkill(null);
-          setStatusMessage('스킬 타겟팅을 취소했습니다 (턴 미소비).');
-          return;
-        }
-        if (autoCursorRef.current !== null || queuedActionRef.current !== null) {
-          e.preventDefault();
-          cancelAutoAction('자동 행동을 취소했습니다.');
-          return;
-        }
-      }
-
-      if (helpOpen) {
-        return;
-      }
-
-      if (e.key === '?') {
-        e.preventDefault();
-        setHelpOpen(true);
-        return;
-      }
-
-      if (
-        e.code === 'Digit1' ||
-        e.code === 'Digit2' ||
-        e.code === 'Digit3' ||
-        e.code === 'Digit4'
-      ) {
-        const idx = Number(e.code.replace('Digit', '')) - 1;
-        const skill = observation.skills[idx];
-        if (skill) {
-          e.preventDefault();
-          activateSkillSlot(skill);
-        }
-        return;
-      }
-
-      const dir = KEY_TO_DIRECTION[e.code];
-      if (dir) {
-        e.preventDefault();
-        dispatchAction({ type: 'move', dir });
-        return;
-      }
-
-      if (e.code === 'Period' || e.code === 'Space' || e.code === 'Numpad5') {
-        e.preventDefault();
-        dispatchAction({ type: 'wait' });
-        return;
-      }
-
-      if (e.code === 'KeyO') {
-        e.preventDefault();
-        handleAutoExplore();
-        return;
-      }
-
-      if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault();
-        handleRest();
-        return;
-      }
-
-      if (e.code === 'KeyG') {
-        e.preventDefault();
-        dispatchAction({ type: 'pickup' });
-        return;
-      }
-
-      if (e.key === '<') {
-        e.preventDefault();
-        dispatchAction({ type: 'ascend' });
-        return;
-      }
-
-      if (e.code === 'Enter' || e.key === '>') {
-        e.preventDefault();
-        dispatchAction({ type: 'descend' });
+        case 'auto_explore':
+          handleAutoExplore();
+          break;
+        case 'rest':
+          handleRest();
+          break;
+        case 'game_action':
+          dispatchAction(intent.action);
+          break;
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    helpOpen,
-    targetingSkill,
-    observation.skills,
-    activateSkillSlot,
+    mode,
+    observation,
+    activeTargetingSkill,
+    transitionMode,
     cancelAutoAction,
-    dispatchAction,
+    confirmTargetAt,
+    activateSkillSlot,
     handleAutoExplore,
     handleRest,
+    dispatchAction,
   ]);
 
   const previewPath = useMemo(() => {
-    if (targetingSkill || !hoverTile || observation.status !== 'playing') {
+    if (mode.kind !== 'play' || !hoverTile || observation.status !== 'playing') {
       return [];
     }
     const tile = observation.tiles[hoverTile.y]?.[hoverTile.x];
     if (!tile || tile === 'unknown' || tile === 'wall') return [];
     return findKnownPath(observation, hoverTile) ?? [];
-  }, [hoverTile, observation, targetingSkill]);
+  }, [hoverTile, observation, mode.kind]);
 
   const hoverInfo = useMemo(() => {
     if (!hoverTile) return null;
@@ -753,7 +780,7 @@ export function App() {
           <button
             ref={helpBtnRef}
             type="button"
-            onClick={() => setHelpOpen(true)}
+            onClick={() => transitionMode({ kind: 'help', returnMode: mode })}
           >
             도움말 (?)
           </button>
@@ -774,6 +801,13 @@ export function App() {
             reducedMotion={reducedMotion}
             previewPath={previewPath}
             hoverTile={hoverTile}
+            targetCursor={mode.kind === 'target' ? mode.cursor : null}
+            targetRange={
+              mode.kind === 'target' && activeTargetingSkill
+                ? activeTargetingSkill.range
+                : null
+            }
+            targetValid={targetValidation?.valid ?? false}
             animationSpeed={animationSpeed}
             onTileClick={handleTileClick}
             onTileHover={setHoverTile}
@@ -904,7 +938,7 @@ export function App() {
                   key={skill.id}
                   type="button"
                   className={
-                    targetingSkill?.id === skill.id ? 'highlight-btn' : ''
+                    activeTargetingSkill?.id === skill.id ? 'highlight-btn' : ''
                   }
                   disabled={!skill.usableNow}
                   title={skill.description}
@@ -1029,26 +1063,35 @@ export function App() {
               <p className="muted">현재 시야에 적이 없습니다.</p>
             ) : (
               <ul className="enemy-list">
-                {observation.visibleEnemies.map((enemy) => (
-                  <li
-                    key={enemy.id}
-                    onClick={() => {
-                      if (targetingSkill) {
-                        dispatchAction({
-                          type: 'use_skill',
-                          skillId: targetingSkill.id,
-                          target: enemy.pos,
-                        });
-                      }
-                    }}
-                    style={{ cursor: targetingSkill ? 'crosshair' : 'default' }}
-                  >
-                    <span>{enemy.name}</span>
-                    <span>
-                      HP {enemy.hp}/{enemy.maxHp}
-                    </span>
-                  </li>
-                ))}
+                {observation.visibleEnemies.map((enemy) => {
+                  const isTargeted =
+                    mode.kind === 'target' && sameCoord(enemy.pos, mode.cursor);
+                  return (
+                    <li
+                      key={enemy.id}
+                      onClick={() => {
+                        if (mode.kind === 'target') {
+                          confirmTargetAt(enemy.pos);
+                        }
+                      }}
+                      style={{
+                        cursor: mode.kind === 'target' ? 'crosshair' : 'default',
+                        outline: isTargeted ? '1px solid var(--accent)' : undefined,
+                        background: isTargeted
+                          ? 'rgba(136, 192, 208, 0.16)'
+                          : undefined,
+                      }}
+                    >
+                      <span>
+                        {isTargeted ? '▶ ' : ''}
+                        {enemy.name}
+                      </span>
+                      <span>
+                        HP {enemy.hp}/{enemy.maxHp}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -1064,37 +1107,40 @@ export function App() {
         </aside>
       </main>
 
-      {helpOpen && (
+      {mode.kind === 'help' && (
         <div
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-labelledby="help-modal-title"
-          onClick={() => setHelpOpen(false)}
+          onClick={() => transitionMode(mode.returnMode)}
         >
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 id="help-modal-title">굴마실 플레이 가이드</h2>
+              <h2 id="help-modal-title">
+                {mode.returnMode.kind === 'target'
+                  ? '타겟팅 모드 도움말'
+                  : '굴마실 플레이 가이드'}
+              </h2>
               <button
                 ref={closeHelpBtnRef}
                 type="button"
-                onClick={() => setHelpOpen(false)}
+                onClick={() => transitionMode(mode.returnMode)}
               >
                 닫기 (Esc)
               </button>
             </div>
             <ul className="help-modal-list">
+              {(mode.returnMode.kind === 'target'
+                ? TARGET_MODE_HINTS
+                : PLAY_MODE_HINTS
+              ).map((hint) => (
+                <li key={hint.keys}>
+                  <code>{hint.keys}</code> — {hint.label}
+                </li>
+              ))}
               <li>
                 <strong>목표:</strong> 지하 깊은 곳의 목표 유물(노란 다이아몬드)을 회수한 뒤 탈출 계단(&gt;)으로 생환하세요.
-              </li>
-              <li>
-                <strong>이동 및 공격:</strong> 방향키, WASD, 대각선(QEZC), 또는 마우스로 알려진 타일/적을 클릭하세요.
-              </li>
-              <li>
-                <strong>스킬 및 타겟팅:</strong> 숫자 키 <code>1~4</code> 또는 스킬 버튼 클릭 후 대상을 선택하세요 (<code>Esc</code>로 취소 시 턴 미소비).
-              </li>
-              <li>
-                <strong>편의 기능:</strong> 자동 탐색(<code>O</code>), 안전 휴식(<code>R</code>), 아이템/유물 줍기(<code>G</code>), 대기(<code>Space</code>).
               </li>
               <li>
                 <strong>전술 팁:</strong> 방패 밀치기 등으로 적을 화염/독/가시 함정에 밀어넣으면 큰 이점을 얻을 수 있습니다.
