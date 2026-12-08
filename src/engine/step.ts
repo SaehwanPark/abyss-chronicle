@@ -43,10 +43,14 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.1.0';
+export const ENGINE_VERSION = '1.2.0';
 export const SAVE_SCHEMA_VERSION = 5;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
+
+function isInventoryFull(state: GameState, player: Actor): boolean {
+  return !state.unlimitedInventory && player.inventory.length >= MAX_INVENTORY_SIZE;
+}
 
 function isBossActor(actor: Actor): boolean {
   return Boolean(actor.isBoss || actor.kind === 'abyss_warden');
@@ -266,6 +270,7 @@ export function createNewRun(
   scenarioId = 'crypt_relic',
   classId = 'warrior',
   runIdOverride?: string,
+  unlimitedInventory = false,
 ): GameState {
   const scenario = content.scenarios.get(scenarioId);
   const classDef = content.classes.get(classId);
@@ -437,6 +442,7 @@ export function createNewRun(
     currentFloor: 1,
     maxFloorReached: 1,
     defeatedBossIds: [],
+    unlimitedInventory,
     floors,
     player,
     visible,
@@ -946,6 +952,17 @@ export function stepGame(
     return reject('game_over', '게임이 이미 종료되었습니다.');
   }
 
+  if (action.type === 'set_rules') {
+    return {
+      ok: true,
+      state: {
+        ...state,
+        unlimitedInventory: action.unlimitedInventory,
+      },
+      events: [],
+    };
+  }
+
   if (action.type === 'abandon') {
     const abandonEvent: GameEvent = { type: 'run_abandoned', turn: state.turn };
     return {
@@ -991,7 +1008,7 @@ export function stepGame(
           `골드가 부족합니다 (필요: ${entry.price}G, 보유: ${currentGold}G).`,
         );
       }
-      if (state.player.inventory.length >= MAX_INVENTORY_SIZE) {
+      if (state.unlimitedInventory ? false : state.player.inventory.length >= MAX_INVENTORY_SIZE) {
         return reject('inventory_full', '가방이 가득 차서 구매할 수 없습니다.');
       }
 
@@ -1060,7 +1077,7 @@ export function stepGame(
     if (!chosen) {
       return reject('item_not_found', '선택한 보스 보상을 찾을 수 없습니다.');
     }
-    if (state.player.inventory.length >= MAX_INVENTORY_SIZE) {
+    if (isInventoryFull(state, state.player)) {
       return reject(
         'inventory_full',
         '가방이 가득 찼습니다. 아이템을 비운 뒤 다시 수령하세요.',
@@ -1331,7 +1348,7 @@ export function stepGame(
       if (idx === -1) {
         return reject('no_item_here', '현재 위치에 주울 아이템이 없습니다.');
       }
-      if (player.inventory.length >= MAX_INVENTORY_SIZE) {
+      if (isInventoryFull(state, player)) {
         return reject('inventory_full', '가방이 가득 찼습니다.');
       }
       const picked = groundItems[idx]!;
@@ -1424,7 +1441,7 @@ export function stepGame(
       }
       for (const itemId of choice.grantItemIds ?? []) {
         const itemDef = content.items.get(itemId);
-        if (itemDef && player.inventory.length < MAX_INVENTORY_SIZE) {
+        if (itemDef && !isInventoryFull(state, player)) {
           const newItem: ItemInstance = {
             id: `enc-${enc.id}-${itemId}-${state.turn}`,
             defId: itemDef.id,

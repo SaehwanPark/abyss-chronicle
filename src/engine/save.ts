@@ -247,6 +247,7 @@ const SaveStateSchema = z.object({
   defeatedBossIds: z.array(z.string()),
   deathCause: DeathCauseSchema.optional(),
   observedBoss: ObservedBossSchema.optional(),
+  unlimitedInventory: z.boolean().optional(),
   pendingBossReward: z
     .object({
       bossId: z.string(),

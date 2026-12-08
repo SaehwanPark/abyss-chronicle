@@ -93,15 +93,17 @@ export function App() {
   );
   const [seedInput, setSeedInput] = useState('abyss-0');
   const [selectedClassId, setSelectedClassId] = useState('warrior');
-  const [selectedScenarioId, setSelectedScenarioId] = useState('crypt_relic');
+  const [selectedScenarioId, setSelectedScenarioId] = useState('deep_campaign');
+  const [unlimitedInventory, setUnlimitedInventory] = useState(false);
   const sessionRef = useRef<GameSession>(
     new GameSession(
       'abyss-0',
       contentPack,
       undefined,
-      'crypt_relic',
+      'deep_campaign',
       'warrior',
       createBrowserRunId(),
+      false,
     ),
   );
   const [observation, setObservation] = useState<PlayerObservation>(() =>
@@ -621,6 +623,7 @@ export function App() {
         nextScenarioId,
         nextClassId,
         createBrowserRunId(),
+        unlimitedInventory,
       );
       setObservation(obs);
       setHoverTile(null);
@@ -631,7 +634,7 @@ export function App() {
       ]);
       setStatusMessage(startMsg);
     },
-    [selectedClassId, selectedScenarioId, cancelAutoAction],
+    [selectedClassId, selectedScenarioId, unlimitedInventory, cancelAutoAction],
   );
 
   const handleAbandonRun = useCallback(() => {
@@ -1524,7 +1527,8 @@ export function App() {
                 })
               }
             >
-              [I] 가방 ({observation.player.inventory.length}/12)
+              [I] 가방 ({observation.player.inventory.length}/
+              {observation.unlimitedInventory ? '∞' : 12})
             </button>
             <button
               type="button"
@@ -1677,6 +1681,7 @@ export function App() {
           seedInput={seedInput}
           animationSpeed={animationSpeed}
           muted={muted}
+          unlimitedInventory={unlimitedInventory}
           onChangeClassId={setSelectedClassId}
           onChangeScenarioId={setSelectedScenarioId}
           onChangeSeedInput={setSeedInput}
@@ -1694,6 +1699,20 @@ export function App() {
           onAbandonRun={handleAbandonRun}
           onChangeAnimationSpeed={setAnimationSpeed}
           onToggleMute={toggleMute}
+          onToggleUnlimitedInventory={() => {
+            const next = !unlimitedInventory;
+            setUnlimitedInventory(next);
+            const res = sessionRef.current.act({
+              type: 'set_rules',
+              unlimitedInventory: next,
+            });
+            setObservation(res.observation);
+            setStatusMessage(
+              next
+                ? '무제한 인벤토리를 활성화했습니다 (0턴).'
+                : '무제한 인벤토리를 비활성화했습니다 (기본 12칸, 0턴).',
+            );
+          }}
           onClose={() => transitionMode({ kind: 'play' })}
         />
       )}

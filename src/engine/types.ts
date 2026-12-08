@@ -494,6 +494,7 @@ export type GameAction =
   | { readonly type: 'claim_boss_reward'; readonly itemId: string }
   | { readonly type: 'buy_item'; readonly itemId: string }
   | { readonly type: 'sell_item'; readonly itemId: string }
+  | { readonly type: 'set_rules'; readonly unlimitedInventory: boolean }
   | { readonly type: 'abandon' };
 
 /** 명령 거부 사유 */
@@ -553,6 +554,7 @@ export interface GameState {
   readonly deathCause?: DeathCause | undefined;
   readonly observedBoss?: ObservedBossSnapshot | undefined;
   readonly pendingBossReward?: PendingBossReward | undefined;
+  readonly unlimitedInventory?: boolean | undefined;
   readonly floors: readonly FloorState[];
   readonly player: Actor;
   readonly visible: readonly (readonly boolean[])[];

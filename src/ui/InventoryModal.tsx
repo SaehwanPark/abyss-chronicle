@@ -91,7 +91,7 @@ export function InventoryModal({
       >
         <div className="modal-header">
           <h2 id="inventory-modal-title">
-            가방 ({items.length}/12) · [I / Esc 닫기]
+            가방 ({items.length}/{observation.unlimitedInventory ? '∞' : 12}) · [I / Esc 닫기]
           </h2>
           <button type="button" onClick={onClose}>
             닫기 (Esc)
