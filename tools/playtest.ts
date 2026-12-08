@@ -69,6 +69,14 @@ function chooseActionForPolicy(
     }
   }
 
+  // 대기 중인 보스 고유 보상 수령 (0턴)
+  if (obs.pendingBossReward && obs.pendingBossReward.choices[0]) {
+    session.act({
+      type: 'claim_boss_reward',
+      itemId: obs.pendingBossReward.choices[0].id,
+    });
+  }
+
   // 장비가 가방에 있고 미장착이면 장착
   const gear = obs.player.inventory.find(
     (i) => i.kind === 'weapon' || i.kind === 'armor',

@@ -71,6 +71,7 @@ export {
   type DeathCause,
   type Direction,
   type DungeonMap,
+  type EliteTrait,
   type FloorEncounter,
   type FloorState,
   type GameAction,
@@ -84,8 +85,10 @@ export {
   type ItemKind,
   type ItemRarity,
   type ObservedBossSnapshot,
+  type PendingBossReward,
   type PendingSkillChoice,
   type RejectionReason,
   type StatusSource,
+  type TelegraphIntent,
   type TileKind,
 } from './types.ts';

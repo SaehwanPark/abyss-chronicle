@@ -706,6 +706,29 @@ export function DungeonCanvas({
 
     pathLayer.clear();
 
+    for (const tel of observation.visibleTelegraphs) {
+      const minX = Math.max(0, tel.targetPos.x - tel.radius);
+      const maxX = Math.min(
+        observation.mapWidth - 1,
+        tel.targetPos.x + tel.radius,
+      );
+      const minY = Math.max(0, tel.targetPos.y - tel.radius);
+      const maxY = Math.min(
+        observation.mapHeight - 1,
+        tel.targetPos.y + tel.radius,
+      );
+      for (let ty = minY; ty <= maxY; ty += 1) {
+        for (let tx = minX; tx <= maxX; tx += 1) {
+          const tile = observation.tiles[ty]?.[tx];
+          if (!tile || tile === 'unknown' || tile === 'wall') continue;
+          pathLayer
+            .rect(tx * TILE_SIZE + 1, ty * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2)
+            .fill({ color: 0xbf616a, alpha: 0.35 })
+            .stroke({ color: 0xbf616a, width: 2, alpha: 0.85 });
+        }
+      }
+    }
+
     if (targetRange !== null && targetRange > 0) {
       const origin = observation.player.pos;
       const minX = Math.max(0, origin.x - targetRange);

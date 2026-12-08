@@ -18,6 +18,7 @@ import {
   getCurrentFloorState,
   hasLineOfSight,
   inBounds,
+  MAX_INVENTORY_SIZE,
   offsetCoord,
   sameCoord,
   serializeSave,
@@ -35,7 +36,9 @@ import {
   type GroundItem,
   type ItemInstance,
   type ObservedBossSnapshot,
+  type PendingBossReward,
   type RunRecord,
+  type TelegraphIntent,
   type TileKind,
 } from '../engine/index.ts';
 
@@ -60,8 +63,28 @@ export interface LegalActionSummary {
     | 'use_skill'
     | 'learn_skill'
     | 'equip_skill'
+    | 'claim_boss_reward'
     | 'interact';
   readonly label?: string;
+}
+
+export interface ObservedBossHud {
+  readonly id: string;
+  readonly name: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly phase: number;
+  readonly statuses: readonly string[];
+  readonly telegraph?: TelegraphIntent | undefined;
+}
+
+export interface ObservedTelegraph {
+  readonly actorId: string;
+  readonly actorName: string;
+  readonly targetPos: Coord;
+  readonly radius: number;
+  readonly damage: number;
+  readonly label: string;
 }
 
 export interface ObservedSkill {
@@ -119,6 +142,9 @@ export interface PlayerObservation {
   }[];
   readonly canSwapSkills: boolean;
   readonly visibleEnemies: readonly Actor[];
+  readonly visibleBoss: ObservedBossHud | null;
+  readonly visibleTelegraphs: readonly ObservedTelegraph[];
+  readonly pendingBossReward: PendingBossReward | null;
   readonly visibleGroundItems: readonly GroundItem[];
   readonly visibleEncounters: readonly FloorEncounter[];
   readonly visibleRelicPos: Coord | null;
@@ -223,6 +249,10 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     type: z.literal('equip_skill'),
     skillId: z.string().min(1),
     slotIndex: z.number().int().min(0),
+  }),
+  z.object({
+    type: z.literal('claim_boss_reward'),
+    itemId: z.string().min(1),
   }),
   z.object({ type: z.literal('abandon') }),
 ]);
@@ -364,6 +394,19 @@ export function projectObservation(
       }
     }
 
+    if (
+      state.pendingBossReward &&
+      state.player.inventory.length < MAX_INVENTORY_SIZE
+    ) {
+      for (const reward of state.pendingBossReward.choices) {
+        legalActions.push({
+          action: { type: 'claim_boss_reward', itemId: reward.id },
+          kind: 'claim_boss_reward',
+          label: reward.name,
+        });
+      }
+    }
+
     if (visibleEnemies.length === 0 && state.player.hp < state.player.maxHp) {
       legalActions.push({ action: { type: 'rest_turn' }, kind: 'rest_turn' });
     }
@@ -436,6 +479,32 @@ export function projectObservation(
     }
   }
 
+  const bossActor = visibleEnemies.find((e) => e.isBoss || e.kind === 'abyss_warden');
+  const visibleBoss: ObservedBossHud | null = bossActor
+    ? {
+        id: bossActor.id,
+        name: bossActor.name,
+        hp: bossActor.hp,
+        maxHp: bossActor.maxHp,
+        phase: bossActor.bossPhase ?? 1,
+        statuses: bossActor.statuses.map(
+          (s) => content.statuses.get(s.statusId)?.name ?? s.statusId,
+        ),
+        telegraph: bossActor.pendingTelegraph,
+      }
+    : null;
+
+  const visibleTelegraphs: ObservedTelegraph[] = visibleEnemies
+    .filter((e) => Boolean(e.pendingTelegraph))
+    .map((e) => ({
+      actorId: e.id,
+      actorName: e.name,
+      targetPos: e.pendingTelegraph!.targetPos,
+      radius: e.pendingTelegraph!.radius,
+      damage: e.pendingTelegraph!.damage,
+      label: e.pendingTelegraph!.label,
+    }));
+
   return {
     runId: state.runId,
     version: state.version,
@@ -476,6 +545,9 @@ export function projectObservation(
     pendingSkillChoices,
     canSwapSkills,
     visibleEnemies,
+    visibleBoss,
+    visibleTelegraphs,
+    pendingBossReward: state.pendingBossReward ?? null,
     visibleGroundItems,
     visibleEncounters,
     visibleRelicPos,

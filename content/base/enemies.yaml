@@ -65,3 +65,12 @@ enemies:
     inflictStatusId: burning
     inflictDuration: 2
     isBoss: true
+    role: area_control
+    summonEnemyId: skeleton
+    telegraphCooldown: 3
+    telegraphDamage: 10
+    telegraphRadius: 1
+    bossRewardIds:
+      - warden_ember_blade
+      - warden_aegis
+      - abyssal_focus_staff
