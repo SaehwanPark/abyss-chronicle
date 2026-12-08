@@ -18,6 +18,8 @@ import {
   inferSkillDelivery,
   isActorStunned,
   resolveKnockback,
+  resolveSkillAreaAndTargets,
+  skillAllowsEmptyTile,
   tickActorStatusesDetailed,
   tickCooldownsAndResources,
   validateShootTarget,
@@ -1709,10 +1711,13 @@ export function stepGame(
       );
     }
 
-    let targetIndex = -1;
+    let resolvedTargetIds: string[] = [];
     if (skillDef.target !== 'self') {
       if (!action.target) {
         return reject('no_target', '스킬 대상을 지정해야 합니다.');
+      }
+      if (!inBounds(floor.map, action.target)) {
+        return reject('out_of_bounds', '던전 경계 밖은 지정할 수 없습니다.');
       }
       const dist = chebyshevDistance(player.pos, action.target);
       if (dist === 0 || dist > skillDef.range) {
@@ -1721,21 +1726,47 @@ export function stepGame(
           `사거리 밖입니다 (최대 사거리: ${skillDef.range}).`,
         );
       }
+      if (floor.map.tiles[action.target.y]?.[action.target.x] === 'wall') {
+        return reject('blocked_by_wall', '벽은 대상으로 지정할 수 없습니다.');
+      }
       if (
         skillDef.requiresLos &&
         !hasLineOfSight(floor.map, player.pos, action.target)
       ) {
         return reject('no_line_of_sight', '시선이 가로막혀 있습니다.');
       }
-      targetIndex = enemies.findIndex(
-        (e) => e.hp > 0 && sameCoord(e.pos, action.target!),
-      );
-      if (targetIndex === -1) {
-        return reject('no_target', '지정한 위치에 적이 없습니다.');
+      const allowEmpty = skillAllowsEmptyTile(skillDef);
+      if (!allowEmpty) {
+        const directEnemy = enemies.find(
+          (e) => e.hp > 0 && sameCoord(e.pos, action.target!),
+        );
+        if (!directEnemy) {
+          return reject('no_target', '지정한 위치에 적이 없습니다.');
+        }
       }
+      const areaRes = resolveSkillAreaAndTargets({
+        map: floor.map,
+        playerPos: player.pos,
+        skill: skillDef,
+        targetPos: action.target,
+        enemies,
+      });
+      resolvedTargetIds = areaRes.targetEnemies.map((e) => e.id);
+    } else if (skillDef.aoe) {
+      const candidatePool =
+        skillDef.aoe.shape === 'visible_multi'
+          ? enemies.filter((e) => e.hp > 0 && Boolean(state.visible[e.pos.y]?.[e.pos.x]))
+          : enemies;
+      const areaRes = resolveSkillAreaAndTargets({
+        map: floor.map,
+        playerPos: player.pos,
+        skill: skillDef,
+        enemies: candidatePool,
+      });
+      resolvedTargetIds = areaRes.targetEnemies.map((e) => e.id);
     }
 
-    // 자원 및 쿨다운 차감 (자원 자연 회복이 턴 말에 1 일어나므로 +1 보정 없이 그대로 차감 후 턴 말 회복)
+    // 자원 및 쿨다운 차감 (대상 수와 무관하게 스킬당 정확히 1회)
     player = {
       ...player,
       stamina: player.stamina - skillDef.cost.stamina,
@@ -1753,29 +1784,69 @@ export function stepGame(
       targetPos: action.target,
     });
 
+    // 자가 회복 효과는 스킬당 1회 적용
     for (const effect of skillDef.effects) {
       if (effect.type === 'heal') {
         const nextHp = Math.min(player.maxHp, player.hp + effect.amount);
         player = { ...player, hp: nextHp };
-      } else if (effect.type === 'apply_status') {
+      } else if (effect.type === 'apply_status' && skillDef.target === 'self' && !skillDef.aoe) {
         const roll = nextFloat(rng);
         rng = roll.next;
         if (roll.value <= effect.probability) {
-          if (skillDef.target === 'self') {
-            player = applyStatusToActor(
-              player,
-              effect.statusId,
-              effect.duration,
-              turnEvents,
-              {
-                kind: 'skill',
-                skillId: skillDef.id,
-                skillName: skillDef.name,
-              },
-            );
-          } else if (targetIndex !== -1 && enemies[targetIndex]) {
-            enemies[targetIndex] = applyStatusToActor(
-              enemies[targetIndex]!,
+          player = applyStatusToActor(
+            player,
+            effect.statusId,
+            effect.duration,
+            turnEvents,
+            {
+              kind: 'skill',
+              skillId: skillDef.id,
+              skillName: skillDef.name,
+            },
+          );
+        }
+      }
+    }
+
+    // 스냅샷된 대상 ID 순서대로 적별 효과 1회 적용 (넉백으로 신규 적 재선택 금지, 이미 사망한 적 스킵)
+    for (const targetId of resolvedTargetIds) {
+      const currentIdx = enemies.findIndex((e) => e.id === targetId && e.hp > 0);
+      if (currentIdx === -1) continue;
+
+      for (const effect of skillDef.effects) {
+        const target = enemies[currentIdx];
+        if (!target || target.hp <= 0) break;
+
+        if (effect.type === 'damage') {
+          const dmg = computeCombatDamage({
+            attacker: player,
+            defender: target,
+            content,
+            delivery: inferSkillDelivery(skillDef),
+            damageType: effect.damageType,
+            powerMultiplier: effect.powerMultiplier,
+            flatDamage: effect.flatDamage,
+            bonusVsStatusId: effect.bonusVsStatusId,
+            bonusVsStatusMultiplier: effect.bonusVsStatusMultiplier,
+          });
+          const nextHp = Math.max(0, target.hp - dmg);
+          enemies[currentIdx] = { ...target, hp: nextHp };
+          turnEvents.push({
+            type: 'attacked',
+            attackerId: player.id,
+            attackerName: player.name,
+            targetId: target.id,
+            targetName: target.name,
+            damage: dmg,
+            targetHpAfter: nextHp,
+            isRanged: skillDef.target === 'ranged_enemy' || skillDef.aoe?.shape === 'visible_multi',
+          });
+        } else if (effect.type === 'apply_status') {
+          const roll = nextFloat(rng);
+          rng = roll.next;
+          if (roll.value <= effect.probability) {
+            enemies[currentIdx] = applyStatusToActor(
+              enemies[currentIdx]!,
               effect.statusId,
               effect.duration,
               turnEvents,
@@ -1786,43 +1857,19 @@ export function stepGame(
               },
             );
           }
-        }
-      } else if (effect.type === 'damage' && targetIndex !== -1 && enemies[targetIndex]) {
-        const target = enemies[targetIndex]!;
-        const dmg = computeCombatDamage({
-          attacker: player,
-          defender: target,
-          content,
-          delivery: inferSkillDelivery(skillDef),
-          damageType: effect.damageType,
-          powerMultiplier: effect.powerMultiplier,
-          flatDamage: effect.flatDamage,
-          bonusVsStatusId: effect.bonusVsStatusId,
-          bonusVsStatusMultiplier: effect.bonusVsStatusMultiplier,
-        });
-        const nextHp = Math.max(0, target.hp - dmg);
-        enemies[targetIndex] = { ...target, hp: nextHp };
-        turnEvents.push({
-          type: 'attacked',
-          attackerId: player.id,
-          attackerName: player.name,
-          targetId: target.id,
-          targetName: target.name,
-          damage: dmg,
-          targetHpAfter: nextHp,
-          isRanged: skillDef.target === 'ranged_enemy',
-        });
-      } else if (effect.type === 'knockback' && targetIndex !== -1 && enemies[targetIndex]) {
-        const target = enemies[targetIndex]!;
-        if (target.hp > 0) {
+        } else if (effect.type === 'knockback') {
           const blocked = [
             player.pos,
             ...enemies
               .filter((e) => e.id !== target.id && e.hp > 0)
               .map((e) => e.pos),
           ];
-          enemies[targetIndex] = resolveKnockback(
-            player.pos,
+          const kbOrigin =
+            skillDef.aoe?.shape === 'burst' && action.target && !sameCoord(action.target, target.pos)
+              ? action.target
+              : player.pos;
+          enemies[currentIdx] = resolveKnockback(
+            kbOrigin,
             target,
             effect.distance,
             floor,
@@ -1831,26 +1878,26 @@ export function stepGame(
           );
         }
       }
-    }
 
-    if (targetIndex !== -1 && enemies[targetIndex] && enemies[targetIndex]!.hp <= 0) {
-      const killRes = resolvePlayerEnemyKill({
-        dead: enemies[targetIndex]!,
-        player,
-        enemies,
-        groundItems,
-        rng,
-        defeatedBossIds,
-        pendingBossReward,
-        content,
-        classId: state.classId,
-        turnEvents,
-      });
-      player = killRes.player;
-      enemies = killRes.enemies;
-      rng = killRes.rng;
-      defeatedBossIds = killRes.defeatedBossIds;
-      pendingBossReward = killRes.pendingBossReward;
+      if (enemies[currentIdx] && enemies[currentIdx]!.hp <= 0) {
+        const killRes = resolvePlayerEnemyKill({
+          dead: enemies[currentIdx]!,
+          player,
+          enemies,
+          groundItems,
+          rng,
+          defeatedBossIds,
+          pendingBossReward,
+          content,
+          classId: state.classId,
+          turnEvents,
+        });
+        player = killRes.player;
+        enemies = killRes.enemies;
+        rng = killRes.rng;
+        defeatedBossIds = killRes.defeatedBossIds;
+        pendingBossReward = killRes.pendingBossReward;
+      }
     }
   } else if (action.type === 'shoot') {
     const check = validateShootTarget(player, floor, action.target);

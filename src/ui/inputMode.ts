@@ -5,6 +5,7 @@ import {
   chebyshevDistance,
   DIRECTION_DELTAS,
   sameCoord,
+  skillAllowsEmptyTile,
   type Coord,
   type Direction,
   type GameAction,
@@ -607,8 +608,12 @@ export function validateTargetCursor(
   if (!obs.visible[cursor.y]?.[cursor.x]) {
     return { valid: false, reason: '시야 밖의 위치는 조준할 수 없습니다.' };
   }
+  const tile = obs.tiles[cursor.y]?.[cursor.x];
+  if (tile === 'wall' || tile === 'unknown') {
+    return { valid: false, reason: '벽이나 미탐색 타일은 조준할 수 없습니다.' };
+  }
   const enemy = obs.visibleEnemies.find((e) => sameCoord(e.pos, cursor));
-  if (!enemy) {
+  if (!enemy && !skillAllowsEmptyTile(skill)) {
     return { valid: false, reason: '선택한 타일에 적이 없습니다.' };
   }
   if (
@@ -619,7 +624,7 @@ export function validateTargetCursor(
   ) {
     return { valid: false, reason: '사선이 벽이나 앞선 적에 가로막혀 있습니다.' };
   }
-  return { valid: true, enemyId: enemy.id };
+  return { valid: true, enemyId: enemy?.id ?? 'ground' };
 }
 
 /**

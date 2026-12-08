@@ -65,6 +65,8 @@ export {
   inferSkillDelivery,
   isActorStunned,
   resolveKnockback,
+  resolveSkillAreaAndTargets,
+  skillAllowsEmptyTile,
   tickActorStatuses,
   tickCooldownsAndResources,
   validateShootTarget,

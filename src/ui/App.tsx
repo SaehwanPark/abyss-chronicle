@@ -14,6 +14,7 @@ import {
   createEmptyHistoryStore,
   directionBetween,
   getTopTenForGroup,
+  resolveSkillAreaAndTargets,
   sameCoord,
   upsertRunRecord,
   type Coord,
@@ -62,7 +63,7 @@ import { LevelMapModal } from './LevelMapModal.tsx';
 import {
   buildSurroundingsSummary,
   deriveDiscoveryMessages,
-  formatPlayerEvent,
+  formatTurnEventsForLog,
   MAX_LOG_MESSAGES,
   type LogMessage,
   type LogTone,
@@ -192,11 +193,7 @@ export function App() {
       for (const e of before.visibleEnemies) visibleActorIds.add(e.id);
       for (const e of after.visibleEnemies) visibleActorIds.add(e.id);
 
-      const entries: Array<{ readonly tone: LogTone; readonly text: string }> = [];
-      for (const ev of events) {
-        const formatted = formatPlayerEvent(ev, visibleActorIds);
-        if (formatted) entries.push(formatted);
-      }
+      const entries = formatTurnEventsForLog(events, visibleActorIds);
       const discoveries = deriveDiscoveryMessages(
         before,
         after,
@@ -230,6 +227,30 @@ export function App() {
   const targetValidation = useMemo(() => {
     if (mode.kind !== 'target' || !activeTargetingSkill) return null;
     return validateTargetCursor(observation, activeTargetingSkill, mode.cursor);
+  }, [mode, activeTargetingSkill, observation]);
+
+  const aoePreviewTiles = useMemo(() => {
+    if (mode.kind !== 'target' || !activeTargetingSkill?.aoe) return [];
+    const mapStub = {
+      width: observation.mapWidth,
+      height: observation.mapHeight,
+      tiles: observation.tiles.map((row) =>
+        row.map((t) => (t === 'unknown' ? 'wall' : t)),
+      ),
+      startPos: observation.player.pos,
+    };
+    return resolveSkillAreaAndTargets({
+      map: mapStub,
+      playerPos: observation.player.pos,
+      skill: {
+        target: activeTargetingSkill.target,
+        range: activeTargetingSkill.range,
+        requiresLos: true,
+        aoe: activeTargetingSkill.aoe,
+      },
+      targetPos: mode.cursor,
+      enemies: observation.visibleEnemies,
+    }).areaTiles;
   }, [mode, activeTargetingSkill, observation]);
 
   const toggleMute = useCallback(() => {
@@ -1268,6 +1289,7 @@ export function App() {
                 ? activeTargetingSkill.range
                 : null
             }
+            aoePreviewTiles={aoePreviewTiles}
             targetValid={
               mode.kind === 'examine' ? true : (targetValidation?.valid ?? false)
             }

@@ -27,6 +27,10 @@
   - 순수 3직업(`warrior`, 신규 `ranger`, `pyromancer`) 및 혼합 2직업(`rogue` 중독 시너지, `paladin` 비용 기반 치유/근접) 정립
   - `heavy` 방어구 원거리/주문 위력 -2 페널티, 무기 유형별 접두/접미 옵션 필터링(`weaponTypes`), 전 구역 상점·3보스 고유 보상의 근접/활/지팡이 3아키타입 공급
   - 검증된 CC0 DCSS 32×32 `ranger`/`rogue`/`bow`/`crossbow` 타일 도입 및 `ASSET_PROVENANCE.md`·`CREDITS.txt` 동기화, 5직업 플레이테스트 지원
+- **광역 전투 엔진·스킬 및 조준/다중 피격 UX (#61, Slice C)**
+  - `SkillAoeSchema`(`around_self`, `cleave`, `line_pierce`, `burst`, `visible_multi`) 및 공유 기하 함수 `resolveSkillAreaAndTargets` 도입
+  - `cleave_strike`(전방 3칸), `whirlwind`(주변 8칸), `flame_nova`/`cinder_storm`/`acid_flask`(3×3), `inferno_blast`(5×5), `piercing_shot`(직선 관통), `multi_shot`(가시 다중) 광역 개편
+  - 스킬당 1회 비용/쿨다운/자가효과, 스냅샷 대상 순서 처리, 빈 바닥 타일 조준·청색 범위 프리뷰(`DungeonCanvas`)·집계 로그(`formatTurnEventsForLog`) 반영
 
 ## [1.2.0] - 2026-12-08
 
