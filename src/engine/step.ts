@@ -39,6 +39,7 @@ import {
 export const ENGINE_VERSION = '1.1.0';
 export const SAVE_SCHEMA_VERSION = 5;
 export const MAX_INVENTORY_SIZE = 12;
+export const MAX_EQUIPPED_SKILLS = 4;
 
 function isBossActor(actor: Actor): boolean {
   return actor.kind === 'abyss_warden';
@@ -118,15 +119,31 @@ function awardXp(
   player: Actor,
   amount: number,
   events: GameEvent[],
+  content?: ContentPack,
+  classId?: string,
 ): Actor {
   if (amount <= 0) return player;
   let updated: Actor = { ...player, xp: player.xp + amount };
   events.push({ type: 'xp_gained', amount, totalXp: updated.xp });
 
+  const progression =
+    content && classId
+      ? content.classes.get(classId)?.skillProgression
+      : undefined;
+
   while (updated.xp >= updated.nextLevelXp) {
     const newLevel = updated.level + 1;
     const maxHpBonus = 5;
     const attackBonus = 1;
+    const learned = updated.learnedSkills ?? updated.skills;
+    let nextPending = updated.pendingSkillChoices ?? [];
+    const tier = progression?.find((t) => t.level === newLevel);
+    if (tier) {
+      const available = tier.choices.filter((id) => !learned.includes(id));
+      if (available.length > 0) {
+        nextPending = [...nextPending, { level: newLevel, choices: available }];
+      }
+    }
     updated = {
       ...updated,
       level: newLevel,
@@ -138,6 +155,7 @@ function awardXp(
       maxMana: updated.maxMana + 1,
       mana: updated.maxMana + 1,
       nextLevelXp: newLevel * 30,
+      pendingSkillChoices: nextPending,
     };
     events.push({
       type: 'leveled_up',
@@ -276,12 +294,21 @@ export function createNewRun(
     level: 1,
     xp: 0,
     nextLevelXp: 30,
-    skills: classDef?.skillIds ?? [
+    skills: (
+      classDef?.skillIds ?? [
+        'shield_bash',
+        'firebolt',
+        'poison_dart',
+        'iron_guard',
+      ]
+    ).slice(0, MAX_EQUIPPED_SKILLS),
+    learnedSkills: classDef?.skillIds ?? [
       'shield_bash',
       'firebolt',
       'poison_dart',
       'iron_guard',
     ],
+    pendingSkillChoices: [],
     cooldowns: {},
     statuses: [],
     inventory: starterInventory,
@@ -361,7 +388,7 @@ function runEnemyTurns(
       });
       defeatedBossIds = appendDefeatedBoss(defeatedBossIds, enemy);
       player = applyEquipmentOnKill(player);
-      player = awardXp(player, enemy.xpValue ?? 10, turnEvents);
+      player = awardXp(player, enemy.xpValue ?? 10, turnEvents, content, state.classId);
       continue;
     }
 
@@ -507,7 +534,7 @@ function runEnemyTurns(
         });
         defeatedBossIds = appendDefeatedBoss(defeatedBossIds, movedEnemy);
         player = applyEquipmentOnKill(player);
-        player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents);
+        player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents, content, state.classId);
       }
       enemies[i] = movedEnemy;
     }
@@ -598,6 +625,128 @@ export function stepGame(
         eventLog: [...state.eventLog, abandonEvent],
       },
       events: [abandonEvent],
+    };
+  }
+
+  if (action.type === 'learn_skill') {
+    const pending = state.player.pendingSkillChoices ?? [];
+    if (pending.length === 0) {
+      return reject('invalid_command', '현재 선택할 수 있는 스킬 학습 기회가 없습니다.');
+    }
+    const currentTier = pending[0]!;
+    const learned = state.player.learnedSkills ?? state.player.skills;
+    if (learned.includes(action.skillId)) {
+      return reject('skill_already_learned', '이미 학습한 스킬입니다.');
+    }
+    if (!currentTier.choices.includes(action.skillId)) {
+      return reject('skill_not_found', '현재 레벨 학습 후보에 없는 스킬입니다.');
+    }
+    const skillDef = content.skills.get(action.skillId);
+    if (!skillDef) {
+      return reject('skill_not_found', '존재하지 않는 스킬입니다.');
+    }
+    const nextLearned = [...learned, action.skillId];
+    const nextEquipped =
+      state.player.skills.length < MAX_EQUIPPED_SKILLS
+        ? [...state.player.skills, action.skillId]
+        : state.player.skills;
+    const learnEvent: GameEvent = {
+      type: 'skill_learned',
+      skillId: action.skillId,
+      skillName: skillDef.name,
+      level: currentTier.level,
+    };
+    return {
+      ok: true,
+      state: {
+        ...state,
+        player: {
+          ...state.player,
+          skills: nextEquipped,
+          learnedSkills: nextLearned,
+          pendingSkillChoices: pending.slice(1),
+        },
+        eventLog: [...state.eventLog, learnEvent],
+      },
+      events: [learnEvent],
+    };
+  }
+
+  if (action.type === 'equip_skill') {
+    if (
+      !Number.isInteger(action.slotIndex) ||
+      action.slotIndex < 0 ||
+      action.slotIndex >= MAX_EQUIPPED_SKILLS
+    ) {
+      return reject(
+        'invalid_command',
+        `장착 슬롯은 1~${MAX_EQUIPPED_SKILLS}번만 사용할 수 있습니다.`,
+      );
+    }
+    const learned = state.player.learnedSkills ?? state.player.skills;
+    if (!learned.includes(action.skillId)) {
+      return reject('skill_not_found', '학습하지 않은 스킬은 장착할 수 없습니다.');
+    }
+    const skillDef = content.skills.get(action.skillId);
+    if (!skillDef) {
+      return reject('skill_not_found', '존재하지 않는 스킬입니다.');
+    }
+    const floorNow = getCurrentFloorState(state);
+    const enemyInSight = floorNow.enemies.some(
+      (e) => e.hp > 0 && Boolean(state.visible[e.pos.y]?.[e.pos.x]),
+    );
+    if (enemyInSight) {
+      return reject(
+        'cannot_rest_in_danger',
+        '적이 시야에 있을 때는 스킬을 교체할 수 없습니다.',
+      );
+    }
+    const targetSlotSkill = state.player.skills[action.slotIndex];
+    if (targetSlotSkill && (state.player.cooldowns[targetSlotSkill] ?? 0) > 0) {
+      return reject(
+        'skill_on_cooldown',
+        '재사용 대기 중인 스킬은 교체할 수 없습니다.',
+      );
+    }
+    const existingIdx = state.player.skills.indexOf(action.skillId);
+    if (existingIdx !== -1 && (state.player.cooldowns[action.skillId] ?? 0) > 0) {
+      return reject(
+        'skill_on_cooldown',
+        '재사용 대기 중인 스킬은 슬롯을 이동할 수 없습니다.',
+      );
+    }
+    const nextEquipped = [...state.player.skills];
+    if (existingIdx !== -1) {
+      if (action.slotIndex < nextEquipped.length) {
+        const tmp = nextEquipped[action.slotIndex]!;
+        nextEquipped[action.slotIndex] = action.skillId;
+        nextEquipped[existingIdx] = tmp;
+      } else {
+        nextEquipped.splice(existingIdx, 1);
+        nextEquipped.push(action.skillId);
+      }
+    } else if (action.slotIndex < nextEquipped.length) {
+      nextEquipped[action.slotIndex] = action.skillId;
+    } else {
+      nextEquipped.push(action.skillId);
+    }
+    const equipEvent: GameEvent = {
+      type: 'skill_equipped',
+      skillId: action.skillId,
+      skillName: skillDef.name,
+      slotIndex: Math.min(action.slotIndex, nextEquipped.length - 1),
+    };
+    return {
+      ok: true,
+      state: {
+        ...state,
+        player: {
+          ...state.player,
+          skills: nextEquipped.slice(0, MAX_EQUIPPED_SKILLS),
+        },
+        eventLog: [...state.eventLog, equipEvent],
+      },
+      events: [equipEvent],
     };
   }
 
@@ -836,7 +985,7 @@ export function stepGame(
         }
       }
       if (choice.xpReward > 0) {
-        player = awardXp(player, choice.xpReward, turnEvents);
+        player = awardXp(player, choice.xpReward, turnEvents, content, state.classId);
       }
 
       encounters = encounters.map((e, idx) =>
@@ -1102,7 +1251,7 @@ export function stepGame(
       defeatedBossIds = appendDefeatedBoss(defeatedBossIds, dead);
       enemies = enemies.filter((e) => e.hp > 0);
       player = applyEquipmentOnKill(player);
-      player = awardXp(player, dead.xpValue ?? 10, turnEvents);
+      player = awardXp(player, dead.xpValue ?? 10, turnEvents, content, state.classId);
     }
   } else if (action.type === 'move') {
     const dest = offsetCoord(player.pos, action.dir);
@@ -1142,7 +1291,7 @@ export function stepGame(
         defeatedBossIds = appendDefeatedBoss(defeatedBossIds, target);
         enemies = enemies.filter((e) => e.hp > 0);
         player = applyEquipmentOnKill(player);
-        player = awardXp(player, target.xpValue ?? 10, turnEvents);
+        player = awardXp(player, target.xpValue ?? 10, turnEvents, content, state.classId);
       } else if (player.equippedWeapon?.onHitStatusId) {
         const roll = nextFloat(rng);
         rng = roll.next;

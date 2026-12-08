@@ -75,6 +75,16 @@ export function formatPlayerEvent(
         return null;
       }
       return { tone: 'normal', text: `${event.skillName} 스킬을 사용했습니다!` };
+    case 'skill_learned':
+      return {
+        tone: 'reward',
+        text: `레벨 ${event.level} 스킬 [${event.skillName}]을(를) 학습했습니다!`,
+      };
+    case 'skill_equipped':
+      return {
+        tone: 'system',
+        text: `[${event.skillName}]을(를) 슬롯 ${event.slotIndex + 1}에 장착했습니다.`,
+      };
     case 'knocked_back':
       if (
         event.targetId !== 'player' &&

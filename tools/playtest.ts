@@ -61,6 +61,14 @@ function chooseActionForPolicy(
     }
   }
 
+  // 대기 중인 레벨업 스킬 학습 선택 (0턴)
+  if (obs.pendingSkillChoices.length > 0) {
+    const firstChoice = obs.pendingSkillChoices[0]?.choices[0];
+    if (firstChoice) {
+      session.act({ type: 'learn_skill', skillId: firstChoice.id });
+    }
+  }
+
   // 장비가 가방에 있고 미장착이면 장착
   const gear = obs.player.inventory.find(
     (i) => i.kind === 'weapon' || i.kind === 'armor',

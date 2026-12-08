@@ -156,6 +156,11 @@ export const ScenarioDefinitionSchema = z.object({
   zones: z.array(ScenarioZoneSchema).min(1).optional(),
 });
 
+export const SkillProgressionTierSchema = z.object({
+  level: z.number().int().min(2),
+  choices: z.array(z.string().min(1)).min(1),
+});
+
 export const ClassDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -167,6 +172,7 @@ export const ClassDefinitionSchema = z.object({
   defense: z.number().int().min(0),
   skillIds: z.array(z.string().min(1)).min(1),
   startingItemIds: z.array(z.string().min(1)),
+  skillProgression: z.array(SkillProgressionTierSchema).optional(),
 });
 
 export type StatusDefinition = z.infer<typeof StatusDefinitionSchema>;
@@ -179,6 +185,7 @@ export type EncounterChoiceDefinition = z.infer<typeof EncounterChoiceSchema>;
 export type EncounterDefinition = z.infer<typeof EncounterDefinitionSchema>;
 export type ScenarioZoneDefinition = z.infer<typeof ScenarioZoneSchema>;
 export type ScenarioDefinition = z.infer<typeof ScenarioDefinitionSchema>;
+export type SkillProgressionTier = z.infer<typeof SkillProgressionTierSchema>;
 export type ClassDefinition = z.infer<typeof ClassDefinitionSchema>;
 
 export interface ContentPack {
@@ -550,6 +557,27 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
           `classes[${i}].startingItemIds`,
           `존재하지 않는 시작 아이템 참조입니다: "${itemId}"`,
         );
+      }
+    }
+    const seenLevels = new Set<number>();
+    for (let tIdx = 0; tIdx < (cls.skillProgression ?? []).length; tIdx += 1) {
+      const tier = cls.skillProgression![tIdx]!;
+      if (seenLevels.has(tier.level)) {
+        throw new ContentValidationError(
+          'classes.yaml',
+          `classes[${i}].skillProgression[${tIdx}].level`,
+          `중복된 스킬 학습 레벨입니다: ${tier.level}`,
+        );
+      }
+      seenLevels.add(tier.level);
+      for (const skId of tier.choices) {
+        if (!skills.has(skId)) {
+          throw new ContentValidationError(
+            'classes.yaml',
+            `classes[${i}].skillProgression[${tIdx}].choices`,
+            `존재하지 않는 스킬 참조입니다: "${skId}"`,
+          );
+        }
       }
     }
   }
