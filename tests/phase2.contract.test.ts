@@ -283,7 +283,7 @@ skills:
     if (!used.ok) return;
 
     expect(effectiveDefense(used.state.player, content)).toBe(
-      noEnemies.player.defense + 3,
+      effectiveDefense(noEnemies.player, content) + 3,
     );
 
     const w1 = stepGame(used.state, { type: 'wait' }, content);
@@ -295,7 +295,7 @@ skills:
 
     // 3턴 지속 후 만료
     expect(effectiveDefense(w2.state.player, content)).toBe(
-      noEnemies.player.defense,
+      effectiveDefense(noEnemies.player, content),
     );
   });
 });

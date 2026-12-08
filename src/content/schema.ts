@@ -16,6 +16,8 @@ export const SkillEffectSchema = z.discriminatedUnion('type', [
     damageType: z.enum(['physical', 'fire', 'poison']),
     powerMultiplier: z.number().positive().optional(),
     flatDamage: z.number().int().min(0).optional(),
+    bonusVsStatusId: z.string().min(1).optional(),
+    bonusVsStatusMultiplier: z.number().positive().optional(),
   }),
   z.object({
     type: z.literal('knockback'),
@@ -80,6 +82,7 @@ export const AffixDefinitionSchema = z.object({
   name: z.string().min(1),
   slot: z.enum(['prefix', 'suffix']),
   appliesTo: z.array(z.enum(['weapon', 'armor'])).min(1),
+  weaponTypes: z.array(z.enum(['melee', 'dagger', 'bow', 'staff'])).optional(),
   minDepth: z.number().int().min(1).default(1),
   weight: z.number().int().min(1).default(10),
   exclusiveGroup: z.string().min(1).optional(),

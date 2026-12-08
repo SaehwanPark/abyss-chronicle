@@ -32,6 +32,47 @@ export interface RunMetric {
   readonly deathCauseText?: string | undefined;
 }
 
+function scoreEquipmentUpgrade(
+  candidate: NonNullable<PlayerObservation['player']['equippedWeapon']>,
+  obs: PlayerObservation,
+): number {
+  const equipped =
+    candidate.kind === 'weapon'
+      ? obs.player.equippedWeapon
+      : obs.player.equippedArmor;
+  const cmp = compareEquipment(candidate, equipped);
+  if (obs.classId === 'ranger') {
+    if (candidate.kind === 'weapon' && candidate.weaponType !== 'bow') return -999;
+    return (
+      cmp.rangedPowerDiff * 10 +
+      cmp.defenseDiff * 3 +
+      cmp.maxStaminaDiff * 2 +
+      cmp.maxHpDiff
+    );
+  }
+  if (obs.classId === 'pyromancer') {
+    if (candidate.kind === 'weapon' && candidate.weaponType !== 'staff') return -999;
+    return (
+      cmp.spellPowerDiff * 10 +
+      cmp.maxManaDiff * 2 +
+      cmp.defenseDiff * 3 +
+      cmp.maxHpDiff
+    );
+  }
+  if (
+    candidate.kind === 'weapon' &&
+    (candidate.weaponType === 'bow' || candidate.weaponType === 'staff')
+  ) {
+    return -999;
+  }
+  return (
+    cmp.meleePowerDiff * 10 +
+    cmp.defenseDiff * 5 +
+    cmp.maxHpDiff * 2 +
+    cmp.spellPowerDiff * (obs.classId === 'paladin' ? 2 : 0)
+  );
+}
+
 function chooseActionForPolicy(
   obs: PlayerObservation,
   policy: PolicyName,
@@ -108,10 +149,13 @@ function chooseActionForPolicy(
   }
 
   // 대기 중인 보스 고유 보상 수령 (0턴)
-  if (obs.pendingBossReward && obs.pendingBossReward.choices[0]) {
+  if (obs.pendingBossReward && obs.pendingBossReward.choices.length > 0) {
+    const bestReward = [...obs.pendingBossReward.choices].sort(
+      (a, b) => scoreEquipmentUpgrade(b, obs) - scoreEquipmentUpgrade(a, obs),
+    )[0]!;
     session.act({
       type: 'claim_boss_reward',
-      itemId: obs.pendingBossReward.choices[0].id,
+      itemId: bestReward.id,
     });
   }
 
@@ -135,17 +179,11 @@ function chooseActionForPolicy(
   }
 
   // 가방에 현재 장착 장비보다 더 좋은 장비가 있으면 장착
-  const gear = obs.player.inventory.find((i) => {
-    if (i.kind === 'weapon') {
-      const cmp = compareEquipment(i, obs.player.equippedWeapon);
-      return cmp.attackDiff > 0 || (cmp.attackDiff === 0 && cmp.defenseDiff > 0);
-    }
-    if (i.kind === 'armor') {
-      const cmp = compareEquipment(i, obs.player.equippedArmor);
-      return cmp.defenseDiff > 0 || (cmp.defenseDiff === 0 && cmp.maxHpDiff > 0);
-    }
-    return false;
-  });
+  const gear = obs.player.inventory.find(
+    (i) =>
+      (i.kind === 'weapon' || i.kind === 'armor') &&
+      scoreEquipmentUpgrade(i, obs) > 0,
+  );
   if (gear) {
     session.act({ type: 'equip_item', itemId: gear.id });
     return 'acted';
@@ -179,6 +217,15 @@ function chooseActionForPolicy(
                 target: nearest.pos,
               },
         );
+        if (res.ok) return 'acted';
+      }
+    }
+
+    // 원거리 활 장착 시 유효한 사격 대상이 있으면 0 STA 사격 우선
+    if (obs.canShoot) {
+      const shootAction = obs.legalActions.find((a) => a.action.type === 'shoot');
+      if (shootAction) {
+        const res = session.act(shootAction.action);
         if (res.ok) return 'acted';
       }
     }
@@ -323,7 +370,7 @@ function runBatchCli(): void {
     'resource_conserving',
     'exploration_focused',
   ];
-  const classes = ['warrior', 'pyromancer', 'rogue', 'paladin'];
+  const classes = ['warrior', 'ranger', 'pyromancer', 'rogue', 'paladin'];
 
   process.stdout.write(
     `[굴마실 헤드리스 정책 시뮬레이션] scenario=${scenarioId} | seeds=${seedCount} (${prefix}-1..${seedCount}) | maxSteps=${maxSteps}\n`,

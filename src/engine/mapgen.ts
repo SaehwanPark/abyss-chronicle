@@ -635,18 +635,28 @@ function generateFloorAttempt(
         const item = createBaseItemInstance(utilityDef, `f${depth}-shop-util`);
         stock.push({ item, price: getItemBuyPrice(item), sold: false });
       }
-      const gearDefs = [...content.items.values()].filter(
+      const nonUniqueGear = [...content.items.values()].filter(
         (i) => (i.kind === 'weapon' || i.kind === 'armor') && !i.isUnique && i.minDepth <= depth,
       );
-      for (let sIdx = 0; sIdx < 2 && gearDefs.length > 0; sIdx += 1) {
-        const gPick = pick(rng, gearDefs);
+      const meleePool = nonUniqueGear.filter(
+        (i) => i.kind === 'weapon' && (i.weaponType === 'melee' || i.weaponType === 'dagger' || !i.weaponType),
+      );
+      const bowPool = nonUniqueGear.filter((i) => i.kind === 'weapon' && i.weaponType === 'bow');
+      const staffPool = nonUniqueGear.filter((i) => i.kind === 'weapon' && i.weaponType === 'staff');
+      const armorPool = nonUniqueGear.filter((i) => i.kind === 'armor');
+      const shopPools = [meleePool, bowPool, staffPool, armorPool].filter(
+        (pool) => pool.length > 0,
+      );
+      let gearIdx = 0;
+      for (const pool of shopPools) {
+        const gPick = pick(rng, pool);
         rng = gPick.next;
         const rolled = rollEquipmentInstance(
           rng,
           content,
           gPick.value,
           depth,
-          `f${depth}-shop-gear-${sIdx}`,
+          `f${depth}-shop-gear-${gearIdx}`,
         );
         rng = rolled.nextRng;
         stock.push({
@@ -654,6 +664,7 @@ function generateFloorAttempt(
           price: getItemBuyPrice(rolled.item),
           sold: false,
         });
+        gearIdx += 1;
       }
       shop = {
         id: `f${depth}-shop`,

@@ -31,6 +31,7 @@ export const DCSS_TEXTURE_PATHS = {
 
   // Player classes
   class_warrior: './assets/dcss/actor/warrior.png',
+  class_ranger: './assets/dcss/actor/ranger.png',
   class_pyromancer: './assets/dcss/actor/pyromancer.png',
   class_rogue: './assets/dcss/actor/rogue.png',
   class_paladin: './assets/dcss/actor/paladin.png',
@@ -65,6 +66,8 @@ export const DCSS_TEXTURE_PATHS = {
   item_spear: './assets/dcss/item/spear.png',
   item_robe: './assets/dcss/item/robe.png',
   item_staff: './assets/dcss/item/staff.png',
+  item_bow: './assets/dcss/item/bow.png',
+  item_crossbow: './assets/dcss/item/crossbow.png',
 } as const;
 
 export type TextureKey = keyof typeof DCSS_TEXTURE_PATHS;
@@ -92,6 +95,7 @@ const FEATURE_TILE_KEYS: Partial<Record<TileKind, TextureKey>> = {
 
 const CLASS_TEXTURE_KEYS: Record<string, TextureKey> = {
   warrior: 'class_warrior',
+  ranger: 'class_ranger',
   pyromancer: 'class_pyromancer',
   rogue: 'class_rogue',
   paladin: 'class_paladin',
@@ -129,26 +133,36 @@ const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
   antidote_herb: 'item_antidote_herb',
   scroll_of_purification: 'item_antidote_herb',
   rusty_dagger: 'item_rusty_dagger',
-  hunting_bow: 'item_spear',
+  short_sword: 'item_iron_sword',
+  hunting_bow: 'item_bow',
+  composite_bow: 'item_bow',
+  heavy_crossbow: 'item_crossbow',
   iron_sword: 'item_iron_sword',
   obsidian_blade: 'item_iron_sword',
   battle_axe: 'item_battle_axe',
   leather_armor: 'item_leather_armor',
+  ranger_cloak: 'item_leather_armor',
   chain_mail: 'item_chain_mail',
   plate_armor: 'item_chain_mail',
   obsidian_plate: 'item_chain_mail',
   iron_mace: 'item_mace',
   steel_spear: 'item_spear',
   apprentice_robe: 'item_robe',
+  scholar_robe: 'item_robe',
+  apprentice_staff: 'item_staff',
   oak_staff: 'item_staff',
+  crimson_staff: 'item_staff',
   guardian_halberd: 'item_spear',
   crypt_bulwark: 'item_chain_mail',
+  crypt_stalker_bow: 'item_bow',
   soul_lantern: 'item_staff',
   queen_venom_fang: 'item_rusty_dagger',
+  thorn_longbow: 'item_bow',
   sporeguard_mantle: 'item_leather_armor',
   mycelium_staff: 'item_staff',
   warden_ember_blade: 'item_iron_sword',
   warden_aegis: 'item_chain_mail',
+  obsidian_crossbow: 'item_crossbow',
   abyssal_focus_staff: 'item_staff',
 };
 

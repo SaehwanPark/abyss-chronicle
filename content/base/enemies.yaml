@@ -88,7 +88,7 @@ enemies:
     telegraphRadius: 1
     bossRewardIds:
       - guardian_halberd
-      - crypt_bulwark
+      - crypt_stalker_bow
       - soul_lantern
 
   # 2구역: 포자 동굴 (5~8층)
@@ -179,7 +179,7 @@ enemies:
     telegraphRadius: 1
     bossRewardIds:
       - queen_venom_fang
-      - sporeguard_mantle
+      - thorn_longbow
       - mycelium_staff
 
   # 3구역: 흑요석 성소 (9~12층)
@@ -284,7 +284,7 @@ enemies:
     telegraphRadius: 1
     bossRewardIds:
       - warden_ember_blade
-      - warden_aegis
+      - obsidian_crossbow
       - abyssal_focus_staff
   - id: abyss_overlord
     name: 심연의 지배자
@@ -306,5 +306,5 @@ enemies:
     telegraphRadius: 1
     bossRewardIds:
       - warden_ember_blade
-      - warden_aegis
+      - obsidian_crossbow
       - abyssal_focus_staff

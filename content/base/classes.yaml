@@ -22,7 +22,8 @@ classes:
       - cleave_strike
     startingItemIds:
       - healing_potion
-      - rusty_dagger
+      - short_sword
+      - leather_armor
     skillProgression:
       - level: 2
         choices:
@@ -31,15 +32,57 @@ classes:
       - level: 4
         choices:
           - war_cry
-          - holy_smite
+          - iron_guard
       - level: 7
         choices:
           - execute_strike
-          - judgment_hammer
+          - whirlwind
       - level: 10
         choices:
-          - radiant_strike
-          - sanctuary_aegis
+          - execute_strike
+          - war_cry
+
+  - id: ranger
+    name: 사냥꾼
+    description: 활과 민첩한 위치 선점으로 원거리에서 적을 제압하는 순수 사격 전문가입니다.
+    maxHp: 22
+    maxStamina: 9
+    maxMana: 4
+    attack: 1
+    defense: 1
+    stats:
+      str: 5
+      dex: 10
+      int: 3
+    statGrowth:
+      str: 1
+      dex: 2
+      int: 0
+    skillIds:
+      - aimed_shot
+      - crippling_shot
+      - hunter_focus
+    startingItemIds:
+      - healing_potion
+      - hunting_bow
+      - leather_armor
+    skillProgression:
+      - level: 2
+        choices:
+          - piercing_shot
+          - poison_dart
+      - level: 4
+        choices:
+          - multi_shot
+          - hunter_focus
+      - level: 7
+        choices:
+          - suppressing_fire
+          - crippling_shot
+      - level: 10
+        choices:
+          - deadeye_shot
+          - multi_shot
 
   - id: pyromancer
     name: 화염 술사
@@ -60,10 +103,12 @@ classes:
     skillIds:
       - firebolt
       - flame_nova
-      - iron_guard
+      - arcane_barrier
     startingItemIds:
       - healing_potion
       - mana_potion
+      - apprentice_staff
+      - apprentice_robe
     skillProgression:
       - level: 2
         choices:
@@ -72,15 +117,15 @@ classes:
       - level: 4
         choices:
           - cinder_storm
-          - poison_dart
+          - ember_lance
       - level: 7
         choices:
           - inferno_blast
-          - judgment_hammer
+          - cinder_storm
       - level: 10
         choices:
+          - inferno_blast
           - divine_renewal
-          - sanctuary_aegis
 
   - id: rogue
     name: 독살자
@@ -100,12 +145,13 @@ classes:
       int: 0
     skillIds:
       - poison_dart
-      - shield_bash
-      - cleave_strike
+      - viper_fang
+      - shadow_ambush
     startingItemIds:
       - healing_potion
       - antidote_herb
       - rusty_dagger
+      - leather_armor
     skillProgression:
       - level: 2
         choices:
@@ -146,7 +192,8 @@ classes:
       - shield_bash
     startingItemIds:
       - healing_potion
-      - leather_armor
+      - iron_mace
+      - chain_mail
     skillProgression:
       - level: 2
         choices:
