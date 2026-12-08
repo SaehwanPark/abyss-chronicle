@@ -416,4 +416,72 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.keyboard.press('Escape');
     expect(errors).toEqual([]);
   });
+
+  test('run history (Shift+H) opens at 0 turns and defeat auto-opens TOP 10 + Morgue (#39)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+
+    await page.keyboard.press('Shift+H');
+    await expect(page.locator('#run-history-title')).toBeVisible();
+    await expect(page.locator('.in-progress-banner')).toContainText('순위 미포함');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#run-history-title')).toBeHidden();
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // Rig a save with 1 HP and poisoned status from goblin_archer, then wait 1 turn to die
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '브라우저 저장 (진행 유지)' }).click();
+    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
+
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('gulmasil:save:v1');
+      if (!raw) throw new Error('missing save');
+      const state = JSON.parse(raw);
+      state.player.hp = 1;
+      state.player.statuses = [
+        {
+          statusId: 'poisoned',
+          remainingTurns: 2,
+          source: {
+            kind: 'actor',
+            actorId: 'goblin_archer-1',
+            actorName: '고블린 궁수',
+          },
+        },
+      ];
+      state.floors[0].enemies = [];
+      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
+    });
+
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '저장 불러오기' }).click();
+    await page.keyboard.press('Period');
+
+    await expect(page.locator('[data-testid="current-run-summary"]')).toBeVisible({
+      timeout: 5_000,
+    });
+    await expect(page.locator('[data-testid="current-run-summary"]')).toContainText(
+      '고블린 궁수',
+    );
+    await expect(page.locator('.history-table')).toBeVisible();
+
+    // Enter opens Morgue detail
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-testid="morgue-detail"]')).toBeVisible();
+    await expect(page.locator('[data-testid="morgue-detail"]')).toContainText('시드 복사');
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-testid="morgue-detail"]')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#run-history-title')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 });

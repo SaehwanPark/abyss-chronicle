@@ -19,6 +19,11 @@ function compactObservation(session: GameSession) {
     turn: obs.turn,
     status: obs.status,
     floor: `${obs.currentFloor}/${obs.totalFloors}`,
+    maxFloorReached: obs.maxFloorReached,
+    defeatedBossIds: obs.defeatedBossIds,
+    deathCause: obs.deathCause,
+    observedBoss: obs.observedBoss,
+    runSummary: obs.runSummary,
     mapSize: { width: obs.mapWidth, height: obs.mapHeight },
     player: {
       ...obs.player,
