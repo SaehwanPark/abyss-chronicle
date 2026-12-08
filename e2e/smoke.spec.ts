@@ -133,4 +133,47 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('examine (x), level map (Shift+X), and viewport have 0 turns and 0 horizontal overflow (#24)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        errors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // No horizontal page scrollbar
+    const overflowX = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflowX).toBe(false);
+
+    // x enters examine mode, arrow keys move cursor with 0 turns, Esc exits
+    await page.keyboard.press('KeyX');
+    await expect(page.locator('.status-banner')).toContainText('관찰');
+    await page.keyboard.press('ArrowRight');
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+    await page.keyboard.press('Escape');
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // Shift+X opens level map modal, Esc closes with 0 turns
+    await page.keyboard.press('Shift+KeyX');
+    await expect(page.locator('#level-map-title')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#level-map-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    expect(errors).toEqual([]);
+  });
 });

@@ -17,6 +17,8 @@ import {
 export type InteractionMode =
   | { readonly kind: 'play' }
   | { readonly kind: 'target'; readonly skillId: string; readonly cursor: Coord }
+  | { readonly kind: 'examine'; readonly cursor: Coord }
+  | { readonly kind: 'level_map'; readonly cursor: Coord }
   | { readonly kind: 'help'; readonly returnMode: InteractionMode };
 
 export interface KeyInputEvent {
@@ -43,7 +45,11 @@ export type UiIntent =
   | { readonly kind: 'confirm_target' }
   | { readonly kind: 'cancel' }
   | { readonly kind: 'open_help' }
-  | { readonly kind: 'close_help' };
+  | { readonly kind: 'close_help' }
+  | { readonly kind: 'open_examine' }
+  | { readonly kind: 'open_level_map' }
+  | { readonly kind: 'cycle_examine'; readonly delta: 1 | -1 }
+  | { readonly kind: 'confirm_level_map' };
 
 export interface TargetCandidate {
   readonly enemy: ObservedEnemy;
@@ -90,9 +96,24 @@ export const PLAY_MODE_HINTS: readonly CommandHint[] = [
   { keys: '방향키 / WASD / Vi', label: '이동·근접 공격' },
   { keys: '1~4', label: '스킬 사용' },
   { keys: 'O / R / G', label: '자동 탐색 / 휴식 / 줍기' },
+  { keys: 'x / Shift+X', label: '관찰 / 전체 지도 (0턴)' },
   { keys: 'Space / .', label: '1턴 대기' },
   { keys: 'Enter / > / <', label: '계단 이동·탈출' },
   { keys: 'Esc', label: '자동 행동 취소' },
+  { keys: '?', label: '도움말' },
+];
+
+export const EXAMINE_MODE_HINTS: readonly CommandHint[] = [
+  { keys: '방향키 / WASD', label: '관찰 커서 이동 (0턴)' },
+  { keys: 'Tab / Shift+Tab', label: '시야 내 대상 순환' },
+  { keys: 'Esc', label: '플레이어로 복귀 (0턴)' },
+  { keys: '?', label: '도움말' },
+];
+
+export const LEVEL_MAP_MODE_HINTS: readonly CommandHint[] = [
+  { keys: '방향키 / WASD', label: '지도 커서 이동 (0턴)' },
+  { keys: 'Enter / 이동 버튼', label: '선택한 위치로 안전 이동' },
+  { keys: 'Esc', label: '이동 없이 닫기 (0턴)' },
   { keys: '?', label: '도움말' },
 ];
 
@@ -163,6 +184,40 @@ export function resolveKeyIntent(
     return { kind: 'none' };
   }
 
+  if (mode.kind === 'examine') {
+    if (!event.repeat && event.code === 'Escape') {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    if (!event.repeat && event.code === 'Tab') {
+      return { kind: 'cycle_examine', delta: event.shiftKey ? -1 : 1 };
+    }
+    const dir = KEY_TO_DIRECTION[event.code];
+    if (dir) {
+      return { kind: 'move_cursor', dir };
+    }
+    return { kind: 'none' };
+  }
+
+  if (mode.kind === 'level_map') {
+    if (!event.repeat && event.code === 'Escape') {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    const dir = KEY_TO_DIRECTION[event.code];
+    if (dir) {
+      return { kind: 'move_cursor', dir };
+    }
+    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+      return { kind: 'confirm_level_map' };
+    }
+    return { kind: 'none' };
+  }
+
   // mode.kind === 'play'
   if (!event.repeat && event.code === 'Escape') {
     return { kind: 'cancel' };
@@ -203,6 +258,9 @@ export function resolveKeyIntent(
   }
   if (!event.repeat && event.code === 'KeyG') {
     return { kind: 'game_action', action: { type: 'pickup' } };
+  }
+  if (!event.repeat && event.code === 'KeyX') {
+    return event.shiftKey ? { kind: 'open_level_map' } : { kind: 'open_examine' };
   }
   if (!event.repeat && event.key === '<') {
     return { kind: 'game_action', action: { type: 'ascend' } };
@@ -329,4 +387,141 @@ export function validateTargetCursor(
     return { valid: false, reason: '선택한 타일에 적이 없습니다.' };
   }
   return { valid: true, enemyId: enemy.id };
+}
+
+/**
+ * 현재 시야(FOV) 내에서 관찰 가능한 주요 대상(적, 유물, 아이템, 조우, 계단, 위험 지형)의 좌표를 결정론적으로 반환한다.
+ */
+export function getExamineTargets(obs: PlayerObservation): Coord[] {
+  const seen = new Set<string>();
+  const coords: Coord[] = [];
+  const pushCoord = (c: Coord) => {
+    const key = `${c.x},${c.y}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    coords.push(c);
+  };
+
+  for (const enemy of obs.visibleEnemies) {
+    pushCoord(enemy.pos);
+  }
+  if (
+    obs.visibleRelicPos &&
+    obs.visible[obs.visibleRelicPos.y]?.[obs.visibleRelicPos.x]
+  ) {
+    pushCoord(obs.visibleRelicPos);
+  }
+  for (const item of obs.visibleGroundItems) {
+    if (obs.visible[item.pos.y]?.[item.pos.x]) {
+      pushCoord(item.pos);
+    }
+  }
+  for (const enc of obs.visibleEncounters) {
+    if (obs.visible[enc.pos.y]?.[enc.pos.x]) {
+      pushCoord(enc.pos);
+    }
+  }
+  for (let y = 0; y < obs.mapHeight; y += 1) {
+    for (let x = 0; x < obs.mapWidth; x += 1) {
+      if (!obs.visible[y]?.[x]) continue;
+      const tile = obs.tiles[y]?.[x];
+      if (
+        tile === 'stairs_down' ||
+        tile === 'stairs_up' ||
+        tile === 'stairs_exit' ||
+        tile === 'fire_trap' ||
+        tile === 'poison_cloud' ||
+        tile === 'spike_trap'
+      ) {
+        pushCoord({ x, y });
+      }
+    }
+  }
+
+  coords.sort((a, b) => {
+    const da = chebyshevDistance(obs.player.pos, a);
+    const db = chebyshevDistance(obs.player.pos, b);
+    if (da !== db) return da - db;
+    if (a.y !== b.y) return a.y - b.y;
+    return a.x - b.x;
+  });
+
+  return coords;
+}
+
+/**
+ * 관찰 모드에서 Tab/Shift+Tab으로 시야 내 대상 좌표를 순환한다.
+ */
+export function cycleExamineCursor(
+  obs: PlayerObservation,
+  currentCursor: Coord,
+  delta: 1 | -1,
+): Coord | null {
+  const targets = getExamineTargets(obs);
+  if (targets.length === 0) return null;
+  const idx = targets.findIndex((c) => sameCoord(c, currentCursor));
+  if (idx === -1) {
+    return delta === 1 ? targets[0]! : targets[targets.length - 1]!;
+  }
+  return targets[(idx + delta + targets.length) % targets.length]!;
+}
+
+/**
+ * 마우스 호버와 x 관찰 모드에서 공유하는 플레이어 지식 기반 타일/대상 설명 함수.
+ * 미탐색 타일은 미탐색으로만 표시하며, 시야 밖 타일은 기억된 지형/정보만 표시한다.
+ */
+export function describeTileAt(obs: PlayerObservation, coord: Coord): string {
+  const tile = obs.tiles[coord.y]?.[coord.x];
+  if (!tile || tile === 'unknown') {
+    return `(${coord.x}, ${coord.y}) 미탐색 영역`;
+  }
+
+  const isVisible = Boolean(obs.visible[coord.y]?.[coord.x]);
+  const parts: string[] = [];
+
+  if (sameCoord(coord, obs.player.pos)) {
+    parts.push(`${obs.className} (나) HP ${obs.player.hp}/${obs.player.maxHp}`);
+  }
+
+  if (isVisible) {
+    const enemy = obs.visibleEnemies.find((e) => sameCoord(e.pos, coord));
+    if (enemy) {
+      parts.push(`${enemy.name} (HP ${enemy.hp}/${enemy.maxHp}, 공격 ${enemy.attack})`);
+    }
+  }
+
+  if (
+    obs.visibleRelicPos &&
+    sameCoord(obs.visibleRelicPos, coord)
+  ) {
+    parts.push(
+      isVisible
+        ? `목표 유물: ${obs.relicName}`
+        : `기억된 유물: ${obs.relicName}`,
+    );
+  }
+
+  const items = obs.visibleGroundItems.filter((i) => sameCoord(i.pos, coord));
+  if (items.length > 0) {
+    const names = items.map((i) => i.item.name).join(', ');
+    parts.push(isVisible ? `바닥 아이템: ${names}` : `기억된 아이템: ${names}`);
+  }
+
+  const enc = obs.visibleEncounters.find((e) => sameCoord(e.pos, coord));
+  if (enc) {
+    parts.push(isVisible ? `조우: ${enc.name}` : `기억된 조우: ${enc.name}`);
+  }
+
+  if (tile === 'wall') parts.push('던전 벽');
+  else if (tile === 'stairs_exit') parts.push('탈출 계단 (Enter / >)');
+  else if (tile === 'stairs_down') parts.push('아래층 계단 (Enter / >)');
+  else if (tile === 'stairs_up') parts.push('위층 계단 (<)');
+  else if (tile === 'fire_trap') parts.push('화염 함정 (밟으면 화염 피해)');
+  else if (tile === 'poison_cloud') parts.push('독구름 (밟으면 중독 위험)');
+  else if (tile === 'spike_trap') parts.push('가시 함정 (밟으면 관통 피해)');
+  else if (parts.length === 0) {
+    parts.push(isVisible ? '던전 바닥' : '기억된 던전 바닥');
+  }
+
+  return `${parts.join(' · ')}${isVisible ? '' : ' [시야 밖 기억]'}`;
 }

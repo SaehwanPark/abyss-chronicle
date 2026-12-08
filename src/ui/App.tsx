@@ -26,9 +26,15 @@ import {
   DungeonCanvas,
   type AnimationSpeed,
 } from '../renderer/DungeonCanvas.tsx';
+import type { CameraTileBounds } from '../renderer/camera.ts';
 import {
+  cycleExamineCursor,
   cycleTargetCursor,
+  describeTileAt,
+  EXAMINE_MODE_HINTS,
+  getExamineTargets,
   getInitialTargetCursor,
+  LEVEL_MAP_MODE_HINTS,
   moveCursorInBounds,
   PLAY_MODE_HINTS,
   resolveKeyIntent,
@@ -36,6 +42,7 @@ import {
   validateTargetCursor,
   type InteractionMode,
 } from './inputMode.ts';
+import { LevelMapModal } from './LevelMapModal.tsx';
 import { Minimap } from './Minimap.tsx';
 
 function formatEvent(event: GameEvent): string {
@@ -118,6 +125,7 @@ export function App() {
     '방향키/WASD 또는 클릭으로 이동하세요. 스킬(1~4), 자동 탐색(O), 휴식(R), 줍기(G)를 사용할 수 있습니다.',
   );
   const [hoverTile, setHoverTile] = useState<Coord | null>(null);
+  const [cameraBounds, setCameraBounds] = useState<CameraTileBounds | null>(null);
   const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>('normal');
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
@@ -581,6 +589,12 @@ export function App() {
           if (mode.kind === 'target') {
             transitionMode({ kind: 'play' });
             setStatusMessage('스킬 타겟팅을 취소했습니다 (턴 미소비).');
+          } else if (mode.kind === 'examine') {
+            transitionMode({ kind: 'play' });
+            setStatusMessage('관찰 모드를 종료하고 플레이어로 복귀했습니다 (0턴).');
+          } else if (mode.kind === 'level_map') {
+            transitionMode({ kind: 'play' });
+            setStatusMessage('전체 지도를 닫았습니다 (0턴).');
           } else if (
             autoCursorRef.current !== null ||
             queuedActionRef.current !== null
@@ -588,8 +602,25 @@ export function App() {
             cancelAutoAction('자동 행동을 취소했습니다.');
           }
           break;
+        case 'open_examine': {
+          const targets = getExamineTargets(observation);
+          const initial = targets[0] ?? observation.player.pos;
+          transitionMode({ kind: 'examine', cursor: initial });
+          setStatusMessage(
+            `관찰 모드 (0턴): 방향키 이동, Tab 대상 순환, Esc 복귀 — ${describeTileAt(observation, initial)}`,
+          );
+          break;
+        }
+        case 'open_level_map':
+          transitionMode({ kind: 'level_map', cursor: observation.player.pos });
+          setStatusMessage('전체 지도 모드 (0턴): 방향키/클릭 선택, Enter 안전 이동, Esc 닫기');
+          break;
         case 'move_cursor':
-          if (mode.kind === 'target') {
+          if (
+            mode.kind === 'target' ||
+            mode.kind === 'examine' ||
+            mode.kind === 'level_map'
+          ) {
             const nextCursor = moveCursorInBounds(
               mode.cursor,
               intent.dir,
@@ -597,6 +628,45 @@ export function App() {
               observation.mapHeight,
             );
             transitionMode({ ...mode, cursor: nextCursor });
+            if (mode.kind === 'examine') {
+              setStatusMessage(
+                `관찰 (${nextCursor.x}, ${nextCursor.y}): ${describeTileAt(observation, nextCursor)}`,
+              );
+            }
+          }
+          break;
+        case 'cycle_examine':
+          if (mode.kind === 'examine') {
+            const nextCursor = cycleExamineCursor(
+              observation,
+              mode.cursor,
+              intent.delta,
+            );
+            if (nextCursor) {
+              transitionMode({ kind: 'examine', cursor: nextCursor });
+              setStatusMessage(
+                `관찰 (${nextCursor.x}, ${nextCursor.y}): ${describeTileAt(observation, nextCursor)}`,
+              );
+            } else {
+              setStatusMessage('현재 시야 내에 관찰할 주요 대상이 없습니다.');
+            }
+          }
+          break;
+        case 'confirm_level_map':
+          if (mode.kind === 'level_map') {
+            const dest = mode.cursor;
+            const tile = observation.tiles[dest.y]?.[dest.x];
+            if (!tile || tile === 'unknown' || tile === 'wall') {
+              setStatusMessage('탐색된 이동 가능 타일만 목적지로 지정할 수 있습니다.');
+              break;
+            }
+            const path = findKnownPath(observation, dest);
+            if (!path || path.length === 0) {
+              setStatusMessage('알려진 안전한 경로로 도달할 수 없는 위치입니다.');
+              break;
+            }
+            transitionMode({ kind: 'play' });
+            startAutoAction({ kind: 'step_towards', target: dest, maxSteps: 60 });
           }
           break;
         case 'cycle_target':
@@ -665,47 +735,12 @@ export function App() {
   }, [hoverTile, observation, mode.kind]);
 
   const hoverInfo = useMemo(() => {
+    if (mode.kind === 'examine') {
+      return `관찰 (${mode.cursor.x}, ${mode.cursor.y}): ${describeTileAt(observation, mode.cursor)}`;
+    }
     if (!hoverTile) return null;
-    const tile = observation.tiles[hoverTile.y]?.[hoverTile.x];
-    if (!tile || tile === 'unknown') {
-      return `(${hoverTile.x}, ${hoverTile.y}) 미탐색`;
-    }
-    const enemy = observation.visibleEnemies.find((e) =>
-      sameCoord(e.pos, hoverTile),
-    );
-    if (enemy) {
-      return `${enemy.name} (HP ${enemy.hp}/${enemy.maxHp}, 공격 ${enemy.attack})`;
-    }
-    const gItem = observation.visibleGroundItems.find((g) =>
-      sameCoord(g.pos, hoverTile),
-    );
-    if (gItem) {
-      return `아이템: ${gItem.item.name} — ${gItem.item.description}`;
-    }
-    const enc = observation.visibleEncounters.find((e) =>
-      sameCoord(e.pos, hoverTile),
-    );
-    if (enc) {
-      return `조우: ${enc.name} — 위로 이동해 상호작용하세요.`;
-    }
-    if (
-      observation.visibleRelicPos &&
-      sameCoord(observation.visibleRelicPos, hoverTile)
-    ) {
-      return `목표 유물: ${observation.relicName} (G 키로 회수)`;
-    }
-    if (sameCoord(hoverTile, observation.player.pos)) {
-      return `${observation.player.name} (현재 위치)`;
-    }
-    if (tile === 'fire_trap') return '화염 함정 (밟으면 화염 피해 + 화상)';
-    if (tile === 'poison_cloud') return '독가스 구름 (밟으면 독 피해 + 중독)';
-    if (tile === 'spike_trap') return '가시 함정 (밟으면 물리 피해 + 기절)';
-    if (tile === 'stairs_exit') return '탈출 계단 (Enter / > 로 탈출)';
-    if (tile === 'stairs_down') return '내려가는 계단 (Enter / > 로 하강)';
-    if (tile === 'stairs_up') return '올라가는 계단 (< 로 상승)';
-    if (tile === 'wall') return '단단한 석벽';
-    return '던전 바닥';
-  }, [hoverTile, observation]);
+    return describeTileAt(observation, hoverTile);
+  }, [hoverTile, mode, observation]);
 
   const hpPct = Math.round(
     (observation.player.hp / observation.player.maxHp) * 100,
@@ -801,16 +836,28 @@ export function App() {
             reducedMotion={reducedMotion}
             previewPath={previewPath}
             hoverTile={hoverTile}
-            targetCursor={mode.kind === 'target' ? mode.cursor : null}
+            targetCursor={
+              mode.kind === 'target' || mode.kind === 'examine'
+                ? mode.cursor
+                : null
+            }
             targetRange={
               mode.kind === 'target' && activeTargetingSkill
                 ? activeTargetingSkill.range
                 : null
             }
-            targetValid={targetValidation?.valid ?? false}
+            targetValid={
+              mode.kind === 'examine' ? true : (targetValidation?.valid ?? false)
+            }
+            cameraFocusTile={
+              mode.kind === 'examine' || mode.kind === 'target'
+                ? mode.cursor
+                : null
+            }
             animationSpeed={animationSpeed}
             onTileClick={handleTileClick}
             onTileHover={setHoverTile}
+            onCameraChange={setCameraBounds}
             onPresentationComplete={handlePresentationComplete}
           />
           <div className="viewport-footer">
@@ -840,7 +887,7 @@ export function App() {
         <aside className="hud-panel">
           <div className="hud-card">
             <h2>미니맵</h2>
-            <Minimap observation={observation} />
+            <Minimap observation={observation} cameraBounds={cameraBounds} />
           </div>
 
           <div className="hud-card">
@@ -1107,6 +1154,24 @@ export function App() {
         </aside>
       </main>
 
+      {mode.kind === 'level_map' && (
+        <LevelMapModal
+          observation={observation}
+          cursor={mode.cursor}
+          onSelectCursor={(coord) =>
+            transitionMode({ kind: 'level_map', cursor: coord })
+          }
+          onConfirmTravel={(coord) => {
+            transitionMode({ kind: 'play' });
+            startAutoAction({ kind: 'step_towards', target: coord, maxSteps: 60 });
+          }}
+          onClose={() => {
+            transitionMode({ kind: 'play' });
+            setStatusMessage('전체 지도를 닫았습니다 (0턴).');
+          }}
+        />
+      )}
+
       {mode.kind === 'help' && (
         <div
           className="modal-backdrop"
@@ -1120,7 +1185,11 @@ export function App() {
               <h2 id="help-modal-title">
                 {mode.returnMode.kind === 'target'
                   ? '타겟팅 모드 도움말'
-                  : '굴마실 플레이 가이드'}
+                  : mode.returnMode.kind === 'examine'
+                    ? '관찰 모드 도움말'
+                    : mode.returnMode.kind === 'level_map'
+                      ? '전체 지도 도움말'
+                      : '굴마실 플레이 가이드'}
               </h2>
               <button
                 ref={closeHelpBtnRef}
@@ -1133,7 +1202,11 @@ export function App() {
             <ul className="help-modal-list">
               {(mode.returnMode.kind === 'target'
                 ? TARGET_MODE_HINTS
-                : PLAY_MODE_HINTS
+                : mode.returnMode.kind === 'examine'
+                  ? EXAMINE_MODE_HINTS
+                  : mode.returnMode.kind === 'level_map'
+                    ? LEVEL_MAP_MODE_HINTS
+                    : PLAY_MODE_HINTS
               ).map((hint) => (
                 <li key={hint.keys}>
                   <code>{hint.keys}</code> — {hint.label}

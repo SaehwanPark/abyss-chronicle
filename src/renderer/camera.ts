@@ -19,9 +19,9 @@ export interface ComputeCameraParams {
   readonly viewportWidth: number;
   readonly viewportHeight: number;
   readonly tileSize: number;
-  readonly scale?: number;
-  readonly currentOffset?: CameraOffset;
-  readonly deadzoneTiles?: number;
+  readonly scale?: number | undefined;
+  readonly currentOffset?: CameraOffset | undefined;
+  readonly deadzoneTiles?: number | undefined;
 }
 
 function clamp(value: number, min: number, max: number): number {

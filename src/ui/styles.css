@@ -23,9 +23,9 @@ body {
 }
 
 .app-shell {
-  max-width: 1280px;
+  max-width: 1680px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 12px 16px;
 }
 
 .top-bar {
@@ -122,23 +122,27 @@ button.highlight-btn {
 
 .game-layout {
   display: grid;
-  grid-template-columns: auto 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 16px;
   align-items: start;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 960px) {
   .game-layout {
     grid-template-columns: 1fr;
   }
 }
 
 .viewport-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px;
-  overflow-x: auto;
+  overflow: hidden;
 }
 
 .status-banner {
@@ -153,11 +157,13 @@ button.highlight-btn {
 
 .dungeon-viewport-frame {
   position: relative;
+  width: 100%;
+  height: clamp(380px, 68vh, 860px);
   border: 1px solid var(--border);
   border-radius: 4px;
   overflow: hidden;
   user-select: none;
-  background: var(--bg);
+  background: #07090d;
 }
 
 .dungeon-canvas-host {
@@ -388,5 +394,43 @@ button.highlight-btn {
 .muted {
   margin: 0;
   color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.level-map-modal {
+  max-width: 780px;
+  width: min(92vw, 780px);
+}
+
+.level-map-canvas-wrap {
+  display: flex;
+  justify-content: center;
+  background: #07090d;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 10px;
+}
+
+.level-map-canvas {
+  display: block;
+  cursor: crosshair;
+  image-rendering: pixelated;
+}
+
+.level-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.level-map-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   font-size: 0.85rem;
 }
