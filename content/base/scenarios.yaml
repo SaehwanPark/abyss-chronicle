@@ -20,6 +20,57 @@ scenarios:
     encounterIds:
       - blood_shrine
       - captive_alchemist
+  - id: deep_campaign
+    name: "심층 캠페인: 삼구역 심연 돌파"
+    description: "잊힌 납골당(1~4층), 포자 동굴(5~8층), 흑요석 성소(9~12층)의 세 구역 보스를 돌파하고 탈출하는 12층 캠페인입니다."
+    totalFloors: 12
+    relicRequired: false
+    relicFloor: 12
+    relicName: "심연의 왕관"
+    encounterIds:
+      - blood_shrine
+      - captive_alchemist
+      - cursed_cache
+    zones:
+      - id: forgotten_crypt
+        name: "1구역: 잊힌 납골당"
+        biome: crypt
+        floorRange: [1, 4]
+        mapWidth: 48
+        mapHeight: 36
+        targetRooms: 11
+        roomSizeRange: [4, 7]
+        enemyBudget: 7
+        hazardBudget: 3
+        bossFloor: 4
+        bossEnemyId: abyss_warden
+        gateSealedUntilBossDefeated: true
+      - id: fungal_cavern
+        name: "2구역: 포자 동굴"
+        biome: fungal_cavern
+        floorRange: [5, 8]
+        mapWidth: 52
+        mapHeight: 38
+        targetRooms: 12
+        roomSizeRange: [5, 8]
+        enemyBudget: 9
+        hazardBudget: 4
+        bossFloor: 8
+        bossEnemyId: abyss_warden
+        gateSealedUntilBossDefeated: true
+      - id: obsidian_sanctum
+        name: "3구역: 흑요석 성소"
+        biome: obsidian_sanctum
+        floorRange: [9, 12]
+        mapWidth: 56
+        mapHeight: 40
+        targetRooms: 13
+        roomSizeRange: [5, 9]
+        enemyBudget: 11
+        hazardBudget: 5
+        bossFloor: 12
+        bossEnemyId: abyss_warden
+        gateSealedUntilBossDefeated: true
 
 encounters:
   - id: blood_shrine

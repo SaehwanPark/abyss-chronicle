@@ -99,15 +99,36 @@ export const EncounterDefinitionSchema = z.object({
   choices: z.array(EncounterChoiceSchema).min(1),
 });
 
+export const ScenarioZoneSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  biome: z.enum(['crypt', 'fungal_cavern', 'obsidian_sanctum']),
+  floorRange: z.tuple([z.number().int().min(1), z.number().int().min(1)]),
+  mapWidth: z.number().int().min(20).max(96).default(48),
+  mapHeight: z.number().int().min(16).max(96).default(36),
+  targetRooms: z.number().int().min(4).max(30).default(11),
+  roomSizeRange: z
+    .tuple([z.number().int().min(3), z.number().int().max(15)])
+    .optional(),
+  enemyBudget: z.number().int().min(1).max(30).optional(),
+  hazardBudget: z.number().int().min(0).max(20).optional(),
+  enemyPool: z.array(z.string().min(1)).optional(),
+  bossFloor: z.number().int().min(1).optional(),
+  bossEnemyId: z.string().min(1).optional(),
+  gateSealedUntilBossDefeated: z.boolean().optional(),
+});
+
 export const ScenarioDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   description: z.string().min(1),
   totalFloors: z.number().int().min(1),
+  relicRequired: z.boolean().optional(),
   relicFloor: z.number().int().min(1),
   relicName: z.string().min(1),
   bossEnemyId: z.string().min(1).optional(),
   encounterIds: z.array(z.string().min(1)),
+  zones: z.array(ScenarioZoneSchema).min(1).optional(),
 });
 
 export const ClassDefinitionSchema = z.object({
@@ -130,6 +151,7 @@ export type EnemyDefinition = z.infer<typeof EnemyDefinitionSchema>;
 export type ContentItemDefinition = z.infer<typeof ItemDefinitionSchema>;
 export type EncounterChoiceDefinition = z.infer<typeof EncounterChoiceSchema>;
 export type EncounterDefinition = z.infer<typeof EncounterDefinitionSchema>;
+export type ScenarioZoneDefinition = z.infer<typeof ScenarioZoneSchema>;
 export type ScenarioDefinition = z.infer<typeof ScenarioDefinitionSchema>;
 export type ClassDefinition = z.infer<typeof ClassDefinitionSchema>;
 
@@ -377,6 +399,65 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
           `scenarios[${i}].encounterIds`,
           `존재하지 않는 조우 참조입니다: "${encId}"`,
         );
+      }
+    }
+    if (sc.zones) {
+      const coveredFloors = new Set<number>();
+      for (let zIdx = 0; zIdx < sc.zones.length; zIdx += 1) {
+        const zone = sc.zones[zIdx]!;
+        const [fromFloor, toFloor] = zone.floorRange;
+        if (fromFloor > toFloor || toFloor > sc.totalFloors) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `scenarios[${i}].zones[${zIdx}].floorRange`,
+            `유효하지 않은 구역 층 범위입니다: [${fromFloor}, ${toFloor}] (총 ${sc.totalFloors}층).`,
+          );
+        }
+        for (let f = fromFloor; f <= toFloor; f += 1) {
+          if (coveredFloors.has(f)) {
+            throw new ContentValidationError(
+              'scenarios.yaml',
+              `scenarios[${i}].zones[${zIdx}].floorRange`,
+              `구역 층 범위가 중복됩니다: ${f}층.`,
+            );
+          }
+          coveredFloors.add(f);
+        }
+        if (
+          zone.bossFloor !== undefined &&
+          (zone.bossFloor < fromFloor || zone.bossFloor > toFloor)
+        ) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `scenarios[${i}].zones[${zIdx}].bossFloor`,
+            `bossFloor(${zone.bossFloor})가 구역 범위 [${fromFloor}, ${toFloor}] 밖입니다.`,
+          );
+        }
+        if (zone.bossEnemyId && !enemies.has(zone.bossEnemyId)) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `scenarios[${i}].zones[${zIdx}].bossEnemyId`,
+            `존재하지 않는 구역 보스 참조입니다: "${zone.bossEnemyId}"`,
+          );
+        }
+        for (const enemyId of zone.enemyPool ?? []) {
+          if (!enemies.has(enemyId)) {
+            throw new ContentValidationError(
+              'scenarios.yaml',
+              `scenarios[${i}].zones[${zIdx}].enemyPool`,
+              `존재하지 않는 구역 적 참조입니다: "${enemyId}"`,
+            );
+          }
+        }
+      }
+      for (let f = 1; f <= sc.totalFloors; f += 1) {
+        if (!coveredFloors.has(f)) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `scenarios[${i}].zones`,
+            `구역 정의에서 ${f}층이 누락되었습니다.`,
+          );
+        }
       }
     }
   }

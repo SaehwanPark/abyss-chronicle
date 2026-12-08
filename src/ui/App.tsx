@@ -1078,6 +1078,7 @@ export function App() {
           <h1>굴마실 · Gulmasil</h1>
           <span className="version-badge">v{observation.version}</span>
           <span className="floor-badge">
+            {observation.zoneName ? `${observation.zoneName} · ` : ''}
             지하 {observation.currentFloor} / {observation.totalFloors}층
           </span>
           <span className="goal-badge">

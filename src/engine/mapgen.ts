@@ -108,7 +108,23 @@ export interface GeneratedFloor {
   readonly groundItems: readonly GroundItem[];
   readonly encounters: readonly FloorEncounter[];
   readonly relicPos?: Coord | undefined;
+  readonly bossActorId?: string | undefined;
   readonly nextRng: RngState;
+}
+
+export interface FloorGenProfile {
+  readonly targetRooms?: number | undefined;
+  readonly roomSizeRange?: readonly [number, number] | undefined;
+  readonly enemyBudget?: number | undefined;
+  readonly hazardBudget?: number | undefined;
+  readonly enemyPool?: readonly string[] | undefined;
+}
+
+export class MapGenerationError extends Error {
+  constructor(seed: string, depth: number, reason: string) {
+    super(`맵 생성 실패 (seed=${seed}, depth=${depth}): ${reason}`);
+    this.name = 'MapGenerationError';
+  }
 }
 
 const HAZARD_TILES: readonly TileKind[] = [
@@ -130,6 +146,82 @@ export function generateFloor(
   bossEnemyId?: string,
   width = 32,
   height = 22,
+  profile?: FloorGenProfile,
+): GeneratedFloor {
+  const maxAttempts = 8;
+  let attemptRng = initialRng;
+  let lastReason = '알 수 없는 생성 오류';
+
+  for (let genAttempt = 0; genAttempt < maxAttempts; genAttempt += 1) {
+    const candidate = generateFloorAttempt(
+      attemptRng,
+      content,
+      depth,
+      totalFloors,
+      placeRelic,
+      encounterIds,
+      bossEnemyId,
+      width,
+      height,
+      profile,
+    );
+    const validationError = validateGeneratedFloor(
+      candidate,
+      placeRelic,
+      bossEnemyId,
+    );
+    if (!validationError) {
+      return candidate;
+    }
+    lastReason = validationError;
+    attemptRng = candidate.nextRng;
+  }
+
+  throw new MapGenerationError(initialRng.seed, depth, lastReason);
+}
+
+function validateGeneratedFloor(
+  floor: GeneratedFloor,
+  placeRelic: boolean,
+  bossEnemyId?: string,
+): string | null {
+  const reachable = computeReachableDistances(
+    floor.map.tiles,
+    floor.map.startPos,
+  );
+  const exitTarget = floor.map.stairsDownPos ?? floor.map.exitPos;
+  if (!exitTarget || !reachable.has(`${exitTarget.x},${exitTarget.y}`)) {
+    return '시작 지점에서 다음 층/탈출 계단까지 도달할 수 없습니다.';
+  }
+  if (
+    placeRelic &&
+    (!floor.relicPos ||
+      !reachable.has(`${floor.relicPos.x},${floor.relicPos.y}`))
+  ) {
+    return '필수 유물 위치에 도달할 수 없습니다.';
+  }
+  for (const enc of floor.encounters) {
+    if (!reachable.has(`${enc.pos.x},${enc.pos.y}`)) {
+      return `조우(${enc.defId}) 위치에 도달할 수 없습니다.`;
+    }
+  }
+  if (bossEnemyId && !floor.bossActorId) {
+    return `보스(${bossEnemyId})를 배치할 수 없습니다.`;
+  }
+  return null;
+}
+
+function generateFloorAttempt(
+  initialRng: RngState,
+  content: ContentPack,
+  depth = 1,
+  totalFloors = 3,
+  placeRelic = false,
+  encounterIds: readonly string[] = [],
+  bossEnemyId?: string,
+  width = 32,
+  height = 22,
+  profile?: FloorGenProfile,
 ): GeneratedFloor {
   let rng = initialRng;
   const tiles: TileKind[][] = Array.from({ length: height }, () =>
@@ -137,21 +229,24 @@ export function generateFloor(
   );
 
   const rooms: Room[] = [];
-  const maxAttempts = 45;
-  const targetRooms = 7;
+  const targetRooms = profile?.targetRooms ?? 7;
+  const maxAttempts = Math.max(45, targetRooms * 7);
+  const minRoomSize = profile?.roomSizeRange?.[0] ?? 4;
+  const maxRoomW = profile?.roomSizeRange?.[1] ?? 7;
+  const maxRoomH = profile?.roomSizeRange?.[1] ?? 6;
 
   for (
     let attempt = 0;
     attempt < maxAttempts && rooms.length < targetRooms;
     attempt += 1
   ) {
-    const wRes = nextInt(rng, 4, 7);
+    const wRes = nextInt(rng, minRoomSize, maxRoomW);
     rng = wRes.next;
-    const hRes = nextInt(rng, 4, 6);
+    const hRes = nextInt(rng, minRoomSize, maxRoomH);
     rng = hRes.next;
-    const xRes = nextInt(rng, 1, width - wRes.value - 2);
+    const xRes = nextInt(rng, 1, Math.max(1, width - wRes.value - 2));
     rng = xRes.next;
-    const yRes = nextInt(rng, 1, height - hRes.value - 2);
+    const yRes = nextInt(rng, 1, Math.max(1, height - hRes.value - 2));
     rng = yRes.next;
 
     const candidate: Room = {
@@ -235,11 +330,12 @@ export function generateFloor(
   }
 
   // 적 스폰 (ContentPack의 enemies 풀에서 깊이에 맞는 적 선택)
-  const eligibleEnemies = [...content.enemies.values()].filter(
-    (e) => e.minDepth <= depth,
+  const poolSet = profile?.enemyPool ? new Set(profile.enemyPool) : null;
+  const eligibleEnemies = [...content.enemies.values()].filter((e) =>
+    poolSet ? poolSet.has(e.id) : e.minDepth <= depth,
   );
   const enemies: Actor[] = [];
-  const maxEnemies = Math.min(3 + depth, 6);
+  const maxEnemies = profile?.enemyBudget ?? Math.min(3 + depth, 6);
 
   for (
     let i = 1;
@@ -287,8 +383,9 @@ export function generateFloor(
     });
   }
 
-  // 위험 지형(함정/독가스) 배치 (방 모서리 부근, 최대 3개)
-  for (let i = 1; i < rooms.length && i <= 3; i += 1) {
+  // 위험 지형(함정/독가스) 배치 (방 모서리 부근)
+  const maxHazards = profile?.hazardBudget ?? 3;
+  for (let i = 1; i < rooms.length && i <= maxHazards; i += 1) {
     const room = rooms[i];
     if (!room) continue;
     const hx = room.x + room.w - 2;
@@ -370,11 +467,15 @@ export function generateFloor(
     relicPos = fallbackPos;
   }
 
-  // 시나리오 보스 배치 (지정된 보스 ID가 있을 경우 유물 근처 방의 빈 타일에 배치)
+  // 시나리오 보스 배치 (지정된 보스 ID가 있을 경우 유물/목표 근처 방의 빈 타일에 배치)
+  let bossActorId: string | undefined;
   if (bossEnemyId) {
     const bossDef = content.enemies.get(bossEnemyId);
     if (bossDef) {
-      const bossRoom = rooms[Math.max(0, rooms.length - 2)] ?? startRoom;
+      const bossRoom =
+        rooms.length >= 3
+          ? rooms[rooms.length - 2]!
+          : (rooms[rooms.length - 1] ?? startRoom);
       const candidates: Coord[] = [
         bossRoom.center,
         { x: bossRoom.x + 1, y: bossRoom.y + 1 },
@@ -387,8 +488,9 @@ export function generateFloor(
           !enemies.some((e) => sameCoord(e.pos, c)),
       );
       if (bossPos) {
+        bossActorId = `f${depth}-boss-${bossDef.id}`;
         enemies.push({
-          id: `f${depth}-boss-${bossDef.id}`,
+          id: bossActorId,
           kind: bossDef.id as ActorKind,
           name: `[보스] ${bossDef.name}`,
           pos: bossPos,
@@ -467,6 +569,7 @@ export function generateFloor(
     groundItems,
     encounters,
     relicPos,
+    bossActorId,
     nextRng: rng,
   };
 }

@@ -13,8 +13,12 @@ const CELL = 6;
 /** 알려진(explored) 타일과 현재 카메라 뷰포트 범위를 표시하는 미니맵 컴포넌트입니다. */
 export function Minimap({ observation, cameraBounds = null }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const width = observation.mapWidth * CELL;
-  const height = observation.mapHeight * CELL;
+  const cell = Math.max(
+    3,
+    Math.min(CELL, Math.floor(240 / Math.max(observation.mapWidth, 1))),
+  );
+  const width = observation.mapWidth * cell;
+  const height = observation.mapHeight * cell;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -39,43 +43,43 @@ export function Minimap({ observation, cameraBounds = null }: MinimapProps) {
         } else {
           ctx.fillStyle = observation.visible[y]?.[x] ? '#2e3440' : '#1b2029';
         }
-        ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        ctx.fillRect(x * cell, y * cell, cell, cell);
       }
     }
 
     if (observation.visibleRelicPos) {
       ctx.fillStyle = '#ebcb8b';
       ctx.fillRect(
-        observation.visibleRelicPos.x * CELL,
-        observation.visibleRelicPos.y * CELL,
-        CELL,
-        CELL,
+        observation.visibleRelicPos.x * cell,
+        observation.visibleRelicPos.y * cell,
+        cell,
+        cell,
       );
     }
 
     for (const enemy of observation.visibleEnemies) {
       ctx.fillStyle = '#bf616a';
-      ctx.fillRect(enemy.pos.x * CELL, enemy.pos.y * CELL, CELL, CELL);
+      ctx.fillRect(enemy.pos.x * cell, enemy.pos.y * cell, cell, cell);
     }
 
     ctx.fillStyle = '#88c0d0';
     ctx.fillRect(
-      observation.player.pos.x * CELL,
-      observation.player.pos.y * CELL,
-      CELL,
-      CELL,
+      observation.player.pos.x * cell,
+      observation.player.pos.y * cell,
+      cell,
+      cell,
     );
 
     if (cameraBounds) {
-      const rx = cameraBounds.minX * CELL + 0.5;
-      const ry = cameraBounds.minY * CELL + 0.5;
-      const rw = Math.max(CELL, (cameraBounds.maxX - cameraBounds.minX + 1) * CELL - 1);
-      const rh = Math.max(CELL, (cameraBounds.maxY - cameraBounds.minY + 1) * CELL - 1);
+      const rx = cameraBounds.minX * cell + 0.5;
+      const ry = cameraBounds.minY * cell + 0.5;
+      const rw = Math.max(cell, (cameraBounds.maxX - cameraBounds.minX + 1) * cell - 1);
+      const rh = Math.max(cell, (cameraBounds.maxY - cameraBounds.minY + 1) * cell - 1);
       ctx.strokeStyle = 'rgba(236, 239, 244, 0.72)';
       ctx.lineWidth = 1;
       ctx.strokeRect(rx, ry, rw, rh);
     }
-  }, [observation, cameraBounds, width, height]);
+  }, [observation, cameraBounds, width, height, cell]);
 
   return (
     <canvas

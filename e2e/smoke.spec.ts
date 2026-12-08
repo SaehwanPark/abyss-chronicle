@@ -484,4 +484,32 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(page.locator('#run-history-title')).toBeHidden();
     expect(errors).toEqual([]);
   });
+
+  test('deep_campaign 12-floor large map renders zone badge and 0 horizontal overflow (#40)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+
+    await page.keyboard.press('KeyM');
+    await page.locator('#menu-scenario-select').selectOption('deep_campaign');
+    await page.getByRole('button', { name: '새 런 시작', exact: true }).click();
+
+    await expect(page.locator('.floor-badge')).toContainText('1구역: 잊힌 납골당');
+    await expect(page.locator('.floor-badge')).toContainText('1 / 12층');
+
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+    expect(errors).toEqual([]);
+  });
 });
