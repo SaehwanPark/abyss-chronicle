@@ -77,6 +77,25 @@ function chooseActionForPolicy(
     });
   }
 
+  // 안전 상점 위에서 치유 물약이 없으면 구매 (0턴)
+  if (obs.shopHere && obs.visibleEnemies.length === 0) {
+    const hasHeal = obs.player.inventory.some(
+      (i) => i.kind === 'consumable' && (i.healAmount ?? 0) > 0,
+    );
+    if (!hasHeal) {
+      const healStock = obs.shopHere.stock.find(
+        (s) =>
+          !s.sold &&
+          s.item.kind === 'consumable' &&
+          (s.item.healAmount ?? 0) > 0 &&
+          obs.gold >= s.price,
+      );
+      if (healStock) {
+        session.act({ type: 'buy_item', itemId: healStock.item.id });
+      }
+    }
+  }
+
   // 장비가 가방에 있고 미장착이면 장착
   const gear = obs.player.inventory.find(
     (i) => i.kind === 'weapon' || i.kind === 'armor',

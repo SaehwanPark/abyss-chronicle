@@ -311,3 +311,39 @@ export function compareEquipment(
     specialNotes,
   };
 }
+
+/** 아이템의 정수 구매 가격을 계산합니다. */
+export function getItemBuyPrice(item: ItemInstance): number {
+  if (item.kind === 'consumable') {
+    if (item.defId === 'greater_healing_potion') return 45;
+    if (item.defId === 'antidote_herb') return 20;
+    return 25;
+  }
+  const baseValue =
+    60 +
+    (item.attackBonus ?? 0) * 12 +
+    (item.defenseBonus ?? 0) * 15 +
+    (item.maxHpBonus ?? 0) * 4 +
+    (item.maxManaBonus ?? 0) * 4 +
+    (item.maxStaminaBonus ?? 0) * 4 +
+    (item.onKillHealHp ?? 0) * 10 +
+    (item.onKillGainMana ?? 0) * 10 +
+    (item.poisonResist ?? 0) * 10 +
+    (item.fireResist ?? 0) * 10 +
+    (item.onHitStatusId ? 25 : 0);
+  const mult =
+    item.rarity === 'unique'
+      ? 2.0
+      : item.rarity === 'rare'
+        ? 1.5
+        : item.rarity === 'magic'
+          ? 1.25
+          : 1.0;
+  return Math.max(15, Math.round(baseValue * mult));
+}
+
+/** 아이템의 정수 판매 가격을 계산합니다 (항상 구매가보다 낮음). */
+export function getItemSellPrice(item: ItemInstance): number {
+  const buy = getItemBuyPrice(item);
+  return Math.max(1, Math.min(buy - 1, Math.floor(buy * 0.4)));
+}

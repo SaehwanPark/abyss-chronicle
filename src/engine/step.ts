@@ -3,7 +3,11 @@ import { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
 import { createRng, nextFloat, type RngState } from './rng.ts';
-import { createBaseItemInstance, rollEquipmentInstance } from './loot.ts';
+import {
+  createBaseItemInstance,
+  getItemSellPrice,
+  rollEquipmentInstance,
+} from './loot.ts';
 import {
   applyEquipmentOnKill,
   applyStatusToActor,
@@ -183,6 +187,18 @@ function replaceCurrentFloor(
   );
 }
 
+function awardGold(
+  player: Actor,
+  dead: Actor,
+  events: GameEvent[],
+): Actor {
+  if (dead.isSummoned || (dead.xpValue ?? 0) <= 0) return player;
+  const amount = Math.max(5, Math.round((dead.xpValue ?? 10) * 0.6));
+  const totalGold = (player.gold ?? 0) + amount;
+  events.push({ type: 'gold_gained', amount, totalGold });
+  return { ...player, gold: totalGold };
+}
+
 function awardXp(
   player: Actor,
   amount: number,
@@ -274,6 +290,9 @@ export function createNewRun(
       : depth === relicFloor && totalFloors >= 2
         ? scenario?.bossEnemyId
         : undefined;
+    const placeShop = zone
+      ? depth === zone.floorRange[0] + 1
+      : depth === 2 && totalFloors >= 2;
     const profile = zone
       ? {
           targetRooms: zone.targetRooms,
@@ -281,8 +300,11 @@ export function createNewRun(
           enemyBudget: zone.enemyBudget,
           hazardBudget: zone.hazardBudget,
           enemyPool: zone.enemyPool,
+          placeShop,
         }
-      : undefined;
+      : placeShop
+        ? { placeShop: true }
+        : undefined;
     const generated = generateFloor(
       rng,
       content,
@@ -309,6 +331,7 @@ export function createNewRun(
       enemies: generated.enemies,
       groundItems: generated.groundItems,
       encounters: generated.encounters,
+      shop: generated.shop,
       relicPos: generated.relicPos,
       explored: createEmptyExplored(
         generated.map.width,
@@ -362,6 +385,7 @@ export function createNewRun(
     level: 1,
     xp: 0,
     nextLevelXp: 30,
+    gold: 0,
     skills: (
       classDef?.skillIds ?? [
         'shield_bash',
@@ -488,6 +512,7 @@ function runEnemyTurns(
       rng = dropRes.rng;
       pendingBossReward = dropRes.pendingBossReward;
       player = applyEquipmentOnKill(player);
+      player = awardGold(player, enemy, turnEvents);
       player = awardXp(player, enemy.xpValue ?? 10, turnEvents, content, state.classId);
       continue;
     }
@@ -836,6 +861,7 @@ function runEnemyTurns(
         rng = dropRes.rng;
         pendingBossReward = dropRes.pendingBossReward;
         player = applyEquipmentOnKill(player);
+        player = awardGold(player, movedEnemy, turnEvents);
         player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents, content, state.classId);
       }
       enemies[i] = movedEnemy;
@@ -930,6 +956,98 @@ export function stepGame(
         eventLog: [...state.eventLog, abandonEvent],
       },
       events: [abandonEvent],
+    };
+  }
+
+  if (action.type === 'buy_item' || action.type === 'sell_item') {
+    const floorNow = getCurrentFloorState(state);
+    const shop = floorNow.shop;
+    if (!shop || !sameCoord(state.player.pos, shop.pos)) {
+      return reject('invalid_command', '상점 위치에 서 있어야 거래할 수 있습니다.');
+    }
+    const enemyInSight = floorNow.enemies.some(
+      (e) => e.hp > 0 && Boolean(state.visible[e.pos.y]?.[e.pos.x]),
+    );
+    if (enemyInSight) {
+      return reject(
+        'cannot_rest_in_danger',
+        '적이 시야에 있을 때는 상점 거래를 할 수 없습니다.',
+      );
+    }
+
+    if (action.type === 'buy_item') {
+      const entryIdx = shop.stock.findIndex((s) => s.item.id === action.itemId);
+      if (entryIdx === -1) {
+        return reject('item_not_found', '상점에 해당 상품이 없습니다.');
+      }
+      const entry = shop.stock[entryIdx]!;
+      if (entry.sold) {
+        return reject('invalid_command', '이미 품절된 상품입니다.');
+      }
+      const currentGold = state.player.gold ?? 0;
+      if (currentGold < entry.price) {
+        return reject(
+          'insufficient_resource',
+          `골드가 부족합니다 (필요: ${entry.price}G, 보유: ${currentGold}G).`,
+        );
+      }
+      if (state.player.inventory.length >= MAX_INVENTORY_SIZE) {
+        return reject('inventory_full', '가방이 가득 차서 구매할 수 없습니다.');
+      }
+
+      const nextStock = shop.stock.map((s, idx) =>
+        idx === entryIdx ? { ...s, sold: true } : s,
+      );
+      const buyEvent: GameEvent = {
+        type: 'item_bought',
+        itemId: entry.item.id,
+        itemName: entry.item.name,
+        price: entry.price,
+      };
+      const updatedFloor = {
+        ...floorNow,
+        shop: { ...shop, stock: nextStock },
+      };
+      return {
+        ok: true,
+        state: {
+          ...state,
+          player: {
+            ...state.player,
+            gold: currentGold - entry.price,
+            inventory: [...state.player.inventory, entry.item],
+          },
+          floors: replaceCurrentFloor(state, updatedFloor),
+          eventLog: [...state.eventLog, buyEvent],
+        },
+        events: [buyEvent],
+      };
+    }
+
+    const invIdx = state.player.inventory.findIndex((i) => i.id === action.itemId);
+    if (invIdx === -1) {
+      return reject('item_not_found', '가방에 해당 아이템이 없습니다.');
+    }
+    const itemToSell = state.player.inventory[invIdx]!;
+    const sellPrice = getItemSellPrice(itemToSell);
+    const sellEvent: GameEvent = {
+      type: 'item_sold',
+      itemId: itemToSell.id,
+      itemName: itemToSell.name,
+      price: sellPrice,
+    };
+    return {
+      ok: true,
+      state: {
+        ...state,
+        player: {
+          ...state.player,
+          gold: (state.player.gold ?? 0) + sellPrice,
+          inventory: state.player.inventory.filter((i) => i.id !== itemToSell.id),
+        },
+        eventLog: [...state.eventLog, sellEvent],
+      },
+      events: [sellEvent],
     };
   }
 
@@ -1602,6 +1720,7 @@ export function stepGame(
       pendingBossReward = dropRes.pendingBossReward;
       enemies = enemies.filter((e) => e.hp > 0);
       player = applyEquipmentOnKill(player);
+      player = awardGold(player, dead, turnEvents);
       player = awardXp(player, dead.xpValue ?? 10, turnEvents, content, state.classId);
     }
   } else if (action.type === 'move') {
@@ -1652,6 +1771,7 @@ export function stepGame(
         pendingBossReward = dropRes.pendingBossReward;
         enemies = enemies.filter((e) => e.hp > 0);
         player = applyEquipmentOnKill(player);
+        player = awardGold(player, target, turnEvents);
         player = awardXp(player, target.xpValue ?? 10, turnEvents, content, state.classId);
       } else if (player.equippedWeapon?.onHitStatusId) {
         const roll = nextFloat(rng);

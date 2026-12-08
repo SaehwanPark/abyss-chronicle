@@ -132,6 +132,7 @@ const ActorSchema = z.object({
   xp: z.number().int().min(0),
   nextLevelXp: z.number().int().min(0),
   xpValue: z.number().int().optional(),
+  gold: z.number().int().min(0).optional(),
   isBoss: z.boolean().optional(),
   eliteTrait: z.enum(['berserk', 'regenerating', 'venomous', 'warded']).optional(),
   isSummoned: z.boolean().optional(),
@@ -188,6 +189,19 @@ const FloorEncounterSchema = z.object({
   resolved: z.boolean(),
 });
 
+const ShopStockEntrySchema = z.object({
+  item: ItemInstanceSchema,
+  price: z.number().int().min(1),
+  sold: z.boolean(),
+});
+
+const FloorShopSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  pos: CoordSchema,
+  stock: z.array(ShopStockEntrySchema),
+});
+
 const FloorStateSchema = z.object({
   depth: z.number().int().min(1),
   biome: z.enum(['crypt', 'fungal_cavern', 'obsidian_sanctum']),
@@ -211,6 +225,7 @@ const FloorStateSchema = z.object({
     }),
   ),
   encounters: z.array(FloorEncounterSchema),
+  shop: FloorShopSchema.optional(),
   relicPos: CoordSchema.optional(),
   explored: z.array(z.array(z.boolean())),
 });

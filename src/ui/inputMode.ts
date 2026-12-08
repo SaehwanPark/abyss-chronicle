@@ -24,6 +24,7 @@ export type InteractionMode =
   | { readonly kind: 'character' }
   | { readonly kind: 'skills' }
   | { readonly kind: 'boss_reward' }
+  | { readonly kind: 'shop' }
   | { readonly kind: 'message_history' }
   | { readonly kind: 'menu' }
   | {
@@ -330,6 +331,16 @@ export function resolveKeyIntent(
 
   if (mode.kind === 'boss_reward') {
     if (!event.repeat && event.code === 'Escape') {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    return { kind: 'none' };
+  }
+
+  if (mode.kind === 'shop') {
+    if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyF')) {
       return { kind: 'cancel' };
     }
     if (!event.repeat && event.key === '?') {
