@@ -280,6 +280,54 @@ export function formatPlayerEvent(
  * before/after 현재 시야(FOV) 차이를 비교해 새 발견·재등장 위협 메시지를 생성한다.
  * explored 기반 캐시가 아니라 obs.visible[y][x]만 사용하여 숨은 정보를 누출하지 않는다.
  */
+/**
+ * 턴 내 이벤트를 플레이어 로그 항목으로 변환하며, 다중 피격/처치 스킬은 집계 요약을 제공합니다.
+ */
+export function formatTurnEventsForLog(
+  events: readonly GameEvent[],
+  visibleActorIds: ReadonlySet<string>,
+): Array<{ readonly tone: LogTone; readonly text: string }> {
+  const playerSkill = events.find(
+    (e): e is Extract<GameEvent, { type: 'skill_used' }> =>
+      e.type === 'skill_used' && e.actorId === 'player',
+  );
+  const playerAttacks = events.filter(
+    (e): e is Extract<GameEvent, { type: 'attacked' }> =>
+      e.type === 'attacked' && e.attackerId === 'player',
+  );
+  if (playerSkill && playerAttacks.length >= 2) {
+    const kills = events.filter(
+      (e): e is Extract<GameEvent, { type: 'actor_died' }> =>
+        e.type === 'actor_died' && e.byActorId === 'player',
+    ).length;
+    const entries: Array<{ readonly tone: LogTone; readonly text: string }> = [
+      {
+        tone: kills > 0 ? 'reward' : 'normal',
+        text: `${playerSkill.skillName}: ${playerAttacks.length}명 적중${kills > 0 ? `, ${kills}명 처치` : ''}!`,
+      },
+    ];
+    for (const ev of events) {
+      if (
+        ev.type === 'skill_used' ||
+        (ev.type === 'attacked' && ev.attackerId === 'player') ||
+        (ev.type === 'actor_died' && ev.byActorId === 'player')
+      ) {
+        continue;
+      }
+      const formatted = formatPlayerEvent(ev, visibleActorIds);
+      if (formatted) entries.push(formatted);
+    }
+    return entries;
+  }
+
+  const entries: Array<{ readonly tone: LogTone; readonly text: string }> = [];
+  for (const ev of events) {
+    const formatted = formatPlayerEvent(ev, visibleActorIds);
+    if (formatted) entries.push(formatted);
+  }
+  return entries;
+}
+
 export function deriveDiscoveryMessages(
   before: PlayerObservation,
   after: PlayerObservation,

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type {
   ContentPack,
   EncounterChoiceDefinition,
+  SkillAoe,
   SkillDefinition,
 } from '../content/schema.ts';
 import {
@@ -28,6 +29,7 @@ import {
   inBounds,
   MAX_INVENTORY_SIZE,
   offsetCoord,
+  resolveSkillAreaAndTargets,
   sameCoord,
   serializeSave,
   stepGame,
@@ -106,6 +108,7 @@ export interface ObservedSkill {
   readonly name: string;
   readonly description: string;
   readonly target: SkillDefinition['target'];
+  readonly aoe?: SkillAoe | undefined;
   readonly range: number;
   readonly staminaCost: number;
   readonly manaCost: number;
@@ -382,6 +385,7 @@ export function projectObservation(
       name: def.name,
       description: def.description,
       target: def.target,
+      aoe: def.aoe,
       range: def.range,
       staminaCost: def.cost.stamina,
       manaCost: def.cost.mana,
@@ -503,6 +507,20 @@ export function projectObservation(
     for (const sk of skills) {
       if (!sk.usableNow) continue;
       if (sk.target === 'self') {
+        if (sk.aoe) {
+          const area = resolveSkillAreaAndTargets({
+            map: floor.map,
+            playerPos: state.player.pos,
+            skill: {
+              target: sk.target,
+              range: sk.range,
+              requiresLos: true,
+              aoe: sk.aoe,
+            },
+            enemies: visibleEnemies,
+          });
+          if (area.targetEnemies.length === 0) continue;
+        }
         legalActions.push({
           action: { type: 'use_skill', skillId: sk.id },
           kind: 'use_skill',

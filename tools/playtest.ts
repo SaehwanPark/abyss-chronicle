@@ -11,6 +11,7 @@ import {
   DIRECTIONS,
   formatDeathCause,
   offsetCoord,
+  resolveSkillAreaAndTargets,
 } from '../src/engine/index.ts';
 
 export type PolicyName =
@@ -198,22 +199,45 @@ function chooseActionForPolicy(
     )[0]!;
     const dist = chebyshevDistance(obs.player.pos, nearest.pos);
 
-    // 공격/방어 정책별 스킬 사용
+    // 공격/방어 정책별 스킬 사용 (광역기 다중 적중 우선)
     if (policy !== 'resource_conserving') {
-      const usableSkill = obs.skills.find(
-        (s) =>
-          s.usableNow &&
-          (s.target === 'self'
-            ? policy === 'defensive'
-            : dist <= s.range),
-      );
-      if (usableSkill) {
+      const mapStub = {
+        width: obs.mapWidth,
+        height: obs.mapHeight,
+        tiles: obs.tiles.map((row) => row.map((t) => (t === 'unknown' ? 'wall' : t))),
+        startPos: obs.player.pos,
+      };
+      const usableSkills = obs.skills.filter((s) => s.usableNow);
+      let bestSkill: { skill: (typeof obs.skills)[number]; hits: number } | null = null;
+      for (const sk of usableSkills) {
+        if (sk.target === 'self' && !sk.aoe) {
+          if (policy === 'defensive') {
+            bestSkill = { skill: sk, hits: 1 };
+            break;
+          }
+          continue;
+        }
+        const area = resolveSkillAreaAndTargets({
+          map: mapStub,
+          playerPos: obs.player.pos,
+          skill: { target: sk.target, range: sk.range, requiresLos: true, aoe: sk.aoe },
+          targetPos: sk.target === 'self' ? undefined : nearest.pos,
+          enemies: obs.visibleEnemies,
+        });
+        const hits = area.targetEnemies.length;
+        if (hits > 0 && (sk.target === 'self' || dist <= sk.range)) {
+          if (!bestSkill || hits > bestSkill.hits) {
+            bestSkill = { skill: sk, hits };
+          }
+        }
+      }
+      if (bestSkill) {
         const res = session.act(
-          usableSkill.target === 'self'
-            ? { type: 'use_skill', skillId: usableSkill.id }
+          bestSkill.skill.target === 'self'
+            ? { type: 'use_skill', skillId: bestSkill.skill.id }
             : {
                 type: 'use_skill',
-                skillId: usableSkill.id,
+                skillId: bestSkill.skill.id,
                 target: nearest.pos,
               },
         );

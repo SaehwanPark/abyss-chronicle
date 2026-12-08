@@ -1,4 +1,4 @@
-import type { ContentPack, SkillDefinition } from '../content/schema.ts';
+import type { ContentPack, SkillAoe, SkillDefinition } from '../content/schema.ts';
 import { getLineCoords, hasLineOfSight } from './fov.ts';
 import type {
   ActiveStatus,
@@ -8,6 +8,7 @@ import type {
   Coord,
   DamageType,
   DeathCause,
+  DungeonMap,
   FloorState,
   GameEvent,
   ItemInstance,
@@ -15,7 +16,7 @@ import type {
   StatusSource,
   TileKind,
 } from './types.ts';
-import { chebyshevDistance, inBounds, sameCoord } from './types.ts';
+import { chebyshevDistance, DIRECTIONS, inBounds, offsetCoord, sameCoord } from './types.ts';
 
 export const DEFAULT_BOW_RANGE = 5;
 
@@ -254,6 +255,168 @@ export function getPlayerShootRange(player: Actor): number {
  * 기본 사격 대상의 유효성(활 장착, 사거리, 시야, 벽/앞선 적 차단, 대상 존재)을 검증합니다.
  * 사격 실행과 UI/관찰 프리뷰가 동일한 판정을 공유합니다.
  */
+export interface SkillAreaResult {
+  readonly areaTiles: readonly Coord[];
+  readonly targetEnemies: readonly Actor[];
+}
+
+function sortEnemiesDeterministically(
+  origin: Coord,
+  list: readonly Actor[],
+): Actor[] {
+  return [...list].sort((a, b) => {
+    const da = chebyshevDistance(origin, a.pos);
+    const db = chebyshevDistance(origin, b.pos);
+    if (da !== db) return da - db;
+    if (a.pos.y !== b.pos.y) return a.pos.y - b.pos.y;
+    if (a.pos.x !== b.pos.x) return a.pos.x - b.pos.x;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export function skillAllowsEmptyTile(
+  skill: Pick<SkillDefinition, 'aoe'>,
+): boolean {
+  const aoe: SkillAoe | undefined = skill.aoe;
+  if (!aoe) return false;
+  if (aoe.shape === 'burst' || aoe.shape === 'cleave' || aoe.shape === 'line_pierce') {
+    return aoe.allowEmptyTile ?? true;
+  }
+  return false;
+}
+
+/**
+ * 스킬의 효과 범위 타일과 적중 대상 목록을 결정론적으로 계산합니다.
+ * 엔진 실행과 UI/관찰 미리보기가 동일한 좌표 계산을 공유합니다.
+ */
+export function resolveSkillAreaAndTargets(options: {
+  readonly map: DungeonMap;
+  readonly playerPos: Coord;
+  readonly skill: Pick<SkillDefinition, 'target' | 'range' | 'requiresLos' | 'aoe'>;
+  readonly targetPos?: Coord | undefined;
+  readonly enemies: readonly Actor[];
+}): SkillAreaResult {
+  const { map, playerPos, skill, targetPos, enemies } = options;
+  const living = enemies.filter((e) => e.hp > 0);
+  const aoe = skill.aoe;
+
+  if (!aoe) {
+    if (skill.target === 'self' || !targetPos) {
+      return { areaTiles: [playerPos], targetEnemies: [] };
+    }
+    const matched = living.filter((e) => sameCoord(e.pos, targetPos));
+    return { areaTiles: [targetPos], targetEnemies: matched };
+  }
+
+  if (aoe.shape === 'around_self') {
+    const areaTiles: Coord[] = [];
+    for (let dy = -aoe.radius; dy <= aoe.radius; dy += 1) {
+      for (let dx = -aoe.radius; dx <= aoe.radius; dx += 1) {
+        if (dx === 0 && dy === 0) continue;
+        const pos = { x: playerPos.x + dx, y: playerPos.y + dy };
+        if (!inBounds(map, pos)) continue;
+        if (map.tiles[pos.y]?.[pos.x] === 'wall') continue;
+        if (aoe.radius > 1 && !hasLineOfSight(map, playerPos, pos)) continue;
+        areaTiles.push(pos);
+      }
+    }
+    const matched = living.filter((e) =>
+      areaTiles.some((t) => sameCoord(t, e.pos)),
+    );
+    return {
+      areaTiles,
+      targetEnemies: sortEnemiesDeterministically(playerPos, matched),
+    };
+  }
+
+  if (aoe.shape === 'visible_multi') {
+    const inRange = living.filter((e) => {
+      const dist = chebyshevDistance(playerPos, e.pos);
+      if (dist === 0 || dist > skill.range) return false;
+      if (skill.requiresLos && !hasLineOfSight(map, playerPos, e.pos)) return false;
+      return true;
+    });
+    const sorted = sortEnemiesDeterministically(playerPos, inRange).slice(
+      0,
+      aoe.maxTargets,
+    );
+    return {
+      areaTiles: sorted.map((e) => e.pos),
+      targetEnemies: sorted,
+    };
+  }
+
+  if (!targetPos) {
+    return { areaTiles: [], targetEnemies: [] };
+  }
+
+  if (aoe.shape === 'cleave') {
+    const dirIdx = DIRECTIONS.findIndex((d) =>
+      sameCoord(offsetCoord(playerPos, d), targetPos),
+    );
+    if (dirIdx === -1) {
+      return { areaTiles: [], targetEnemies: [] };
+    }
+    const offsets =
+      aoe.width >= 3
+        ? [(dirIdx + 7) % 8, dirIdx, (dirIdx + 1) % 8]
+        : [dirIdx];
+    const areaTiles: Coord[] = [];
+    for (const i of offsets) {
+      const pos = offsetCoord(playerPos, DIRECTIONS[i]!);
+      if (inBounds(map, pos) && map.tiles[pos.y]?.[pos.x] !== 'wall') {
+        areaTiles.push(pos);
+      }
+    }
+    const matched = living.filter((e) =>
+      areaTiles.some((t) => sameCoord(t, e.pos)),
+    );
+    return {
+      areaTiles,
+      targetEnemies: sortEnemiesDeterministically(playerPos, matched),
+    };
+  }
+
+  if (aoe.shape === 'line_pierce') {
+    const line = getLineCoords(playerPos, targetPos);
+    const areaTiles: Coord[] = [];
+    for (const pos of line) {
+      if (!inBounds(map, pos)) break;
+      if (map.tiles[pos.y]?.[pos.x] === 'wall') break;
+      if (chebyshevDistance(playerPos, pos) > skill.range) break;
+      areaTiles.push(pos);
+    }
+    const matched = living.filter((e) =>
+      areaTiles.some((t) => sameCoord(t, e.pos)),
+    );
+    const sorted = sortEnemiesDeterministically(playerPos, matched);
+    return {
+      areaTiles,
+      targetEnemies:
+        aoe.maxTargets !== undefined ? sorted.slice(0, aoe.maxTargets) : sorted,
+    };
+  }
+
+  // burst
+  const areaTiles: Coord[] = [];
+  for (let dy = -aoe.radius; dy <= aoe.radius; dy += 1) {
+    for (let dx = -aoe.radius; dx <= aoe.radius; dx += 1) {
+      const pos = { x: targetPos.x + dx, y: targetPos.y + dy };
+      if (!inBounds(map, pos)) continue;
+      if (map.tiles[pos.y]?.[pos.x] === 'wall') continue;
+      if (!hasLineOfSight(map, targetPos, pos)) continue;
+      areaTiles.push(pos);
+    }
+  }
+  const matched = living.filter((e) =>
+    areaTiles.some((t) => sameCoord(t, e.pos)),
+  );
+  return {
+    areaTiles,
+    targetEnemies: sortEnemiesDeterministically(targetPos, matched),
+  };
+}
+
 export function validateShootTarget(
   player: Actor,
   floor: FloorState,

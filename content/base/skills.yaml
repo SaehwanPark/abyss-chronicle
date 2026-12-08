@@ -83,8 +83,13 @@ skills:
 
   - id: cleave_strike
     name: 가르기 강타
-    description: 인접한 적에게 강력한 물리 일격을 가합니다.
+    description: 전방 3칸을 크게 베어 범위 내 모든 적에게 물리 피해를 입힙니다.
     target: adjacent_enemy
+    delivery: melee
+    aoe:
+      shape: cleave
+      width: 3
+      allowEmptyTile: true
     range: 1
     requiresLos: true
     cost:
@@ -94,13 +99,17 @@ skills:
     effects:
       - type: damage
         damageType: physical
-        powerMultiplier: 1.5
+        powerMultiplier: 1.25
 
   - id: flame_nova
     name: 화염 작렬
-    description: 시야 내 적에게 강력한 화염 폭발과 확정 화상을 입힙니다.
+    description: 지정 지점 주변 3×3 영역에 화염 폭발과 확정 화상을 입힙니다.
     target: ranged_enemy
     delivery: spell
+    aoe:
+      shape: burst
+      radius: 1
+      allowEmptyTile: true
     range: 4
     requiresLos: true
     cost:
@@ -110,8 +119,8 @@ skills:
     effects:
       - type: damage
         damageType: fire
-        flatDamage: 3
-        powerMultiplier: 1.0
+        flatDamage: 2
+        powerMultiplier: 0.9
       - type: apply_status
         statusId: burning
         duration: 3
@@ -137,10 +146,14 @@ skills:
   # 전사 확장 스킬
   - id: whirlwind
     name: 회전 강타
-    description: 인접한 적에게 강력한 1.6배 물리 일격을 가하고 밀쳐냅니다.
-    target: adjacent_enemy
+    description: 자신 주변 8칸의 모든 적에게 강력한 회전 일격을 가하고 밀쳐냅니다.
+    target: self
+    delivery: melee
+    aoe:
+      shape: around_self
+      radius: 1
     range: 1
-    requiresLos: true
+    requiresLos: false
     cost:
       stamina: 5
       mana: 0
@@ -148,7 +161,7 @@ skills:
     effects:
       - type: damage
         damageType: physical
-        powerMultiplier: 1.6
+        powerMultiplier: 1.2
       - type: knockback
         distance: 1
   - id: shield_throw
@@ -226,9 +239,13 @@ skills:
         probability: 0.5
   - id: cinder_storm
     name: 잿빛 폭풍
-    description: 시야 내 적을 화염으로 강타하고 밀쳐내며 화상을 입힙니다.
+    description: 지정 지점 3×3 범위를 화염 돌풍으로 강타하고 밀쳐내며 화상을 입힙니다.
     target: ranged_enemy
     delivery: spell
+    aoe:
+      shape: burst
+      radius: 1
+      allowEmptyTile: true
     range: 4
     requiresLos: true
     cost:
@@ -238,8 +255,8 @@ skills:
     effects:
       - type: damage
         damageType: fire
-        flatDamage: 3
-        powerMultiplier: 1.1
+        flatDamage: 2
+        powerMultiplier: 0.95
       - type: knockback
         distance: 1
       - type: apply_status
@@ -265,9 +282,13 @@ skills:
         amount: 6
   - id: inferno_blast
     name: 업화 폭발
-    description: 막대한 마나를 소모해 시야 내 적에게 강력한 화염 피해와 확정 화상을 입힙니다.
+    description: 막대한 마나를 소모해 지정 지점 5×5 범위에 치명적 화염 폭발과 화상을 입힙니다.
     target: ranged_enemy
     delivery: spell
+    aoe:
+      shape: burst
+      radius: 2
+      allowEmptyTile: true
     range: 5
     requiresLos: true
     cost:
@@ -277,8 +298,8 @@ skills:
     effects:
       - type: damage
         damageType: fire
-        flatDamage: 6
-        powerMultiplier: 1.4
+        flatDamage: 4
+        powerMultiplier: 1.2
       - type: apply_status
         statusId: burning
         duration: 4
@@ -341,9 +362,13 @@ skills:
         bonusVsStatusMultiplier: 1.4
   - id: acid_flask
     name: 부식성 독병
-    description: 원거리 적에게 부식성 독병을 던져 피해와 장기 중독을 입힙니다.
+    description: 지정 지점 3×3 범위에 부식성 독병을 투척해 독 피해와 장기 중독을 입힙니다.
     target: ranged_enemy
     delivery: spell
+    aoe:
+      shape: burst
+      radius: 1
+      allowEmptyTile: true
     range: 4
     requiresLos: true
     cost:
@@ -353,8 +378,8 @@ skills:
     effects:
       - type: damage
         damageType: poison
-        flatDamage: 3
-        powerMultiplier: 0.8
+        flatDamage: 2
+        powerMultiplier: 0.75
       - type: apply_status
         statusId: poisoned
         duration: 5
@@ -464,9 +489,13 @@ skills:
         amount: 3
   - id: piercing_shot
     name: 관통 사격
-    description: 강한 힘으로 활시위를 당겨 원거리 적을 관통합니다.
+    description: 직선상의 적을 최대 4명까지 관통하는 강력한 화살을 발사합니다.
     target: ranged_enemy
     delivery: ranged
+    aoe:
+      shape: line_pierce
+      maxTargets: 4
+      allowEmptyTile: true
     range: 6
     requiresLos: true
     cost:
@@ -477,12 +506,15 @@ skills:
       - type: damage
         damageType: physical
         flatDamage: 2
-        powerMultiplier: 1.3
+        powerMultiplier: 1.0
   - id: multi_shot
     name: 다중 사격
-    description: 여러 발의 화살을 동시에 쏘아 적을 제압합니다.
-    target: ranged_enemy
+    description: 시야 내 사거리 안의 적 최대 3명에게 동시에 화살을 발사합니다.
+    target: self
     delivery: ranged
+    aoe:
+      shape: visible_multi
+      maxTargets: 3
     range: 5
     requiresLos: true
     cost:
@@ -493,7 +525,7 @@ skills:
       - type: damage
         damageType: physical
         flatDamage: 1
-        powerMultiplier: 1.2
+        powerMultiplier: 0.9
   - id: suppressing_fire
     name: 제압 화살
     description: 강력한 사격으로 적을 뒤로 밀쳐내고 기절시킵니다.

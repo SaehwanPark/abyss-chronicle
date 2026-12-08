@@ -35,12 +35,39 @@ export const SkillEffectSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
+export const SkillAoeSchema = z.discriminatedUnion('shape', [
+  z.object({
+    shape: z.literal('around_self'),
+    radius: z.number().int().min(1).max(3).default(1),
+  }),
+  z.object({
+    shape: z.literal('cleave'),
+    width: z.number().int().min(1).max(5).default(3),
+    allowEmptyTile: z.boolean().default(true),
+  }),
+  z.object({
+    shape: z.literal('line_pierce'),
+    maxTargets: z.number().int().min(1).max(10).optional(),
+    allowEmptyTile: z.boolean().default(true),
+  }),
+  z.object({
+    shape: z.literal('burst'),
+    radius: z.number().int().min(1).max(3),
+    allowEmptyTile: z.boolean().default(true),
+  }),
+  z.object({
+    shape: z.literal('visible_multi'),
+    maxTargets: z.number().int().min(1).max(8),
+  }),
+]);
+
 export const SkillDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   description: z.string().min(1),
   target: z.enum(['self', 'adjacent_enemy', 'ranged_enemy']),
   delivery: z.enum(['melee', 'ranged', 'spell']).optional(),
+  aoe: SkillAoeSchema.optional(),
   range: z.number().int().min(0),
   requiresLos: z.boolean(),
   cost: z.object({
@@ -223,6 +250,7 @@ export const ClassDefinitionSchema = z.object({
   skillProgression: z.array(SkillProgressionTierSchema).optional(),
 });
 
+export type SkillAoe = z.infer<typeof SkillAoeSchema>;
 export type StatusDefinition = z.infer<typeof StatusDefinitionSchema>;
 export type SkillEffect = z.infer<typeof SkillEffectSchema>;
 export type SkillDefinition = z.infer<typeof SkillDefinitionSchema>;
@@ -392,7 +420,7 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
   // 참조 무결성 및 타겟-효과 호환성 검증
   for (let i = 0; i < skillsDoc.skills.length; i += 1) {
     const skill = skillsDoc.skills[i]!;
-    if (skill.target === 'self' && skill.range !== 0) {
+    if (skill.target === 'self' && !skill.aoe && skill.range !== 0) {
       throw new ContentValidationError(
         'skills.yaml',
         `skills[${i}].range`,
@@ -409,7 +437,7 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
           `존재하지 않는 상태 이상 참조입니다: "${effect.statusId}"`,
         );
       }
-      if (effect.type === 'knockback' && skill.target === 'self') {
+      if (effect.type === 'knockback' && skill.target === 'self' && !skill.aoe) {
         throw new ContentValidationError(
           'skills.yaml',
           `skills[${i}].effects[${j}]`,

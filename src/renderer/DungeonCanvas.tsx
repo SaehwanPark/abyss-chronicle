@@ -64,6 +64,7 @@ interface DungeonCanvasProps {
   readonly previewPath: readonly Coord[];
   readonly hoverTile: Coord | null;
   readonly targetCursor?: Coord | null;
+  readonly aoePreviewTiles?: readonly Coord[];
   readonly targetRange?: number | null;
   readonly targetValid?: boolean;
   readonly cameraFocusTile?: Coord | null;
@@ -203,6 +204,7 @@ export function DungeonCanvas({
   previewPath,
   hoverTile,
   targetCursor = null,
+  aoePreviewTiles = [],
   targetRange = null,
   targetValid = false,
   cameraFocusTile = null,
@@ -775,6 +777,15 @@ export function DungeonCanvas({
         .stroke({ width: 2, color: 0xebcb8b, alpha: 0.85 });
     }
 
+    for (const tilePos of aoePreviewTiles) {
+      const px = tilePos.x * TILE_SIZE;
+      const py = tilePos.y * TILE_SIZE;
+      pathLayer
+        .rect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4)
+        .fill({ color: 0x38bdf8, alpha: 0.28 })
+        .stroke({ width: 1.5, color: 0x7dd3fc, alpha: 0.85 });
+    }
+
     if (targetCursor) {
       const px = targetCursor.x * TILE_SIZE;
       const py = targetCursor.y * TILE_SIZE;
@@ -792,6 +803,7 @@ export function DungeonCanvas({
     previewPath,
     hoverTile,
     targetCursor,
+    aoePreviewTiles,
     targetRange,
     targetValid,
     observation.player.pos,
