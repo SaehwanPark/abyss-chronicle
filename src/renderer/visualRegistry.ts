@@ -26,6 +26,7 @@ export const DCSS_TEXTURE_PATHS = {
   poison_cloud: './assets/dcss/dngn/poison_cloud.png',
   spike_trap: './assets/dcss/dngn/spike_trap.png',
   encounter: './assets/dcss/dngn/encounter.png',
+  shrine: './assets/dcss/dngn/shrine.png',
   relic: './assets/dcss/item/relic.png',
 
   // Player classes
@@ -41,6 +42,14 @@ export const DCSS_TEXTURE_PATHS = {
   enemy_skeleton: './assets/dcss/actor/skeleton.png',
   enemy_skeleton_mage: './assets/dcss/actor/skeleton_mage.png',
   enemy_abyss_warden: './assets/dcss/actor/abyss_warden.png',
+  enemy_necromancer: './assets/dcss/actor/necromancer.png',
+  enemy_shield_bearer: './assets/dcss/actor/shield_bearer.png',
+  enemy_spider: './assets/dcss/actor/spider.png',
+  enemy_mushroom: './assets/dcss/actor/mushroom.png',
+  enemy_fungal_queen: './assets/dcss/actor/fungal_queen.png',
+  enemy_wraith: './assets/dcss/actor/wraith.png',
+  enemy_fire_elemental: './assets/dcss/actor/fire_elemental.png',
+  enemy_cultist: './assets/dcss/actor/cultist.png',
 
   // Items
   item_healing_potion: './assets/dcss/item/healing_potion.png',
@@ -52,6 +61,10 @@ export const DCSS_TEXTURE_PATHS = {
   item_battle_axe: './assets/dcss/item/battle_axe.png',
   item_leather_armor: './assets/dcss/item/leather_armor.png',
   item_chain_mail: './assets/dcss/item/chain_mail.png',
+  item_mace: './assets/dcss/item/mace.png',
+  item_spear: './assets/dcss/item/spear.png',
+  item_robe: './assets/dcss/item/robe.png',
+  item_staff: './assets/dcss/item/staff.png',
 } as const;
 
 export type TextureKey = keyof typeof DCSS_TEXTURE_PATHS;
@@ -91,6 +104,15 @@ const ENEMY_TEXTURE_KEYS: Record<string, TextureKey> = {
   skeleton: 'enemy_skeleton',
   skeleton_mage: 'enemy_skeleton_mage',
   abyss_warden: 'enemy_abyss_warden',
+  necromancer: 'enemy_necromancer',
+  shield_bearer: 'enemy_shield_bearer',
+  crypt_guardian: 'enemy_shield_bearer',
+  spider: 'enemy_spider',
+  poison_mushroom: 'enemy_mushroom',
+  fungal_queen: 'enemy_fungal_queen',
+  wraith: 'enemy_wraith',
+  fire_elemental: 'enemy_fire_elemental',
+  cultist: 'enemy_cultist',
 };
 
 const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
@@ -103,6 +125,10 @@ const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
   battle_axe: 'item_battle_axe',
   leather_armor: 'item_leather_armor',
   chain_mail: 'item_chain_mail',
+  iron_mace: 'item_mace',
+  steel_spear: 'item_spear',
+  apprentice_robe: 'item_robe',
+  oak_staff: 'item_staff',
 };
 
 const ITEM_KIND_FALLBACK: Record<ItemKind, TextureKey> = {
