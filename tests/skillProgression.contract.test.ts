@@ -24,7 +24,7 @@ describe('Campaign C: 레벨별 스킬 학습 · 4슬롯 장착 계약', () => {
       pos: { x: base.player.pos.x + 1, y: base.player.pos.y },
       hp: 1,
       maxHp: 1,
-      xpValue: 100,
+      xpValue: 200,
     };
     const rigged: GameState = {
       ...base,

@@ -238,7 +238,7 @@ describe('Phase 1 던전 루프 계약', () => {
         idx === 0
           ? {
               ...f,
-              enemies: [{ ...enemy, hp: 1, xpValue: 80 }],
+              enemies: [{ ...enemy, hp: 1, xpValue: 185 }],
             }
           : f,
       ),
