@@ -5,18 +5,19 @@ import { findPath } from './pathfinding.ts';
 import { createRng, nextFloat, type RngState } from './rng.ts';
 import {
   applyStatusToActor,
-  applyTerrainEffect,
+  applyTerrainEffectDetailed,
   effectiveAttack,
   effectiveDefense,
   isActorStunned,
   resolveKnockback,
-  tickActorStatuses,
+  tickActorStatusesDetailed,
   tickCooldownsAndResources,
 } from './tactics.ts';
 import type {
   Actor,
   BiomeKind,
   Coord,
+  DeathCause,
   FloorState,
   GameAction,
   GameEvent,
@@ -24,6 +25,7 @@ import type {
   GameState,
   GameStepResult,
   ItemInstance,
+  ObservedBossSnapshot,
 } from './types.ts';
 import {
   chebyshevDistance,
@@ -33,8 +35,41 @@ import {
 } from './types.ts';
 
 export const ENGINE_VERSION = '1.1.0';
-export const SAVE_SCHEMA_VERSION = 4;
+export const SAVE_SCHEMA_VERSION = 5;
 export const MAX_INVENTORY_SIZE = 12;
+
+function isBossActor(actor: Actor): boolean {
+  return actor.kind === 'abyss_warden';
+}
+
+function appendDefeatedBoss(
+  defeatedBossIds: readonly string[],
+  actor: Actor,
+): readonly string[] {
+  if (!isBossActor(actor) || defeatedBossIds.includes(actor.id)) {
+    return defeatedBossIds;
+  }
+  return [...defeatedBossIds, actor.id];
+}
+
+function findObservedBoss(
+  enemies: readonly Actor[],
+  visible: readonly (readonly boolean[])[],
+): ObservedBossSnapshot | undefined {
+  const boss = enemies.find(
+    (e) =>
+      e.hp > 0 &&
+      isBossActor(e) &&
+      Boolean(visible[e.pos.y]?.[e.pos.x]),
+  );
+  if (!boss) return undefined;
+  return {
+    id: boss.id,
+    name: boss.name,
+    hp: boss.hp,
+    maxHp: boss.maxHp,
+  };
+}
 
 function reject(
   reason: GameRejection['reason'],
@@ -126,6 +161,7 @@ export function createNewRun(
   totalFloorsOverride?: number,
   scenarioId = 'crypt_relic',
   classId = 'warrior',
+  runIdOverride?: string,
 ): GameState {
   const scenario = content.scenarios.get(scenarioId);
   const classDef = content.classes.get(classId);
@@ -236,7 +272,11 @@ export function createNewRun(
     explored: mergeExplored(firstFloor.explored, visible),
   };
 
+  const resolvedClassId = classDef?.id ?? 'warrior';
+  const resolvedScenarioId = scenario?.id ?? 'sandbox';
+
   return {
+    runId: runIdOverride ?? `run-${seed}-${resolvedClassId}-${resolvedScenarioId}`,
     version: ENGINE_VERSION,
     schemaVersion: SAVE_SCHEMA_VERSION,
     contentVersion: content.version,
@@ -244,15 +284,17 @@ export function createNewRun(
     rng,
     turn: 0,
     status: 'playing',
-    classId: classDef?.id ?? 'warrior',
+    classId: resolvedClassId,
     className: classDef?.name ?? '모험가',
-    scenarioId: scenario?.id ?? 'sandbox',
+    scenarioId: resolvedScenarioId,
     scenarioName: scenario?.name ?? '심연 탐색',
     relicRequired,
     relicCollected: false,
     relicName: scenario?.relicName ?? '심연의 성배',
     totalFloors,
     currentFloor: 1,
+    maxFloorReached: 1,
+    defeatedBossIds: [],
     floors,
     player,
     visible,
@@ -265,18 +307,27 @@ function runEnemyTurns(
   state: GameState,
   content: ContentPack,
   turnEvents: GameEvent[],
-): { player: Actor; enemies: Actor[]; status: GameState['status'] } {
+): {
+  player: Actor;
+  enemies: Actor[];
+  status: GameState['status'];
+  defeatedBossIds: readonly string[];
+  deathCause?: DeathCause | undefined;
+  observedBoss?: ObservedBossSnapshot | undefined;
+} {
   const floor = getCurrentFloorState(state);
   let player = state.player;
   const enemies = [...floor.enemies].sort((a, b) => a.id.localeCompare(b.id));
   let status: GameState['status'] = state.status;
+  let defeatedBossIds = state.defeatedBossIds;
+  let deathCause: DeathCause | undefined;
 
   for (let i = 0; i < enemies.length; i += 1) {
     let enemy = enemies[i];
     if (!enemy || enemy.hp <= 0 || status !== 'playing') continue;
 
     // 상태 이상 틱 처리
-    enemy = tickActorStatuses(enemy, content, turnEvents);
+    enemy = tickActorStatusesDetailed(enemy, content, turnEvents).actor;
     enemies[i] = enemy;
     if (enemy.hp <= 0) {
       turnEvents.push({
@@ -285,6 +336,7 @@ function runEnemyTurns(
         actorName: enemy.name,
         byActorId: 'status',
       });
+      defeatedBossIds = appendDefeatedBoss(defeatedBossIds, enemy);
       player = awardXp(player, enemy.xpValue ?? 10, turnEvents);
       continue;
     }
@@ -346,6 +398,7 @@ function runEnemyTurns(
           enemy.inflictStatusId,
           enemy.inflictDuration,
           turnEvents,
+          { kind: 'actor', actorId: enemy.id, actorName: enemy.name },
         );
       }
 
@@ -361,6 +414,13 @@ function runEnemyTurns(
           turn: state.turn,
         });
         status = 'defeat';
+        deathCause = {
+          kind: 'direct_attack',
+          attackerId: enemy.id,
+          attackerName: enemy.name,
+          isRanged: canRanged,
+          damage: rawDmg,
+        };
       }
       continue;
     }
@@ -409,7 +469,11 @@ function runEnemyTurns(
         to: nextStep,
       });
       const steppedTile = floor.map.tiles[nextStep.y]?.[nextStep.x] ?? 'floor';
-      movedEnemy = applyTerrainEffect(movedEnemy, steppedTile, turnEvents);
+      movedEnemy = applyTerrainEffectDetailed(
+        movedEnemy,
+        steppedTile,
+        turnEvents,
+      ).actor;
       if (movedEnemy.hp <= 0) {
         turnEvents.push({
           type: 'actor_died',
@@ -417,16 +481,26 @@ function runEnemyTurns(
           actorName: movedEnemy.name,
           byActorId: 'terrain',
         });
+        defeatedBossIds = appendDefeatedBoss(defeatedBossIds, movedEnemy);
         player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents);
       }
       enemies[i] = movedEnemy;
     }
   }
 
+  const survivingEnemies = enemies.filter((e) => e.hp > 0);
+  const observedBoss =
+    status === 'defeat'
+      ? findObservedBoss(survivingEnemies, state.visible)
+      : undefined;
+
   return {
     player,
-    enemies: enemies.filter((e) => e.hp > 0),
+    enemies: survivingEnemies,
     status,
+    defeatedBossIds,
+    deathCause,
+    observedBoss,
   };
 }
 
@@ -466,6 +540,7 @@ function transitionFloor(
       ...state,
       turn: nextTurn,
       currentFloor: targetFloorDepth,
+      maxFloorReached: Math.max(state.maxFloorReached, targetFloorDepth),
       floors,
       player,
       visible,
@@ -488,6 +563,19 @@ export function stepGame(
     return reject('game_over', '게임이 이미 종료되었습니다.');
   }
 
+  if (action.type === 'abandon') {
+    const abandonEvent: GameEvent = { type: 'run_abandoned', turn: state.turn };
+    return {
+      ok: true,
+      state: {
+        ...state,
+        status: 'abandoned',
+        eventLog: [...state.eventLog, abandonEvent],
+      },
+      events: [abandonEvent],
+    };
+  }
+
   const floor = getCurrentFloorState(state);
   const turnEvents: GameEvent[] = [];
   let rng: RngState = state.rng;
@@ -497,6 +585,8 @@ export function stepGame(
   let encounters = [...floor.encounters];
   let relicCollected = state.relicCollected;
   let relicPos = floor.relicPos;
+  let defeatedBossIds = state.defeatedBossIds;
+  let deathCause: DeathCause | undefined;
 
   const playerStunned = isActorStunned(player, content);
   if (playerStunned && action.type !== 'wait') {
@@ -659,6 +749,13 @@ export function stepGame(
           choice.grantStatusId,
           choice.grantStatusDuration,
           turnEvents,
+          {
+            kind: 'encounter',
+            encounterId: enc.id,
+            encounterName: enc.name,
+            choiceId: choice.id,
+            choiceLabel: choice.label,
+          },
         );
       }
       if (choice.inflictStatusId && choice.inflictStatusDuration) {
@@ -667,6 +764,13 @@ export function stepGame(
           choice.inflictStatusId,
           choice.inflictStatusDuration,
           turnEvents,
+          {
+            kind: 'encounter',
+            encounterId: enc.id,
+            encounterName: enc.name,
+            choiceId: choice.id,
+            choiceLabel: choice.label,
+          },
         );
       }
       for (const itemId of choice.grantItemIds ?? []) {
@@ -869,6 +973,11 @@ export function stepGame(
               effect.statusId,
               effect.duration,
               turnEvents,
+              {
+                kind: 'skill',
+                skillId: skillDef.id,
+                skillName: skillDef.name,
+              },
             );
           } else if (targetIndex !== -1 && enemies[targetIndex]) {
             enemies[targetIndex] = applyStatusToActor(
@@ -876,6 +985,11 @@ export function stepGame(
               effect.statusId,
               effect.duration,
               turnEvents,
+              {
+                kind: 'skill',
+                skillId: skillDef.id,
+                skillName: skillDef.name,
+              },
             );
           }
         }
@@ -927,6 +1041,7 @@ export function stepGame(
         actorName: dead.name,
         byActorId: player.id,
       });
+      defeatedBossIds = appendDefeatedBoss(defeatedBossIds, dead);
       enemies = enemies.filter((e) => e.hp > 0);
       player = awardXp(player, dead.xpValue ?? 10, turnEvents);
     }
@@ -965,6 +1080,7 @@ export function stepGame(
           actorName: target.name,
           byActorId: player.id,
         });
+        defeatedBossIds = appendDefeatedBoss(defeatedBossIds, target);
         enemies = enemies.filter((e) => e.hp > 0);
         player = awardXp(player, target.xpValue ?? 10, turnEvents);
       }
@@ -977,29 +1093,50 @@ export function stepGame(
         from,
         to: dest,
       });
-      player = applyTerrainEffect(player, destTile, turnEvents);
+      const terrainOutcome = applyTerrainEffectDetailed(
+        player,
+        destTile,
+        turnEvents,
+      );
+      player = terrainOutcome.actor;
+      if (terrainOutcome.lethalCause && !deathCause) {
+        deathCause = terrainOutcome.lethalCause;
+      }
     }
   } else {
     return reject('invalid_command', '알 수 없는 명령입니다.');
   }
 
   // 플레이어 상태 이상 틱 및 자원/쿨다운 갱신
-  player = tickActorStatuses(player, content, turnEvents);
+  const statusOutcome = tickActorStatusesDetailed(player, content, turnEvents);
+  player = statusOutcome.actor;
+  if (statusOutcome.lethalCause && !deathCause) {
+    deathCause = statusOutcome.lethalCause;
+  }
   player = tickCooldownsAndResources(player);
 
   const nextTurn = state.turn + 1;
   if (player.hp <= 0) {
+    const deathVisible = computeFov(floor.map, player.pos, player.fovRadius);
+    const observedBoss = findObservedBoss(enemies, deathVisible);
     turnEvents.push({
       type: 'actor_died',
       actorId: player.id,
       actorName: player.name,
-      byActorId: 'hazard',
+      byActorId:
+        deathCause?.kind === 'status_effect'
+          ? 'status'
+          : deathCause?.kind === 'terrain'
+            ? 'terrain'
+            : 'hazard',
     });
     turnEvents.push({ type: 'defeat_slain', turn: nextTurn });
     const updatedFloor: FloorState = {
       ...floor,
       enemies,
       groundItems,
+      encounters,
+      relicPos,
     };
     return {
       ok: true,
@@ -1008,6 +1145,9 @@ export function stepGame(
         rng,
         turn: nextTurn,
         status: 'defeat',
+        defeatedBossIds,
+        deathCause: deathCause ?? { kind: 'unknown' },
+        observedBoss,
         player,
         floors: replaceCurrentFloor(state, updatedFloor),
         eventLog: [...state.eventLog, ...turnEvents],
@@ -1033,6 +1173,7 @@ export function stepGame(
     rng,
     turn: nextTurn,
     relicCollected,
+    defeatedBossIds,
     player,
     visible,
     floors: replaceCurrentFloor(state, updatedFloor),
@@ -1049,6 +1190,9 @@ export function stepGame(
     ...intermediateState,
     player: enemyOutcome.player,
     status: enemyOutcome.status,
+    defeatedBossIds: enemyOutcome.defeatedBossIds,
+    deathCause: enemyOutcome.deathCause,
+    observedBoss: enemyOutcome.observedBoss,
     floors: replaceCurrentFloor(intermediateState, finalFloor),
     eventLog: [...state.eventLog, ...turnEvents],
   };

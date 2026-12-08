@@ -20,9 +20,78 @@ const ItemInstanceSchema = z.object({
   description: z.string(),
 });
 
+const StatusSourceSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('actor'),
+    actorId: z.string(),
+    actorName: z.string(),
+  }),
+  z.object({
+    kind: z.literal('terrain'),
+    terrain: z.enum(['fire_trap', 'poison_cloud', 'spike_trap']),
+  }),
+  z.object({
+    kind: z.literal('encounter'),
+    encounterId: z.string(),
+    encounterName: z.string(),
+    choiceId: z.string(),
+    choiceLabel: z.string(),
+  }),
+  z.object({
+    kind: z.literal('skill'),
+    skillId: z.string(),
+    skillName: z.string(),
+  }),
+  z.object({ kind: z.literal('unknown') }),
+]);
+
 const ActiveStatusSchema = z.object({
   statusId: z.string(),
   remainingTurns: z.number().int().min(1),
+  source: StatusSourceSchema.optional(),
+});
+
+const DeathCauseSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('direct_attack'),
+    attackerId: z.string(),
+    attackerName: z.string(),
+    isRanged: z.boolean(),
+    damage: z.number().int(),
+  }),
+  z.object({
+    kind: z.literal('status_effect'),
+    statusId: z.string(),
+    statusName: z.string(),
+    damage: z.number().int(),
+    source: StatusSourceSchema,
+  }),
+  z.object({
+    kind: z.literal('terrain'),
+    terrain: z.enum(['fire_trap', 'poison_cloud', 'spike_trap']),
+    damage: z.number().int(),
+  }),
+  z.object({
+    kind: z.literal('encounter'),
+    encounterId: z.string(),
+    encounterName: z.string(),
+    choiceId: z.string(),
+    choiceLabel: z.string(),
+    damage: z.number().int(),
+  }),
+  z.object({
+    kind: z.literal('recoil'),
+    sourceLabel: z.string(),
+    damage: z.number().int(),
+  }),
+  z.object({ kind: z.literal('unknown') }),
+]);
+
+const ObservedBossSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  hp: z.number().int().min(0),
+  maxHp: z.number().int().min(1),
 });
 
 const ActorSchema = z.object({
@@ -109,6 +178,7 @@ const FloorStateSchema = z.object({
 });
 
 const SaveStateSchema = z.object({
+  runId: z.string().min(1),
   version: z.string(),
   schemaVersion: z.number().int(),
   contentVersion: z.string(),
@@ -118,7 +188,7 @@ const SaveStateSchema = z.object({
     state: z.number().int(),
   }),
   turn: z.number().int().min(0),
-  status: z.enum(['playing', 'victory', 'defeat']),
+  status: z.enum(['playing', 'victory', 'defeat', 'abandoned']),
   classId: z.string(),
   className: z.string(),
   scenarioId: z.string(),
@@ -128,6 +198,10 @@ const SaveStateSchema = z.object({
   relicName: z.string(),
   totalFloors: z.number().int().min(1),
   currentFloor: z.number().int().min(1),
+  maxFloorReached: z.number().int().min(1),
+  defeatedBossIds: z.array(z.string()),
+  deathCause: DeathCauseSchema.optional(),
+  observedBoss: ObservedBossSchema.optional(),
   floors: z.array(FloorStateSchema).min(1),
   player: ActorSchema,
   visible: z.array(z.array(z.boolean())),
