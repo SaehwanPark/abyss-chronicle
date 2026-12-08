@@ -1,5 +1,6 @@
 # 굴마실: 디아블로풍 심층 캠페인 및 탐험 경험 확장
 
+- 실행 추적: [총괄 이슈 #38 및 하위 이슈 DAG](https://github.com/SaehwanPark/gulmasil/issues/38).
 - 작성: 2026-12-07. Post-MVP 다음 단계의 설계/실행 계약. 현재 구현 완료 선언이 아니다.
 - 관련: [제품 제안서](PROJECT_PROPOSAL.md), [UI/UX 지침](UI_UX_DESIGN.md), [콘텐츠 저작](CONTENT_AUTHORING.md), [애셋 출처](ASSET_PROVENANCE.md), [에이전트 지침](../AGENTS.md).
 - 근거: 현 README/변경 이력 및 기존 YAML(2~3층 시나리오, 4직업, 7스킬, 일반 적 5종+보스 1종, 무기 3종/방어구 2종/소모품 4종, 조우 3종). 구현 착수 시 최신 main 및 열린 PR/이슈로 재확인한다. 수량·확률·밸런스 수치는 초기 가설이며 필수 불변식과 구별한다.
