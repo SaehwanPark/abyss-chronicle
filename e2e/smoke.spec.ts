@@ -89,4 +89,48 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('keyboard targeting, help modal, and Escape cancel consume 0 turns (#23)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        errors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // Enter targeting mode for skill 1 (shield_bash)
+    await page.keyboard.press('Digit1');
+    await expect(page.locator('.status-banner')).toContainText('사거리');
+
+    // Arrow keys, Tab, and invalid Enter in target mode must consume 0 turns
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // Open help from target mode with ?, verify context-specific title, Esc returns to target mode
+    await page.keyboard.press('?');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.locator('#help-modal-title')).toContainText('타겟팅 모드');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    // Esc cancels targeting mode with 0 turns
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.status-banner')).toContainText('취소했습니다');
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    expect(errors).toEqual([]);
+  });
 });
