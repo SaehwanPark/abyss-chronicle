@@ -4,7 +4,7 @@
 
 [English README](README.en.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md) · [콘텐츠 저작 가이드](docs/CONTENT_AUTHORING.md) · [애셋 출처](docs/ASSET_PROVENANCE.md)
 
-**현재 상태: v1.2.0 (심층 캠페인 확장).** 검증된 DCSS 32×32 CC0 타일셋(49 PNG), 기본 시나리오인 3구역 12층 캠페인(`deep_campaign`) 및 단기 시나리오, 4직업(레벨별 스킬 학습·4슬롯 장착), 랜덤 접두/접미 장비·고유 보스 보상, 던전 내 상점·골드 경제, 정예/보스 예고 공격 및 HP HUD, 무제한 인벤토리 옵션, 탐험 기록·TOP 10·Morgue, 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
+**현재 상태: v1.3.0 (전투 정체성·광역 전투·몬스터 생태계 개편).** 검증된 DCSS 32×32 CC0 타일셋(52 PNG), 기본 시나리오인 3구역 12층 캠페인(`deep_campaign`) 및 단기 시나리오, 5직업(전사·사냥꾼·화염 술사·독살자·성기사, STR/DEX/INT 파생 위력·무기/방어구 전문화), 활 기본 사격(`T`)·광역 타겟팅(`cleave`/`around_self`/`burst`/`line_pierce`/`visible_multi`), 무리 배치·정예 위계·3보스 Phase 2, 유한 비가시 재출현, 던전 내 상점·보스 고유 보상·탐험 기록(`combat-v2` 랭킹 분리), 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
 
 ## 실행 및 테스트
 
