@@ -22,6 +22,7 @@ export type InteractionMode =
   | { readonly kind: 'inventory'; readonly selectedItemId?: string | undefined }
   | { readonly kind: 'encounter'; readonly selectedChoiceId?: string | undefined }
   | { readonly kind: 'character' }
+  | { readonly kind: 'skills' }
   | { readonly kind: 'message_history' }
   | { readonly kind: 'menu' }
   | {
@@ -63,6 +64,7 @@ export type UiIntent =
   | { readonly kind: 'open_inventory' }
   | { readonly kind: 'open_encounter' }
   | { readonly kind: 'open_character' }
+  | { readonly kind: 'open_skills' }
   | { readonly kind: 'open_message_history' }
   | { readonly kind: 'open_menu' }
   | { readonly kind: 'open_run_history' }
@@ -312,6 +314,19 @@ export function resolveKeyIntent(
     return { kind: 'none' };
   }
 
+  if (mode.kind === 'skills') {
+    if (
+      !event.repeat &&
+      (event.code === 'Escape' || (event.code === 'KeyS' && event.shiftKey))
+    ) {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    return { kind: 'none' };
+  }
+
   if (mode.kind === 'message_history') {
     if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyP')) {
       return { kind: 'cancel' };
@@ -371,6 +386,9 @@ export function resolveKeyIntent(
 
   if (!event.repeat && event.code === 'KeyH' && event.shiftKey) {
     return { kind: 'open_run_history' };
+  }
+  if (!event.repeat && event.code === 'KeyS' && event.shiftKey) {
+    return { kind: 'open_skills' };
   }
 
   const dir = KEY_TO_DIRECTION[event.code];

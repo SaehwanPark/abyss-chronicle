@@ -58,6 +58,8 @@ export interface LegalActionSummary {
     | 'equip_item'
     | 'drop_item'
     | 'use_skill'
+    | 'learn_skill'
+    | 'equip_skill'
     | 'interact';
   readonly label?: string;
 }
@@ -110,6 +112,12 @@ export interface PlayerObservation {
   readonly effectiveAttack: number;
   readonly effectiveDefense: number;
   readonly skills: readonly ObservedSkill[];
+  readonly learnedSkills: readonly ObservedSkill[];
+  readonly pendingSkillChoices: readonly {
+    readonly level: number;
+    readonly choices: readonly ObservedSkill[];
+  }[];
+  readonly canSwapSkills: boolean;
   readonly visibleEnemies: readonly Actor[];
   readonly visibleGroundItems: readonly GroundItem[];
   readonly visibleEncounters: readonly FloorEncounter[];
@@ -207,6 +215,15 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     type: z.literal('interact'),
     choiceId: z.string().min(1).optional(),
   }),
+  z.object({
+    type: z.literal('learn_skill'),
+    skillId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal('equip_skill'),
+    skillId: z.string().min(1),
+    slotIndex: z.number().int().min(0),
+  }),
   z.object({ type: z.literal('abandon') }),
 ]);
 
@@ -270,14 +287,14 @@ export function projectObservation(
   const legalActions: LegalActionSummary[] = [];
   const skills: ObservedSkill[] = [];
 
-  for (const skillId of state.player.skills) {
+  const toObservedSkill = (skillId: string): ObservedSkill | null => {
     const def = content.skills.get(skillId);
-    if (!def) continue;
+    if (!def) return null;
     const cd = state.player.cooldowns[skillId] ?? 0;
     const hasResource =
       state.player.stamina >= def.cost.stamina &&
       state.player.mana >= def.cost.mana;
-    skills.push({
+    return {
       id: def.id,
       name: def.name,
       description: def.description,
@@ -287,8 +304,31 @@ export function projectObservation(
       manaCost: def.cost.mana,
       cooldownRemaining: cd,
       usableNow: state.status === 'playing' && cd === 0 && hasResource,
-    });
+    };
+  };
+
+  for (const skillId of state.player.skills) {
+    const obsSkill = toObservedSkill(skillId);
+    if (obsSkill) skills.push(obsSkill);
   }
+
+  const learnedSkills: ObservedSkill[] = [];
+  for (const skillId of state.player.learnedSkills ?? state.player.skills) {
+    const obsSkill = toObservedSkill(skillId);
+    if (obsSkill) learnedSkills.push(obsSkill);
+  }
+
+  const pendingSkillChoices = (state.player.pendingSkillChoices ?? []).map(
+    (tier) => ({
+      level: tier.level,
+      choices: tier.choices
+        .map((id) => toObservedSkill(id))
+        .filter((s): s is ObservedSkill => s !== null),
+    }),
+  );
+
+  const canSwapSkills =
+    state.status === 'playing' && visibleEnemies.length === 0;
 
   if (state.status === 'playing') {
     for (const dir of DIRECTIONS) {
@@ -313,6 +353,16 @@ export function projectObservation(
     }
 
     legalActions.push({ action: { type: 'wait' }, kind: 'wait' });
+
+    if (pendingSkillChoices.length > 0) {
+      for (const ch of pendingSkillChoices[0]!.choices) {
+        legalActions.push({
+          action: { type: 'learn_skill', skillId: ch.id },
+          kind: 'learn_skill',
+          label: `${ch.name} (Lv.${pendingSkillChoices[0]!.level})`,
+        });
+      }
+    }
 
     if (visibleEnemies.length === 0 && state.player.hp < state.player.maxHp) {
       legalActions.push({ action: { type: 'rest_turn' }, kind: 'rest_turn' });
@@ -422,6 +472,9 @@ export function projectObservation(
     effectiveAttack: effectiveAttack(state.player),
     effectiveDefense: effectiveDefense(state.player, content),
     skills,
+    learnedSkills,
+    pendingSkillChoices,
+    canSwapSkills,
     visibleEnemies,
     visibleGroundItems,
     visibleEncounters,

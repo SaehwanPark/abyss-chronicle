@@ -138,6 +138,15 @@ const ActorSchema = z.object({
   inflictStatusId: z.string().optional(),
   inflictDuration: z.number().int().optional(),
   skills: z.array(z.string()),
+  learnedSkills: z.array(z.string()).optional(),
+  pendingSkillChoices: z
+    .array(
+      z.object({
+        level: z.number().int().min(2),
+        choices: z.array(z.string()),
+      }),
+    )
+    .optional(),
   cooldowns: z.record(z.string(), z.number().int()),
   statuses: z.array(ActiveStatusSchema),
   inventory: z.array(ItemInstanceSchema),

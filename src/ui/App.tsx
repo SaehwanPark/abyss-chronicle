@@ -67,6 +67,7 @@ import {
 import { MessageHistoryModal } from './MessageHistoryModal.tsx';
 import { Minimap } from './Minimap.tsx';
 import { RunHistoryModal } from './RunHistoryModal.tsx';
+import { SkillModal } from './SkillModal.tsx';
 
 function createBrowserRunId(): string {
   if (
@@ -776,6 +777,7 @@ export function App() {
             mode.kind === 'inventory' ||
             mode.kind === 'encounter' ||
             mode.kind === 'character' ||
+            mode.kind === 'skills' ||
             mode.kind === 'message_history' ||
             mode.kind === 'menu'
           ) {
@@ -806,6 +808,10 @@ export function App() {
           break;
         case 'open_character':
           transitionMode({ kind: 'character' });
+          break;
+        case 'open_skills':
+          cancelAutoAction();
+          transitionMode({ kind: 'skills' });
           break;
         case 'open_message_history':
           transitionMode({ kind: 'message_history' });
@@ -1325,7 +1331,26 @@ export function App() {
           </div>
 
           <div className="hud-card">
-            <h2>스킬 (1~4)</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <h2 style={{ margin: 0 }}>스킬 (1~4)</h2>
+              <button
+                type="button"
+                className={
+                  observation.pendingSkillChoices.length > 0
+                    ? 'highlight-btn'
+                    : ''
+                }
+                style={{ padding: '2px 8px', fontSize: '0.75rem' }}
+                onClick={() => {
+                  cancelAutoAction();
+                  transitionMode({ kind: 'skills' });
+                }}
+              >
+                {observation.pendingSkillChoices.length > 0
+                  ? `학습 (+${observation.pendingSkillChoices.length})`
+                  : '관리 (Shift+S)'}
+              </button>
+            </div>
             <div className="skill-list">
               {observation.skills.map((skill, idx) => (
                 <button
@@ -1476,6 +1501,35 @@ export function App() {
         <CharacterModal
           observation={observation}
           contentPack={contentPack}
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'skills' && (
+        <SkillModal
+          observation={observation}
+          onLearnSkill={(skillId) => {
+            const res = sessionRef.current.act({ type: 'learn_skill', skillId });
+            setObservation(res.observation);
+            setStatusMessage(
+              res.ok
+                ? `스킬을 학습했습니다 (0턴).`
+                : res.message,
+            );
+          }}
+          onEquipSkill={(skillId, slotIndex) => {
+            const res = sessionRef.current.act({
+              type: 'equip_skill',
+              skillId,
+              slotIndex,
+            });
+            setObservation(res.observation);
+            setStatusMessage(
+              res.ok
+                ? `슬롯 ${slotIndex + 1}에 스킬을 장착했습니다 (0턴).`
+                : res.message,
+            );
+          }}
           onClose={() => transitionMode({ kind: 'play' })}
         />
       )}

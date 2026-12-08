@@ -179,6 +179,11 @@ export type ActorKind =
 /** 층별 바이옴 */
 export type BiomeKind = 'crypt' | 'fungal_cavern' | 'obsidian_sanctum';
 
+export interface PendingSkillChoice {
+  readonly level: number;
+  readonly choices: readonly string[];
+}
+
 /** 액터 상태 */
 export interface Actor {
   readonly id: string;
@@ -204,6 +209,8 @@ export interface Actor {
   readonly inflictStatusId?: string | undefined;
   readonly inflictDuration?: number | undefined;
   readonly skills: readonly string[];
+  readonly learnedSkills?: readonly string[] | undefined;
+  readonly pendingSkillChoices?: readonly PendingSkillChoice[] | undefined;
   readonly cooldowns: Readonly<Record<string, number>>;
   readonly statuses: readonly ActiveStatus[];
   readonly inventory: readonly ItemInstance[];
@@ -271,6 +278,18 @@ export type GameEvent =
       readonly skillId: string;
       readonly skillName: string;
       readonly targetPos?: Coord | undefined;
+    }
+  | {
+      readonly type: 'skill_learned';
+      readonly skillId: string;
+      readonly skillName: string;
+      readonly level: number;
+    }
+  | {
+      readonly type: 'skill_equipped';
+      readonly skillId: string;
+      readonly skillName: string;
+      readonly slotIndex: number;
     }
   | {
       readonly type: 'knocked_back';
@@ -390,6 +409,12 @@ export type GameAction =
       readonly type: 'interact';
       readonly choiceId?: string | undefined;
     }
+  | { readonly type: 'learn_skill'; readonly skillId: string }
+  | {
+      readonly type: 'equip_skill';
+      readonly skillId: string;
+      readonly slotIndex: number;
+    }
   | { readonly type: 'abandon' };
 
 /** 명령 거부 사유 */
@@ -407,6 +432,7 @@ export type RejectionReason =
   | 'cannot_rest_in_danger'
   | 'already_full_hp'
   | 'skill_not_found'
+  | 'skill_already_learned'
   | 'skill_on_cooldown'
   | 'insufficient_resource'
   | 'no_target'

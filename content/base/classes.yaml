@@ -15,6 +15,15 @@ classes:
     startingItemIds:
       - healing_potion
       - rusty_dagger
+    skillProgression:
+      - level: 2
+        choices:
+          - holy_smite
+          - poison_dart
+      - level: 4
+        choices:
+          - firebolt
+          - flame_nova
 
   - id: pyromancer
     name: 화염 술사
@@ -31,6 +40,15 @@ classes:
     startingItemIds:
       - healing_potion
       - mana_potion
+    skillProgression:
+      - level: 2
+        choices:
+          - holy_smite
+          - poison_dart
+      - level: 4
+        choices:
+          - shield_bash
+          - cleave_strike
 
   - id: rogue
     name: 독살자
@@ -48,6 +66,15 @@ classes:
       - healing_potion
       - antidote_herb
       - rusty_dagger
+    skillProgression:
+      - level: 2
+        choices:
+          - iron_guard
+          - firebolt
+      - level: 4
+        choices:
+          - holy_smite
+          - flame_nova
 
   - id: paladin
     name: 성기사
@@ -64,3 +91,12 @@ classes:
     startingItemIds:
       - healing_potion
       - leather_armor
+    skillProgression:
+      - level: 2
+        choices:
+          - cleave_strike
+          - firebolt
+      - level: 4
+        choices:
+          - poison_dart
+          - flame_nova
