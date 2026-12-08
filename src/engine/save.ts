@@ -150,6 +150,7 @@ const ActorSchema = z.object({
   isBoss: z.boolean().optional(),
   eliteTrait: z.enum(['berserk', 'regenerating', 'venomous', 'warded']).optional(),
   isSummoned: z.boolean().optional(),
+  isRespawned: z.boolean().optional(),
   summonCount: z.number().int().optional(),
   bossPhase: z.number().int().optional(),
   stunCooldown: z.number().int().min(0).optional(),
@@ -224,6 +225,10 @@ const FloorStateSchema = z.object({
   zoneName: z.string().optional(),
   gateBossId: z.string().optional(),
   initialEnemyBudget: z.number().int().min(0).optional(),
+  respawnEnabled: z.boolean().optional(),
+  respawnTurnCounter: z.number().int().min(0).optional(),
+  respawnCount: z.number().int().min(0).optional(),
+  respawnMaxTotal: z.number().int().min(0).optional(),
   map: z.object({
     width: z.number().int().min(1),
     height: z.number().int().min(1),

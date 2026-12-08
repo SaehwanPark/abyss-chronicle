@@ -42,6 +42,7 @@ export {
   getCurrentFloorState,
   MAX_EQUIPPED_SKILLS,
   MAX_INVENTORY_SIZE,
+  RESPAWN_TURN_INTERVAL,
   SAVE_SCHEMA_VERSION,
   stepGame,
 } from './step.ts';
