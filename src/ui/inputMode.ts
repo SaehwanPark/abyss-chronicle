@@ -22,6 +22,7 @@ export type InteractionMode =
   | { readonly kind: 'inventory'; readonly selectedItemId?: string | undefined }
   | { readonly kind: 'encounter'; readonly selectedChoiceId?: string | undefined }
   | { readonly kind: 'character' }
+  | { readonly kind: 'message_history' }
   | { readonly kind: 'menu' }
   | { readonly kind: 'help'; readonly returnMode: InteractionMode };
 
@@ -57,6 +58,7 @@ export type UiIntent =
   | { readonly kind: 'open_inventory' }
   | { readonly kind: 'open_encounter' }
   | { readonly kind: 'open_character' }
+  | { readonly kind: 'open_message_history' }
   | { readonly kind: 'open_menu' }
   | { readonly kind: 'modal_nav'; readonly delta: 1 | -1 }
   | { readonly kind: 'modal_select_index'; readonly index: number }
@@ -303,6 +305,16 @@ export function resolveKeyIntent(
     return { kind: 'none' };
   }
 
+  if (mode.kind === 'message_history') {
+    if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyP')) {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    return { kind: 'none' };
+  }
+
   if (mode.kind === 'menu') {
     if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyM')) {
       return { kind: 'cancel' };
@@ -365,6 +377,9 @@ export function resolveKeyIntent(
   }
   if (!event.repeat && event.code === 'KeyV') {
     return { kind: 'open_character' };
+  }
+  if (!event.repeat && event.code === 'KeyP') {
+    return { kind: 'open_message_history' };
   }
   if (!event.repeat && event.code === 'KeyM') {
     return { kind: 'open_menu' };

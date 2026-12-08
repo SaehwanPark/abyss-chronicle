@@ -49,62 +49,16 @@ import { EncounterModal } from './EncounterModal.tsx';
 import { GameMenuModal } from './GameMenuModal.tsx';
 import { InventoryModal } from './InventoryModal.tsx';
 import { LevelMapModal } from './LevelMapModal.tsx';
+import {
+  buildSurroundingsSummary,
+  deriveDiscoveryMessages,
+  formatPlayerEvent,
+  MAX_LOG_MESSAGES,
+  type LogMessage,
+  type LogTone,
+} from './messageLog.ts';
+import { MessageHistoryModal } from './MessageHistoryModal.tsx';
 import { Minimap } from './Minimap.tsx';
-
-function formatEvent(event: GameEvent): string {
-  switch (event.type) {
-    case 'run_started':
-      return `새로운 던전 탐색을 시작했습니다 (시드: ${event.seed}).`;
-    case 'moved':
-      return event.actorId === 'player'
-        ? `(${event.to.x}, ${event.to.y})로 이동했습니다.`
-        : `${event.actorId}이(가) 이동했습니다.`;
-    case 'waited':
-      return '한 턴 대기하며 주변을 살핍니다.';
-    case 'rested':
-      return `휴식하여 체력을 ${event.healed} 회복했습니다.`;
-    case 'attacked':
-      return `${event.attackerName}이(가) ${event.targetName}에게 ${event.isRanged ? '원거리 ' : ''}${event.damage}의 피해를 입혔습니다 (남은 HP: ${event.targetHpAfter}).`;
-    case 'skill_used':
-      return `${event.skillName} 스킬을 사용했습니다!`;
-    case 'knocked_back':
-      return `${event.targetName}이(가) (${event.to.x}, ${event.to.y})로 밀려났습니다!`;
-    case 'status_applied':
-      return `${event.targetName}에게 [${event.statusId}] 상태가 ${event.duration}턴간 적용되었습니다.`;
-    case 'status_ticked':
-      return `${event.targetName}이(가) [${event.statusId}] 효과로 ${event.damage}의 피해를 입었습니다.`;
-    case 'status_expired':
-      return `[${event.statusId}] 상태가 해제되었습니다.`;
-    case 'actor_stunned':
-      return `${event.actorName}은(는) 기절하여 행동할 수 없습니다!`;
-    case 'terrain_triggered':
-      return `${event.actorName}이(가) 위험 지형(${event.terrain})을 밟아 ${event.damage}의 피해를 입었습니다!`;
-    case 'actor_died':
-      return `${event.actorName}이(가) 쓰러졌습니다!`;
-    case 'xp_gained':
-      return `경험치 +${event.amount} 획득 (누적 ${event.totalXp}).`;
-    case 'leveled_up':
-      return `레벨 업! Lv.${event.newLevel} 달성 (최대 HP +${event.maxHpBonus}, 공격력 +${event.attackBonus}, HP/MP/STA 완전 회복).`;
-    case 'floor_changed':
-      return `지하 ${event.fromFloor}층에서 지하 ${event.toFloor}층으로 이동했습니다.`;
-    case 'item_picked_up':
-      return `${event.itemName}을(를) 주웠습니다.`;
-    case 'item_used':
-      return `${event.itemName}을(를) 사용하여 체력을 ${event.healed} 회복했습니다.`;
-    case 'item_equipped':
-      return `${event.itemName}을(를) 장착했습니다.`;
-    case 'item_dropped':
-      return `${event.itemName}을(를) 바닥에 내려놓았습니다.`;
-    case 'relic_collected':
-      return `목표 유물 [${event.relicName}]을(를) 회수했습니다! 이제 탈출 계단으로 향하세요.`;
-    case 'encounter_resolved':
-      return `[${event.encounterName}] ${event.choiceLabel}`;
-    case 'victory_escaped':
-      return `승리! ${event.turn}턴 만에 심연의 모든 층을 돌파하고 탈출했습니다.`;
-    case 'defeat_slain':
-      return `패배... ${event.turn}턴 만에 던전에서 쓰러졌습니다.`;
-  }
-}
 
 export function App() {
   const contentPack = useMemo(() => getBrowserContentPack(), []);
@@ -152,6 +106,67 @@ export function App() {
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeHelpBtnRef = useRef<HTMLButtonElement | null>(null);
   const wasHelpOpenRef = useRef(false);
+  const knownEntityKeysRef = useRef<Set<string>>(new Set());
+  const nextLogIdRef = useRef(1);
+  const [logMessages, setLogMessages] = useState<LogMessage[]>(() => [
+    {
+      id: 0,
+      turn: 0,
+      tone: 'system',
+      text: '던전 탐색을 시작했습니다. 방향키/WASD로 이동하거나 [O] 자동 탐색을 누르세요.',
+    },
+  ]);
+
+  const appendLog = useCallback(
+    (
+      turn: number,
+      entries: readonly { readonly tone: LogTone; readonly text: string }[],
+    ) => {
+      if (entries.length === 0) return;
+      setLogMessages((prev) => {
+        const added = entries.map((e) => {
+          const id = nextLogIdRef.current;
+          nextLogIdRef.current += 1;
+          return { id, turn, tone: e.tone, text: e.text };
+        });
+        const merged = [...prev, ...added];
+        return merged.length > MAX_LOG_MESSAGES
+          ? merged.slice(merged.length - MAX_LOG_MESSAGES)
+          : merged;
+      });
+    },
+    [],
+  );
+
+  const recordTurnLogs = useCallback(
+    (
+      before: PlayerObservation,
+      after: PlayerObservation,
+      events: readonly GameEvent[],
+    ) => {
+      if (before.currentFloor !== after.currentFloor) {
+        knownEntityKeysRef.current.clear();
+      }
+      const visibleActorIds = new Set<string>(['player']);
+      for (const e of before.visibleEnemies) visibleActorIds.add(e.id);
+      for (const e of after.visibleEnemies) visibleActorIds.add(e.id);
+
+      const entries: Array<{ readonly tone: LogTone; readonly text: string }> = [];
+      for (const ev of events) {
+        const formatted = formatPlayerEvent(ev, visibleActorIds);
+        if (formatted) entries.push(formatted);
+      }
+      const discoveries = deriveDiscoveryMessages(
+        before,
+        after,
+        knownEntityKeysRef.current,
+      );
+      entries.push(...discoveries);
+      appendLog(after.turn, entries);
+      return entries;
+    },
+    [appendLog],
+  );
 
   const transitionMode = useCallback((nextMode: InteractionMode) => {
     if (nextMode.kind !== 'play') {
@@ -265,36 +280,36 @@ export function App() {
   }, []);
 
   const executeSingleAction = useCallback((action: GameAction) => {
-    const prevEnemyIds = new Set(
-      sessionRef.current.observe().visibleEnemies.map((e) => e.id),
-    );
+    const beforeObs = sessionRef.current.observe();
+    const prevEnemyIds = new Set(beforeObs.visibleEnemies.map((e) => e.id));
     const result = sessionRef.current.act(action);
     setObservation(result.observation);
     transitionMode({ kind: 'play' });
     if (!result.ok) {
       queuedActionRef.current = null;
       setStatusMessage(result.message);
+      appendLog(beforeObs.turn, [{ tone: 'system', text: result.message }]);
       return;
     }
 
     soundRef.current.playForEvents(result.events);
+    const logged = recordTurnLogs(beforeObs, result.observation, result.events);
     if (
       result.observation.onStairs === 'exit' &&
       result.observation.status === 'playing'
     ) {
       setStatusMessage(
-        '탈출 계단 위입니다! Enter / > 키 또는 [던전 탈출] 버튼을 누르세요.',
+        '탈출 계단 위입니다! Enter / > 키 또는 [탈출] 버튼을 누르세요.',
       );
     } else if (
       result.observation.onStairs === 'down' &&
       result.observation.status === 'playing'
     ) {
       setStatusMessage(
-        '내려가는 계단 위입니다! Enter / > 키 또는 [아래층으로]를 누르세요.',
+        '내려가는 계단 위입니다! Enter / > 키 또는 [하강] 버튼을 누르세요.',
       );
-    } else if (result.events.length > 0) {
-      const last = result.events[result.events.length - 1];
-      if (last) setStatusMessage(formatEvent(last));
+    } else if (logged.length > 0) {
+      setStatusMessage(logged[logged.length - 1]!.text);
     }
 
     const dangerAppeared =
@@ -311,7 +326,7 @@ export function App() {
     isPresentingRef.current = true;
     setLastEvents(result.events);
     setTransitionSeq(transitionSeqRef.current);
-  }, [transitionMode]);
+  }, [transitionMode, appendLog, recordTurnLogs]);
 
   const advanceAutoAction = useCallback(() => {
     const cursor = autoCursorRef.current;
@@ -320,11 +335,13 @@ export function App() {
       return;
     }
 
+    const beforeObs = sessionRef.current.observe();
     const outcome = sessionRef.current.stepAutoAction(cursor);
     if (outcome.events.length > 0) {
       soundRef.current.playForEvents(outcome.events);
     }
     setObservation(outcome.observation);
+    recordTurnLogs(beforeObs, outcome.observation, outcome.events);
 
     if (outcome.done) {
       autoCursorRef.current = null;
@@ -334,7 +351,19 @@ export function App() {
         outcome.stoppedReason,
         outcome.stepsTaken,
       );
-      if (msg) setStatusMessage(msg);
+      if (msg) {
+        setStatusMessage(msg);
+        appendLog(outcome.observation.turn, [
+          {
+            tone:
+              outcome.stoppedReason === 'new_threat_spotted' ||
+              outcome.stoppedReason === 'took_damage'
+                ? 'danger'
+                : 'system',
+            text: msg,
+          },
+        ]);
+      }
       if (outcome.events.length > 0) {
         transitionSeqRef.current += 1;
         isPresentingRef.current = true;
@@ -349,7 +378,7 @@ export function App() {
     isPresentingRef.current = true;
     setLastEvents(outcome.events);
     setTransitionSeq(transitionSeqRef.current);
-  }, [formatAutoStopMessage]);
+  }, [formatAutoStopMessage, recordTurnLogs, appendLog]);
 
   const handlePresentationComplete = useCallback(
     (seq: number) => {
@@ -485,9 +514,12 @@ export function App() {
     transitionMode({ kind: 'play' });
     setObservation(res.observation);
     setSeedInput(res.observation.seed);
-    setStatusMessage(
-      `저장된 게임을 불러왔습니다 (지하 ${res.observation.currentFloor}층, 턴 ${res.observation.turn}).`,
-    );
+    knownEntityKeysRef.current.clear();
+    const loadMsg = `저장된 게임을 불러왔습니다 (지하 ${res.observation.currentFloor}층, 턴 ${res.observation.turn}).`;
+    setLogMessages([
+      { id: nextLogIdRef.current++, turn: res.observation.turn, tone: 'system', text: loadMsg },
+    ]);
+    setStatusMessage(loadMsg);
   }, [cancelAutoAction]);
 
   const handleNewRun = useCallback(
@@ -513,9 +545,12 @@ export function App() {
       );
       setObservation(obs);
       setHoverTile(null);
-      setStatusMessage(
-        `[${obs.className}] 시드 "${cleanSeed}"로 [${obs.scenarioName}]을(를) 시작했습니다.`,
-      );
+      knownEntityKeysRef.current.clear();
+      const startMsg = `[${obs.className}] 시드 "${cleanSeed}"로 [${obs.scenarioName}]을(를) 시작했습니다.`;
+      setLogMessages([
+        { id: nextLogIdRef.current++, turn: 0, tone: 'system', text: startMsg },
+      ]);
+      setStatusMessage(startMsg);
     },
     [selectedClassId, selectedScenarioId, cancelAutoAction],
   );
@@ -605,6 +640,7 @@ export function App() {
             mode.kind === 'inventory' ||
             mode.kind === 'encounter' ||
             mode.kind === 'character' ||
+            mode.kind === 'message_history' ||
             mode.kind === 'menu'
           ) {
             transitionMode({ kind: 'play' });
@@ -634,6 +670,9 @@ export function App() {
           break;
         case 'open_character':
           transitionMode({ kind: 'character' });
+          break;
+        case 'open_message_history':
+          transitionMode({ kind: 'message_history' });
           break;
         case 'open_menu':
           transitionMode({ kind: 'menu' });
@@ -847,6 +886,13 @@ export function App() {
     return describeTileAt(observation, hoverTile);
   }, [hoverTile, mode, observation]);
 
+  const surroundingsSummary = useMemo(
+    () => buildSurroundingsSummary(observation),
+    [observation],
+  );
+
+  const recentLogLines = useMemo(() => logMessages.slice(-5), [logMessages]);
+
   const hpPct = Math.round(
     (observation.player.hp / observation.player.maxHp) * 100,
   );
@@ -889,6 +935,24 @@ export function App() {
         <section className="viewport-panel">
           <div className="status-banner" role="status" aria-live="polite">
             {statusMessage}
+          </div>
+          <div className="viewport-log-bar">
+            <ul className="viewport-log-lines">
+              {recentLogLines.map((m) => (
+                <li key={m.id} className={`log-line tone-${m.tone}`}>
+                  <span className="log-turn">[T{m.turn}]</span> {m.text}
+                </li>
+              ))}
+            </ul>
+            <div className="surroundings-row">
+              <span className="surroundings-text">{surroundingsSummary}</span>
+              <button
+                type="button"
+                onClick={() => transitionMode({ kind: 'message_history' })}
+              >
+                [P] 전체 기록 ({logMessages.length})
+              </button>
+            </div>
           </div>
           <DungeonCanvas
             observation={observation}
@@ -1182,15 +1246,6 @@ export function App() {
               [X] 지도
             </button>
           </div>
-
-          <div className="hud-card log-card">
-            <h2>최근 기록</h2>
-            <ul className="event-log">
-              {[...observation.recentEvents].slice(-6).reverse().map((ev, idx) => (
-                <li key={`${observation.turn}-${idx}`}>{formatEvent(ev)}</li>
-              ))}
-            </ul>
-          </div>
         </aside>
       </main>
 
@@ -1233,6 +1288,13 @@ export function App() {
         <CharacterModal
           observation={observation}
           contentPack={contentPack}
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'message_history' && (
+        <MessageHistoryModal
+          messages={logMessages}
           onClose={() => transitionMode({ kind: 'play' })}
         />
       )}
