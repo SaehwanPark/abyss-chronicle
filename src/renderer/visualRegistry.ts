@@ -129,6 +129,9 @@ const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
   steel_spear: 'item_spear',
   apprentice_robe: 'item_robe',
   oak_staff: 'item_staff',
+  warden_ember_blade: 'item_iron_sword',
+  warden_aegis: 'item_chain_mail',
+  abyssal_focus_staff: 'item_staff',
 };
 
 const ITEM_KIND_FALLBACK: Record<ItemKind, TextureKey> = {

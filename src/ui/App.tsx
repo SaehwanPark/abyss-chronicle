@@ -51,6 +51,7 @@ import {
   validateTargetCursor,
   type InteractionMode,
 } from './inputMode.ts';
+import { BossRewardModal } from './BossRewardModal.tsx';
 import { CharacterModal } from './CharacterModal.tsx';
 import { EncounterModal } from './EncounterModal.tsx';
 import { GameMenuModal } from './GameMenuModal.tsx';
@@ -778,6 +779,7 @@ export function App() {
             mode.kind === 'encounter' ||
             mode.kind === 'character' ||
             mode.kind === 'skills' ||
+            mode.kind === 'boss_reward' ||
             mode.kind === 'message_history' ||
             mode.kind === 'menu'
           ) {
@@ -1148,7 +1150,59 @@ export function App() {
               </button>
             </div>
           </div>
-          <DungeonCanvas
+          <div className="viewport-stage-wrap" style={{ position: 'relative' }}>
+            {observation.visibleBoss && (
+              <div
+                className="boss-hp-hud"
+                role="status"
+                aria-label={`보스 ${observation.visibleBoss.name} 체력`}
+                data-testid="boss-hp-hud"
+              >
+                <div className="boss-hp-header">
+                  <strong>
+                    {observation.visibleBoss.name}
+                    {observation.visibleBoss.phase > 1
+                      ? ` · ${observation.visibleBoss.phase}페이즈`
+                      : ''}
+                  </strong>
+                  <span>
+                    {observation.visibleBoss.hp}/{observation.visibleBoss.maxHp} (
+                    {Math.round(
+                      (observation.visibleBoss.hp /
+                        observation.visibleBoss.maxHp) *
+                        100,
+                    )}
+                    %)
+                  </span>
+                </div>
+                <div className="boss-hp-track">
+                  <div
+                    className="boss-hp-fill"
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          Math.round(
+                            (observation.visibleBoss.hp /
+                              observation.visibleBoss.maxHp) *
+                              100,
+                          ),
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+                {observation.visibleBoss.telegraph && (
+                  <div className="boss-telegraph-badge">
+                    예고: {observation.visibleBoss.telegraph.label} (
+                    {observation.visibleBoss.telegraph.targetPos.x},{' '}
+                    {observation.visibleBoss.telegraph.targetPos.y})
+                  </div>
+                )}
+              </div>
+            )}
+            <DungeonCanvas
             observation={observation}
             sceneKey={`run-${runSeq}-f${observation.currentFloor}`}
             transitionSeq={transitionSeq}
@@ -1181,6 +1235,7 @@ export function App() {
             onCameraChange={setCameraBounds}
             onPresentationComplete={handlePresentationComplete}
           />
+          </div>
           <div className="viewport-footer">
             <span className="hover-desc">
               {hoverInfo ?? '타일 위에 마우스를 올리거나 [x]로 관찰하세요.'}
@@ -1243,6 +1298,16 @@ export function App() {
                   onClick={() => dispatchAction({ type: 'descend' })}
                 >
                   {observation.onStairs === 'exit' ? '탈출 (>)' : '하강 (>)'}
+                </button>
+              )}
+              {observation.pendingBossReward && (
+                <button
+                  type="button"
+                  className="highlight-btn"
+                  disabled={observation.status !== 'playing'}
+                  onClick={() => transitionMode({ kind: 'boss_reward' })}
+                >
+                  보스 보상 선택
                 </button>
               )}
               <button
@@ -1529,6 +1594,26 @@ export function App() {
                 ? `슬롯 ${slotIndex + 1}에 스킬을 장착했습니다 (0턴).`
                 : res.message,
             );
+          }}
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'boss_reward' && (
+        <BossRewardModal
+          observation={observation}
+          onClaimReward={(itemId) => {
+            const res = sessionRef.current.act({
+              type: 'claim_boss_reward',
+              itemId,
+            });
+            setObservation(res.observation);
+            if (res.ok) {
+              transitionMode({ kind: 'play' });
+              setStatusMessage('보스 고유 보상을 획득했습니다 (0턴).');
+            } else {
+              setStatusMessage(res.message);
+            }
           }}
           onClose={() => transitionMode({ kind: 'play' })}
         />

@@ -3,7 +3,7 @@ import { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
 import { createRng, nextFloat, type RngState } from './rng.ts';
-import { createBaseItemInstance } from './loot.ts';
+import { createBaseItemInstance, rollEquipmentInstance } from './loot.ts';
 import {
   applyEquipmentOnKill,
   applyStatusToActor,
@@ -17,6 +17,7 @@ import {
 } from './tactics.ts';
 import type {
   Actor,
+  ActorKind,
   BiomeKind,
   Coord,
   DeathCause,
@@ -26,8 +27,10 @@ import type {
   GameRejection,
   GameState,
   GameStepResult,
+  GroundItem,
   ItemInstance,
   ObservedBossSnapshot,
+  PendingBossReward,
 } from './types.ts';
 import {
   chebyshevDistance,
@@ -42,7 +45,72 @@ export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
 
 function isBossActor(actor: Actor): boolean {
-  return actor.kind === 'abyss_warden';
+  return Boolean(actor.isBoss || actor.kind === 'abyss_warden');
+}
+
+function handleEnemyDefeated(
+  dead: Actor,
+  content: ContentPack,
+  groundItems: GroundItem[],
+  rng: RngState,
+  pendingBossReward: PendingBossReward | undefined,
+  turnEvents: GameEvent[],
+): {
+  readonly rng: RngState;
+  readonly pendingBossReward: PendingBossReward | undefined;
+} {
+  let nextRng = rng;
+  let nextReward = pendingBossReward;
+
+  if (isBossActor(dead) && !nextReward) {
+    const def = content.enemies.get(dead.kind);
+    const rewardIds = def?.bossRewardIds ?? [];
+    const choices: ItemInstance[] = [];
+    for (let i = 0; i < rewardIds.length && choices.length < 3; i += 1) {
+      const itemDef = content.items.get(rewardIds[i]!);
+      if (itemDef) {
+        choices.push(
+          createBaseItemInstance(itemDef, `boss-reward-${dead.id}-${itemDef.id}`),
+        );
+      }
+    }
+    if (choices.length > 0) {
+      nextReward = {
+        bossId: dead.id,
+        bossName: dead.name,
+        choices,
+      };
+      turnEvents.push({
+        type: 'boss_reward_offered',
+        bossId: dead.id,
+        bossName: dead.name,
+      });
+    }
+  } else if (dead.eliteTrait && !dead.isSummoned) {
+    const gearDefs = [...content.items.values()].filter(
+      (i) => (i.kind === 'weapon' || i.kind === 'armor') && !i.isUnique,
+    );
+    if (gearDefs.length > 0) {
+      const idxRoll = nextFloat(nextRng);
+      nextRng = idxRoll.next;
+      const pickedDef =
+        gearDefs[Math.floor(idxRoll.value * gearDefs.length) % gearDefs.length]!;
+      const rarityRoll = nextFloat(nextRng);
+      nextRng = rarityRoll.next;
+      const rolled = rollEquipmentInstance(
+        nextRng,
+        content,
+        pickedDef,
+        dead.level,
+        `elite-drop-${dead.id}`,
+        rarityRoll.value < 0.35 ? 'rare' : 'magic',
+      );
+      nextRng = rolled.nextRng;
+      groundItems.push({ item: rolled.item, pos: dead.pos });
+    }
+  }
+
+  return { rng: nextRng, pendingBossReward: nextReward };
 }
 
 function appendDefeatedBoss(
@@ -360,21 +428,43 @@ function runEnemyTurns(
 ): {
   player: Actor;
   enemies: Actor[];
+  groundItems: GroundItem[];
+  rng: RngState;
   status: GameState['status'];
   defeatedBossIds: readonly string[];
+  pendingBossReward: PendingBossReward | undefined;
   deathCause?: DeathCause | undefined;
   observedBoss?: ObservedBossSnapshot | undefined;
 } {
   const floor = getCurrentFloorState(state);
   let player = state.player;
   const enemies = [...floor.enemies].sort((a, b) => a.id.localeCompare(b.id));
+  const groundItems = [...floor.groundItems];
+  let rng = state.rng;
   let status: GameState['status'] = state.status;
   let defeatedBossIds = state.defeatedBossIds;
+  let pendingBossReward = state.pendingBossReward;
   let deathCause: DeathCause | undefined;
 
-  for (let i = 0; i < enemies.length; i += 1) {
+  const baseEnemyCount = enemies.length;
+  for (let i = 0; i < baseEnemyCount; i += 1) {
     let enemy = enemies[i];
     if (!enemy || enemy.hp <= 0 || status !== 'playing') continue;
+
+    // 쿨다운 감소 및 재생 정예 특성
+    const nextCd: Record<string, number> = {};
+    for (const [k, v] of Object.entries(enemy.cooldowns)) {
+      if (v > 1) nextCd[k] = v - 1;
+    }
+    enemy = {
+      ...enemy,
+      hp:
+        enemy.eliteTrait === 'regenerating'
+          ? Math.min(enemy.maxHp, enemy.hp + 1)
+          : enemy.hp,
+      cooldowns: nextCd,
+    };
+    enemies[i] = enemy;
 
     // 상태 이상 틱 처리
     enemy = tickActorStatusesDetailed(enemy, content, turnEvents).actor;
@@ -387,6 +477,16 @@ function runEnemyTurns(
         byActorId: 'status',
       });
       defeatedBossIds = appendDefeatedBoss(defeatedBossIds, enemy);
+      const dropRes = handleEnemyDefeated(
+        enemy,
+        content,
+        groundItems,
+        rng,
+        pendingBossReward,
+        turnEvents,
+      );
+      rng = dropRes.rng;
+      pendingBossReward = dropRes.pendingBossReward;
       player = applyEquipmentOnKill(player);
       player = awardXp(player, enemy.xpValue ?? 10, turnEvents, content, state.classId);
       continue;
@@ -401,6 +501,88 @@ function runEnemyTurns(
       continue;
     }
 
+    const enemyDef = content.enemies.get(enemy.kind);
+
+    // 보스 페이즈 전환 (HP 50% 이하)
+    if (
+      isBossActor(enemy) &&
+      (enemy.bossPhase ?? 1) < 2 &&
+      enemy.hp <= Math.floor(enemy.maxHp / 2)
+    ) {
+      enemy = { ...enemy, bossPhase: 2 };
+      enemies[i] = enemy;
+      turnEvents.push({
+        type: 'boss_phase_changed',
+        bossId: enemy.id,
+        bossName: enemy.name,
+        phase: 2,
+      });
+    }
+
+    // 예고 공격 실행 판정 (기절하지 않은 상태에서 턴 시작 시 발동)
+    if (enemy.pendingTelegraph) {
+      const tel = enemy.pendingTelegraph;
+      if (tel.turnsRemaining <= 1) {
+        const hitPlayer =
+          chebyshevDistance(player.pos, tel.targetPos) <= tel.radius;
+        const dmg = hitPlayer
+          ? Math.max(1, tel.damage - effectiveDefense(player, content))
+          : 0;
+        enemies[i] = {
+          ...enemy,
+          pendingTelegraph: undefined,
+          cooldowns: {
+            ...enemy.cooldowns,
+            telegraph: enemyDef?.telegraphCooldown ?? 3,
+          },
+        };
+        turnEvents.push({
+          type: 'telegraph_executed',
+          actorId: enemy.id,
+          actorName: enemy.name,
+          targetPos: tel.targetPos,
+          damage: dmg,
+        });
+        if (hitPlayer) {
+          const nextHp = Math.max(0, player.hp - dmg);
+          player = { ...player, hp: nextHp };
+          turnEvents.push({
+            type: 'attacked',
+            attackerId: enemy.id,
+            attackerName: enemy.name,
+            targetId: player.id,
+            targetName: player.name,
+            damage: dmg,
+            targetHpAfter: nextHp,
+            isRanged: true,
+          });
+          if (nextHp <= 0) {
+            turnEvents.push({
+              type: 'actor_died',
+              actorId: player.id,
+              actorName: player.name,
+              byActorId: enemy.id,
+            });
+            turnEvents.push({ type: 'defeat_slain', turn: state.turn });
+            status = 'defeat';
+            deathCause = {
+              kind: 'direct_attack',
+              attackerId: enemy.id,
+              attackerName: enemy.name,
+              isRanged: true,
+              damage: dmg,
+            };
+          }
+        }
+        continue;
+      }
+      enemies[i] = {
+        ...enemy,
+        pendingTelegraph: { ...tel, turnsRemaining: tel.turnsRemaining - 1 },
+      };
+      continue;
+    }
+
     const dist = chebyshevDistance(enemy.pos, player.pos);
     const seesPlayer =
       dist <= enemy.fovRadius &&
@@ -409,9 +591,109 @@ function runEnemyTurns(
     let targetPos: Coord | undefined = enemy.lastSeenPlayerPos;
     if (seesPlayer) {
       targetPos = player.pos;
-      enemies[i] = { ...enemy, lastSeenPlayerPos: player.pos };
+      enemy = { ...enemy, lastSeenPlayerPos: player.pos };
+      enemies[i] = enemy;
     } else if (!targetPos) {
       continue;
+    }
+
+    // 예고 공격 개시 (charger / area_control)
+    if (
+      seesPlayer &&
+      (enemyDef?.role === 'area_control' || enemyDef?.role === 'charger') &&
+      enemyDef.telegraphDamage &&
+      (enemy.cooldowns['telegraph'] ?? 0) === 0 &&
+      dist <= Math.max(enemy.rangedRange ?? 0, 4)
+    ) {
+      const label =
+        enemyDef.role === 'charger' ? '돌진 강타' : '심연의 화염 폭발';
+      const radius = enemyDef.telegraphRadius ?? 0;
+      enemies[i] = {
+        ...enemy,
+        pendingTelegraph: {
+          targetPos: player.pos,
+          radius,
+          damage: enemyDef.telegraphDamage,
+          label,
+          turnsRemaining: 1,
+        },
+      };
+      turnEvents.push({
+        type: 'telegraph_started',
+        actorId: enemy.id,
+        actorName: enemy.name,
+        targetPos: player.pos,
+        radius,
+        label,
+      });
+      continue;
+    }
+
+    // 소환 역할 (최대 2회 제한, 소환수는 XP/드롭 없음)
+    if (
+      seesPlayer &&
+      (enemyDef?.role === 'summoner' ||
+        (isBossActor(enemy) && (enemy.bossPhase ?? 1) >= 2)) &&
+      enemyDef?.summonEnemyId &&
+      (enemy.summonCount ?? 0) < 2 &&
+      (enemy.cooldowns['summon'] ?? 0) === 0
+    ) {
+      const summonDef = content.enemies.get(enemyDef.summonEnemyId);
+      if (summonDef) {
+        const occupied = new Set([
+          `${player.pos.x},${player.pos.y}`,
+          ...enemies.filter((e) => e.hp > 0).map((e) => `${e.pos.x},${e.pos.y}`),
+        ]);
+        let summonPos: Coord | null = null;
+        for (const dir of ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'] as const) {
+          const cand = offsetCoord(enemy.pos, dir);
+          const tile = floor.map.tiles[cand.y]?.[cand.x];
+          if (
+            inBounds(floor.map, cand) &&
+            tile &&
+            tile !== 'wall' &&
+            !occupied.has(`${cand.x},${cand.y}`)
+          ) {
+            summonPos = cand;
+            break;
+          }
+        }
+        if (summonPos) {
+          const count = (enemy.summonCount ?? 0) + 1;
+          enemies[i] = {
+            ...enemy,
+            summonCount: count,
+            cooldowns: { ...enemy.cooldowns, summon: 4 },
+          };
+          enemies.push({
+            id: `${enemy.id}-summon-${state.turn}-${count}`,
+            kind: summonDef.id as ActorKind,
+            name: `[소환] ${summonDef.name}`,
+            pos: summonPos,
+            hp: summonDef.maxHp,
+            maxHp: summonDef.maxHp,
+            stamina: 10,
+            maxStamina: 10,
+            mana: 10,
+            maxMana: 10,
+            attack: summonDef.attack,
+            defense: summonDef.defense,
+            fovRadius: summonDef.fovRadius,
+            level: enemy.level,
+            xp: 0,
+            nextLevelXp: 0,
+            xpValue: 0,
+            isSummoned: true,
+            skills: [],
+            cooldowns: {},
+            statuses: [],
+            inventory: [],
+            equippedWeapon: null,
+            equippedArmor: null,
+          });
+          continue;
+        }
+      }
     }
 
     // 근접 또는 원거리 공격 판정
@@ -440,17 +722,27 @@ function runEnemyTurns(
 
       if (
         nextHp > 0 &&
-        canRanged &&
-        enemy.inflictStatusId &&
-        enemy.inflictDuration
+        ((canRanged && enemy.inflictStatusId && enemy.inflictDuration) ||
+          enemy.eliteTrait === 'venomous')
       ) {
-        player = applyStatusToActor(
-          player,
-          enemy.inflictStatusId,
-          enemy.inflictDuration,
-          turnEvents,
-          { kind: 'actor', actorId: enemy.id, actorName: enemy.name },
-        );
+        if (canRanged && enemy.inflictStatusId && enemy.inflictDuration) {
+          player = applyStatusToActor(
+            player,
+            enemy.inflictStatusId,
+            enemy.inflictDuration,
+            turnEvents,
+            { kind: 'actor', actorId: enemy.id, actorName: enemy.name },
+          );
+        }
+        if (enemy.eliteTrait === 'venomous') {
+          player = applyStatusToActor(
+            player,
+            'poisoned',
+            2,
+            turnEvents,
+            { kind: 'actor', actorId: enemy.id, actorName: enemy.name },
+          );
+        }
       }
 
       if (nextHp <= 0) {
@@ -533,6 +825,16 @@ function runEnemyTurns(
           byActorId: 'terrain',
         });
         defeatedBossIds = appendDefeatedBoss(defeatedBossIds, movedEnemy);
+        const dropRes = handleEnemyDefeated(
+          movedEnemy,
+          content,
+          groundItems,
+          rng,
+          pendingBossReward,
+          turnEvents,
+        );
+        rng = dropRes.rng;
+        pendingBossReward = dropRes.pendingBossReward;
         player = applyEquipmentOnKill(player);
         player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents, content, state.classId);
       }
@@ -549,8 +851,11 @@ function runEnemyTurns(
   return {
     player,
     enemies: survivingEnemies,
+    groundItems,
+    rng,
     status,
     defeatedBossIds,
+    pendingBossReward,
     deathCause,
     observedBoss,
   };
@@ -625,6 +930,41 @@ export function stepGame(
         eventLog: [...state.eventLog, abandonEvent],
       },
       events: [abandonEvent],
+    };
+  }
+
+  if (action.type === 'claim_boss_reward') {
+    const reward = state.pendingBossReward;
+    if (!reward) {
+      return reject('invalid_command', '수령할 보스 보상이 없습니다.');
+    }
+    const chosen = reward.choices.find((c) => c.id === action.itemId);
+    if (!chosen) {
+      return reject('item_not_found', '선택한 보스 보상을 찾을 수 없습니다.');
+    }
+    if (state.player.inventory.length >= MAX_INVENTORY_SIZE) {
+      return reject(
+        'inventory_full',
+        '가방이 가득 찼습니다. 아이템을 비운 뒤 다시 수령하세요.',
+      );
+    }
+    const claimEvent: GameEvent = {
+      type: 'boss_reward_claimed',
+      itemId: chosen.id,
+      itemName: chosen.name,
+    };
+    return {
+      ok: true,
+      state: {
+        ...state,
+        pendingBossReward: undefined,
+        player: {
+          ...state.player,
+          inventory: [...state.player.inventory, chosen],
+        },
+        eventLog: [...state.eventLog, claimEvent],
+      },
+      events: [claimEvent],
     };
   }
 
@@ -760,6 +1100,7 @@ export function stepGame(
   let relicCollected = state.relicCollected;
   let relicPos = floor.relicPos;
   let defeatedBossIds = state.defeatedBossIds;
+  let pendingBossReward = state.pendingBossReward;
   let deathCause: DeathCause | undefined;
 
   const playerStunned = isActorStunned(player, content);
@@ -1249,6 +1590,16 @@ export function stepGame(
         byActorId: player.id,
       });
       defeatedBossIds = appendDefeatedBoss(defeatedBossIds, dead);
+      const dropRes = handleEnemyDefeated(
+        dead,
+        content,
+        groundItems,
+        rng,
+        pendingBossReward,
+        turnEvents,
+      );
+      rng = dropRes.rng;
+      pendingBossReward = dropRes.pendingBossReward;
       enemies = enemies.filter((e) => e.hp > 0);
       player = applyEquipmentOnKill(player);
       player = awardXp(player, dead.xpValue ?? 10, turnEvents, content, state.classId);
@@ -1289,6 +1640,16 @@ export function stepGame(
           byActorId: player.id,
         });
         defeatedBossIds = appendDefeatedBoss(defeatedBossIds, target);
+        const dropRes = handleEnemyDefeated(
+          target,
+          content,
+          groundItems,
+          rng,
+          pendingBossReward,
+          turnEvents,
+        );
+        rng = dropRes.rng;
+        pendingBossReward = dropRes.pendingBossReward;
         enemies = enemies.filter((e) => e.hp > 0);
         player = applyEquipmentOnKill(player);
         player = awardXp(player, target.xpValue ?? 10, turnEvents, content, state.classId);
@@ -1400,6 +1761,7 @@ export function stepGame(
     turn: nextTurn,
     relicCollected,
     defeatedBossIds,
+    pendingBossReward,
     player,
     visible,
     floors: replaceCurrentFloor(state, updatedFloor),
@@ -1410,13 +1772,16 @@ export function stepGame(
   const finalFloor: FloorState = {
     ...updatedFloor,
     enemies: enemyOutcome.enemies,
+    groundItems: enemyOutcome.groundItems,
   };
 
   const finalState: GameState = {
     ...intermediateState,
+    rng: enemyOutcome.rng,
     player: enemyOutcome.player,
     status: enemyOutcome.status,
     defeatedBossIds: enemyOutcome.defeatedBossIds,
+    pendingBossReward: enemyOutcome.pendingBossReward,
     deathCause: enemyOutcome.deathCause,
     observedBoss: enemyOutcome.observedBoss,
     floors: replaceCurrentFloor(intermediateState, finalFloor),

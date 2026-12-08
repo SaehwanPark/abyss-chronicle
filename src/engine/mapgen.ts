@@ -7,10 +7,25 @@ import type {
   ActorKind,
   Coord,
   DungeonMap,
+  EliteTrait,
   FloorEncounter,
   GroundItem,
   TileKind,
 } from './types.ts';
+
+const ELITE_TRAITS: readonly EliteTrait[] = [
+  'berserk',
+  'regenerating',
+  'venomous',
+  'warded',
+];
+
+const ELITE_LABELS: Record<EliteTrait, string> = {
+  berserk: '광폭',
+  regenerating: '재생',
+  venomous: '맹독',
+  warded: '수호',
+};
 import { DIRECTION_DELTAS, DIRECTIONS, sameCoord } from './types.ts';
 
 interface Room {
@@ -353,24 +368,46 @@ function generateFloorAttempt(
     rng = pickedEnemy.next;
     const def = pickedEnemy.value;
     const index = enemies.length + 1;
+    let eliteTrait: EliteTrait | undefined;
+    if (depth >= 2 && !def.isBoss && profile) {
+      const eliteRoll = nextInt(rng, 1, 100);
+      rng = eliteRoll.next;
+      if (eliteRoll.value <= 18) {
+        const traitPick = pick(rng, ELITE_TRAITS);
+        rng = traitPick.next;
+        eliteTrait = traitPick.value;
+      }
+    }
+    const maxHp =
+      eliteTrait === 'berserk'
+        ? Math.round(def.maxHp * 1.3)
+        : eliteTrait
+          ? Math.round(def.maxHp * 1.15)
+          : def.maxHp;
+    const attack = def.attack + (eliteTrait === 'berserk' ? 2 : 0);
+    const defense = def.defense + (eliteTrait === 'warded' ? 2 : 0);
+    const displayName = eliteTrait
+      ? `[정예:${ELITE_LABELS[eliteTrait]}] ${def.name} #${index}`
+      : `${def.name} #${index}`;
     enemies.push({
       id: `f${depth}-${def.id}-${index}`,
       kind: def.id as ActorKind,
-      name: `${def.name} #${index}`,
+      name: displayName,
       pos: spawnPos,
-      hp: def.maxHp,
-      maxHp: def.maxHp,
+      hp: maxHp,
+      maxHp,
       stamina: 10,
       maxStamina: 10,
       mana: 10,
       maxMana: 10,
-      attack: def.attack,
-      defense: def.defense,
+      attack,
+      defense,
       fovRadius: def.fovRadius,
       level: depth,
       xp: 0,
       nextLevelXp: 0,
-      xpValue: def.xpValue,
+      xpValue: def.xpValue + (eliteTrait ? 15 : 0),
+      eliteTrait,
       rangedRange: def.rangedRange,
       rangedDamage: def.rangedDamage,
       inflictStatusId: def.inflictStatusId,
@@ -505,6 +542,8 @@ function generateFloorAttempt(
           xp: 0,
           nextLevelXp: 0,
           xpValue: bossDef.xpValue,
+          isBoss: true,
+          bossPhase: 1,
           rangedRange: bossDef.rangedRange,
           rangedDamage: bossDef.rangedDamage,
           inflictStatusId: bossDef.inflictStatusId,

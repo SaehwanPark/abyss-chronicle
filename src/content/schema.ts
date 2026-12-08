@@ -62,6 +62,14 @@ export const EnemyDefinitionSchema = z.object({
   inflictStatusId: z.string().min(1).optional(),
   inflictDuration: z.number().int().min(1).optional(),
   isBoss: z.boolean().optional(),
+  role: z
+    .enum(['melee', 'ranged', 'charger', 'summoner', 'support', 'area_control'])
+    .optional(),
+  summonEnemyId: z.string().min(1).optional(),
+  telegraphCooldown: z.number().int().min(1).optional(),
+  telegraphDamage: z.number().int().min(1).optional(),
+  telegraphRadius: z.number().int().min(0).max(3).optional(),
+  bossRewardIds: z.array(z.string().min(1)).optional(),
 });
 
 export const AffixDefinitionSchema = z.object({
@@ -93,11 +101,22 @@ export const ItemDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   kind: z.enum(['consumable', 'weapon', 'armor']),
+  isUnique: z.boolean().optional(),
   healAmount: z.number().int().min(1).optional(),
   manaAmount: z.number().int().min(1).optional(),
   cleansesStatuses: z.boolean().optional(),
   attackBonus: z.number().int().min(1).optional(),
   defenseBonus: z.number().int().min(1).optional(),
+  maxHpBonus: z.number().int().min(1).optional(),
+  maxManaBonus: z.number().int().min(1).optional(),
+  maxStaminaBonus: z.number().int().min(1).optional(),
+  onHitStatusId: z.string().min(1).optional(),
+  onHitStatusDuration: z.number().int().min(1).optional(),
+  onHitStatusChance: z.number().min(0).max(1).optional(),
+  onKillHealHp: z.number().int().min(1).optional(),
+  onKillGainMana: z.number().int().min(1).optional(),
+  poisonResist: z.number().int().min(1).optional(),
+  fireResist: z.number().int().min(1).optional(),
   minDepth: z.number().int().min(1),
   description: z.string().min(1),
 });
@@ -379,6 +398,22 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
         `enemies[${i}].inflictStatusId`,
         `존재하지 않는 상태 이상 참조입니다: "${enemy.inflictStatusId}"`,
       );
+    }
+    if (enemy.summonEnemyId && !enemies.has(enemy.summonEnemyId)) {
+      throw new ContentValidationError(
+        'enemies.yaml',
+        `enemies[${i}].summonEnemyId`,
+        `존재하지 않는 소환 적 참조입니다: "${enemy.summonEnemyId}"`,
+      );
+    }
+    for (const rewardId of enemy.bossRewardIds ?? []) {
+      if (!items.has(rewardId)) {
+        throw new ContentValidationError(
+          'enemies.yaml',
+          `enemies[${i}].bossRewardIds`,
+          `존재하지 않는 보스 보상 아이템 참조입니다: "${rewardId}"`,
+        );
+      }
     }
   }
 

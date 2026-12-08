@@ -132,6 +132,20 @@ const ActorSchema = z.object({
   xp: z.number().int().min(0),
   nextLevelXp: z.number().int().min(0),
   xpValue: z.number().int().optional(),
+  isBoss: z.boolean().optional(),
+  eliteTrait: z.enum(['berserk', 'regenerating', 'venomous', 'warded']).optional(),
+  isSummoned: z.boolean().optional(),
+  summonCount: z.number().int().optional(),
+  bossPhase: z.number().int().optional(),
+  pendingTelegraph: z
+    .object({
+      targetPos: CoordSchema,
+      radius: z.number().int().min(0),
+      damage: z.number().int().min(0),
+      label: z.string(),
+      turnsRemaining: z.number().int().min(0),
+    })
+    .optional(),
   lastSeenPlayerPos: CoordSchema.optional(),
   rangedRange: z.number().int().optional(),
   rangedDamage: z.number().int().optional(),
@@ -226,6 +240,13 @@ const SaveStateSchema = z.object({
   defeatedBossIds: z.array(z.string()),
   deathCause: DeathCauseSchema.optional(),
   observedBoss: ObservedBossSchema.optional(),
+  pendingBossReward: z
+    .object({
+      bossId: z.string(),
+      bossName: z.string(),
+      choices: z.array(ItemInstanceSchema),
+    })
+    .optional(),
   floors: z.array(FloorStateSchema).min(1),
   player: ActorSchema,
   visible: z.array(z.array(z.boolean())),

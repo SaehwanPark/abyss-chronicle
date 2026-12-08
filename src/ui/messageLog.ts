@@ -216,6 +216,37 @@ export function formatPlayerEvent(
         tone: 'system',
         text: `탐험을 포기했습니다 (턴 ${event.turn}).`,
       };
+    case 'telegraph_started':
+      if (!visibleActorIds.has(event.actorId)) return null;
+      return {
+        tone: 'danger',
+        text: `경고! ${event.actorName}이(가) (${event.targetPos.x}, ${event.targetPos.y})에 [${event.label}]을(를) 예고했습니다!`,
+      };
+    case 'telegraph_executed':
+      if (!visibleActorIds.has(event.actorId)) return null;
+      return {
+        tone: event.damage > 0 ? 'danger' : 'normal',
+        text:
+          event.damage > 0
+            ? `${event.actorName}의 예고 공격이 명중해 ${event.damage} 피해!`
+            : `${event.actorName}의 예고 공격을 회피했습니다.`,
+      };
+    case 'boss_phase_changed':
+      if (!visibleActorIds.has(event.bossId)) return null;
+      return {
+        tone: 'danger',
+        text: `${event.bossName}이(가) 2페이즈에 돌입했습니다!`,
+      };
+    case 'boss_reward_offered':
+      return {
+        tone: 'reward',
+        text: `보스 [${event.bossName}] 처치 보상 선택지가 열렸습니다!`,
+      };
+    case 'boss_reward_claimed':
+      return {
+        tone: 'reward',
+        text: `고유 보상 [${event.itemName}]을(를) 획득했습니다!`,
+      };
   }
 }
 

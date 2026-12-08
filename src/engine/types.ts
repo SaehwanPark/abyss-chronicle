@@ -179,6 +179,22 @@ export type ActorKind =
 /** 층별 바이옴 */
 export type BiomeKind = 'crypt' | 'fungal_cavern' | 'obsidian_sanctum';
 
+export type EliteTrait = 'berserk' | 'regenerating' | 'venomous' | 'warded';
+
+export interface TelegraphIntent {
+  readonly targetPos: Coord;
+  readonly radius: number;
+  readonly damage: number;
+  readonly label: string;
+  readonly turnsRemaining: number;
+}
+
+export interface PendingBossReward {
+  readonly bossId: string;
+  readonly bossName: string;
+  readonly choices: readonly ItemInstance[];
+}
+
 export interface PendingSkillChoice {
   readonly level: number;
   readonly choices: readonly string[];
@@ -203,6 +219,12 @@ export interface Actor {
   readonly xp: number;
   readonly nextLevelXp: number;
   readonly xpValue?: number | undefined;
+  readonly isBoss?: boolean | undefined;
+  readonly eliteTrait?: EliteTrait | undefined;
+  readonly isSummoned?: boolean | undefined;
+  readonly summonCount?: number | undefined;
+  readonly bossPhase?: number | undefined;
+  readonly pendingTelegraph?: TelegraphIntent | undefined;
   readonly lastSeenPlayerPos?: Coord | undefined;
   readonly rangedRange?: number | undefined;
   readonly rangedDamage?: number | undefined;
@@ -386,7 +408,38 @@ export type GameEvent =
     }
   | { readonly type: 'victory_escaped'; readonly turn: number }
   | { readonly type: 'defeat_slain'; readonly turn: number }
-  | { readonly type: 'run_abandoned'; readonly turn: number };
+  | { readonly type: 'run_abandoned'; readonly turn: number }
+  | {
+      readonly type: 'telegraph_started';
+      readonly actorId: string;
+      readonly actorName: string;
+      readonly targetPos: Coord;
+      readonly radius: number;
+      readonly label: string;
+    }
+  | {
+      readonly type: 'telegraph_executed';
+      readonly actorId: string;
+      readonly actorName: string;
+      readonly targetPos: Coord;
+      readonly damage: number;
+    }
+  | {
+      readonly type: 'boss_phase_changed';
+      readonly bossId: string;
+      readonly bossName: string;
+      readonly phase: number;
+    }
+  | {
+      readonly type: 'boss_reward_offered';
+      readonly bossId: string;
+      readonly bossName: string;
+    }
+  | {
+      readonly type: 'boss_reward_claimed';
+      readonly itemId: string;
+      readonly itemName: string;
+    };
 
 /** 플레이어 입력 액션 */
 export type GameAction =
@@ -415,6 +468,7 @@ export type GameAction =
       readonly skillId: string;
       readonly slotIndex: number;
     }
+  | { readonly type: 'claim_boss_reward'; readonly itemId: string }
   | { readonly type: 'abandon' };
 
 /** 명령 거부 사유 */
@@ -473,6 +527,7 @@ export interface GameState {
   readonly defeatedBossIds: readonly string[];
   readonly deathCause?: DeathCause | undefined;
   readonly observedBoss?: ObservedBossSnapshot | undefined;
+  readonly pendingBossReward?: PendingBossReward | undefined;
   readonly floors: readonly FloorState[];
   readonly player: Actor;
   readonly visible: readonly (readonly boolean[])[];
