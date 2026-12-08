@@ -50,6 +50,7 @@ export function InventoryModal({
   onClose,
 }: InventoryModalProps) {
   const modalCardRef = useRef<HTMLDivElement | null>(null);
+  const selectedRowRef = useRef<HTMLLIElement | null>(null);
   const items = observation.player.inventory;
   const activeItem =
     items.find((i) => i.id === selectedItemId) ?? items[0] ?? null;
@@ -57,6 +58,10 @@ export function InventoryModal({
   useEffect(() => {
     modalCardRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    selectedRowRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeItem?.id]);
 
   return (
     <div
@@ -120,6 +125,7 @@ export function InventoryModal({
                 <li
                   key={item.id}
                   id={`inventory-item-${item.id}`}
+                  ref={isSelected ? selectedRowRef : undefined}
                   role="option"
                   aria-selected={isSelected}
                   className={`modal-item-row ${isSelected ? 'selected' : ''}`}

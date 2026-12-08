@@ -17,17 +17,22 @@ export function EncounterModal({
   onClose,
 }: EncounterModalProps) {
   const modalCardRef = useRef<HTMLDivElement | null>(null);
+  const selectedRowRef = useRef<HTMLLIElement | null>(null);
   const enc = observation.encounterHere;
 
   useEffect(() => {
     modalCardRef.current?.focus();
   }, []);
 
-  if (!enc) return null;
-
   const choices = observation.encounterChoicesHere;
   const activeChoice =
     choices.find((c) => c.id === selectedChoiceId) ?? choices[0] ?? null;
+
+  useEffect(() => {
+    selectedRowRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeChoice?.id]);
+
+  if (!enc) return null;
 
   return (
     <div
@@ -66,6 +71,7 @@ export function EncounterModal({
               <li
                 key={ch.id}
                 id={`encounter-choice-${ch.id}`}
+                ref={isSelected ? selectedRowRef : undefined}
                 role="option"
                 aria-selected={isSelected}
                 className={`modal-item-row ${isSelected ? 'selected' : ''}`}
