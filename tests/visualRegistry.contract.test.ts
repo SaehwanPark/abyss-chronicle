@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
@@ -14,11 +14,14 @@ import {
 } from '../src/renderer/visualRegistry.ts';
 
 describe('DCSS 시각 레지스트리 및 애셋 무결성 계약 (#13)', () => {
-  it('등록된 모든 DCSS 텍스처 경로가 public/ 아래에 실제로 존재한다', () => {
+  it('등록된 모든 DCSS 텍스처 경로가 public/ 아래에 실제로 존재하고 32×32 PNG이다', () => {
     for (const [key, relPath] of Object.entries(DCSS_TEXTURE_PATHS)) {
       const cleaned = relPath.replace(/^\.\//, '');
       const fullPath = resolve(process.cwd(), 'public', cleaned);
       expect(existsSync(fullPath), `${key} -> ${fullPath}`).toBe(true);
+      const buf = readFileSync(fullPath);
+      expect(buf.readUInt32BE(16), `${key} width`).toBe(32);
+      expect(buf.readUInt32BE(20), `${key} height`).toBe(32);
     }
   });
 

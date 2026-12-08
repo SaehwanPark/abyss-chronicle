@@ -6,7 +6,7 @@ Release directory: releases/Nov-2015
 Upstream commit:   a6ea1655db5c044829d9eea19a232fa6fcac87b0
 License:           CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
 
-All 36 PNG files in this directory were verified not to appear in upstream
+All 49 PNG files in this directory were verified not to appear in upstream
 TILES_UNDER_UNKNOWN_LICENSE.md and are redistributed under CC0-1.0.
 
 Original DCSS / rltiles contributors (per upstream ARTISTS.md):
