@@ -245,6 +245,9 @@ export function App() {
         if (stoppedReason === 'new_threat_spotted') {
           return '적을 발견하여 자동 탐색을 멈췄습니다!';
         }
+        if (stoppedReason === 'encounter_spotted') {
+          return '조우를 발견하여 자동 탐색을 멈췄습니다!';
+        }
         if (stoppedReason === 'item_spotted') {
           return '아이템을 발견하여 멈췄습니다! [줍기 (G)]로 획득하세요.';
         }
@@ -294,7 +297,21 @@ export function App() {
 
     soundRef.current.playForEvents(result.events);
     const logged = recordTurnLogs(beforeObs, result.observation, result.events);
-    if (
+    const enteredNewEncounter =
+      result.observation.status === 'playing' &&
+      result.observation.encounterHere !== null &&
+      result.observation.encounterHere.id !== beforeObs.encounterHere?.id;
+
+    if (enteredNewEncounter && result.observation.encounterHere) {
+      queuedActionRef.current = null;
+      autoCursorRef.current = null;
+      setIsAutoStepping(false);
+      transitionMode({
+        kind: 'encounter',
+        selectedChoiceId: result.observation.encounterChoicesHere[0]?.id,
+      });
+      setStatusMessage(`조우 발생: ${result.observation.encounterHere.name}`);
+    } else if (
       result.observation.onStairs === 'exit' &&
       result.observation.status === 'playing'
     ) {
@@ -343,6 +360,28 @@ export function App() {
     setObservation(outcome.observation);
     recordTurnLogs(beforeObs, outcome.observation, outcome.events);
 
+    const enteredNewEncounter =
+      outcome.observation.status === 'playing' &&
+      outcome.observation.encounterHere !== null &&
+      outcome.observation.encounterHere.id !== beforeObs.encounterHere?.id;
+
+    if (enteredNewEncounter && outcome.observation.encounterHere) {
+      autoCursorRef.current = null;
+      setIsAutoStepping(false);
+      transitionMode({
+        kind: 'encounter',
+        selectedChoiceId: outcome.observation.encounterChoicesHere[0]?.id,
+      });
+      setStatusMessage(`조우 발생: ${outcome.observation.encounterHere.name}`);
+      if (outcome.events.length > 0) {
+        transitionSeqRef.current += 1;
+        isPresentingRef.current = true;
+        setLastEvents(outcome.events);
+        setTransitionSeq(transitionSeqRef.current);
+      }
+      return;
+    }
+
     if (outcome.done) {
       autoCursorRef.current = null;
       setIsAutoStepping(false);
@@ -378,24 +417,23 @@ export function App() {
     isPresentingRef.current = true;
     setLastEvents(outcome.events);
     setTransitionSeq(transitionSeqRef.current);
-  }, [formatAutoStopMessage, recordTurnLogs, appendLog]);
+  }, [formatAutoStopMessage, recordTurnLogs, appendLog, transitionMode]);
 
   const handlePresentationComplete = useCallback(
     (seq: number) => {
       if (seq !== transitionSeqRef.current) return;
       isPresentingRef.current = false;
 
-      if (modeRef.current.kind !== 'play') {
-        autoCursorRef.current = null;
-        queuedActionRef.current = null;
-        setIsAutoStepping(false);
-        return;
-      }
-
       const queued = queuedActionRef.current;
       if (queued) {
         queuedActionRef.current = null;
         executeSingleAction(queued);
+        return;
+      }
+
+      if (modeRef.current.kind !== 'play') {
+        autoCursorRef.current = null;
+        setIsAutoStepping(false);
         return;
       }
 
@@ -710,6 +748,14 @@ export function App() {
             const choice = observation.encounterChoicesHere[intent.index];
             if (choice) {
               transitionMode({ ...mode, selectedChoiceId: choice.id });
+            }
+          }
+          break;
+        case 'modal_confirm_index':
+          if (mode.kind === 'encounter') {
+            const choice = observation.encounterChoicesHere[intent.index];
+            if (choice) {
+              dispatchAction({ type: 'interact', choiceId: choice.id });
             }
           }
           break;

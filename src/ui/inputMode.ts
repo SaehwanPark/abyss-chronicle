@@ -62,6 +62,7 @@ export type UiIntent =
   | { readonly kind: 'open_menu' }
   | { readonly kind: 'modal_nav'; readonly delta: 1 | -1 }
   | { readonly kind: 'modal_select_index'; readonly index: number }
+  | { readonly kind: 'modal_confirm_index'; readonly index: number }
   | { readonly kind: 'modal_confirm' }
   | { readonly kind: 'modal_drop' };
 
@@ -126,8 +127,8 @@ export const INVENTORY_MODE_HINTS: readonly CommandHint[] = [
 ];
 
 export const ENCOUNTER_MODE_HINTS: readonly CommandHint[] = [
-  { keys: '방향키 / 1~9', label: '선택지 고르기 (0턴)' },
-  { keys: 'Enter', label: '선택 확정' },
+  { keys: '방향키 + Enter', label: '선택지 고르고 확정' },
+  { keys: '1~9', label: '선택지 즉시 확정' },
   { keys: 'Esc / F', label: '조우 닫기 (0턴)' },
 ];
 
@@ -285,9 +286,9 @@ export function resolveKeyIntent(
     if (event.code === 'ArrowDown' || event.code === 'KeyJ') {
       return { kind: 'modal_nav', delta: 1 };
     }
-    if (!event.repeat && /^Digit[1-9]$/.test(event.code)) {
-      const idx = Number(event.code.replace('Digit', '')) - 1;
-      return { kind: 'modal_select_index', index: idx };
+    if (!event.repeat && /^(Digit|Numpad)[1-9]$/.test(event.code)) {
+      const idx = Number(event.code.slice(-1)) - 1;
+      return { kind: 'modal_confirm_index', index: idx };
     }
     if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
       return { kind: 'modal_confirm' };

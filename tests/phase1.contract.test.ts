@@ -260,6 +260,7 @@ describe('Phase 1 던전 루프 계약', () => {
     expect([
       'new_threat_spotted',
       'item_spotted',
+      'encounter_spotted',
       'fully_explored',
       'took_damage',
     ]).toContain(exploreRes.stoppedReason);

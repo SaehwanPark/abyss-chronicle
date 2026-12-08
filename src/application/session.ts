@@ -123,6 +123,7 @@ export type MultiStepStopReason =
   | 'new_threat_spotted'
   | 'took_damage'
   | 'item_spotted'
+  | 'encounter_spotted'
   | 'healed_full'
   | 'fully_explored'
   | 'game_over'
@@ -699,6 +700,9 @@ export class GameSession {
     } else if (intent.kind === 'auto_explore') {
       if (res.observation.visibleEnemies.length > 0) {
         return stopAfter('new_threat_spotted');
+      }
+      if (res.observation.encounterHere) {
+        return stopAfter('encounter_spotted');
       }
       if (res.observation.itemsHere.length > 0) {
         return stopAfter('item_spotted');

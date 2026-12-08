@@ -16,11 +16,11 @@ export function EncounterModal({
   onConfirmChoice,
   onClose,
 }: EncounterModalProps) {
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const modalCardRef = useRef<HTMLDivElement | null>(null);
   const enc = observation.encounterHere;
 
   useEffect(() => {
-    closeBtnRef.current?.focus();
+    modalCardRef.current?.focus();
   }, []);
 
   if (!enc) return null;
@@ -38,28 +38,43 @@ export function EncounterModal({
       onClick={onClose}
     >
       <div
+        ref={modalCardRef}
+        tabIndex={-1}
         className="modal-card"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <h2 id="encounter-modal-title">조우: {enc.name}</h2>
-          <button ref={closeBtnRef} type="button" onClick={onClose}>
+          <button type="button" onClick={onClose}>
             닫기 (Esc)
           </button>
         </div>
         <p className="muted" style={{ marginTop: 0 }}>
           {enc.description}
         </p>
-        <ul className="modal-item-list" role="listbox" aria-label="조우 선택지">
+        <ul
+          className="modal-item-list"
+          role="listbox"
+          aria-label="조우 선택지"
+          aria-activedescendant={
+            activeChoice ? `encounter-choice-${activeChoice.id}` : undefined
+          }
+        >
           {choices.map((ch, idx) => {
             const isSelected = activeChoice?.id === ch.id;
             return (
               <li
                 key={ch.id}
+                id={`encounter-choice-${ch.id}`}
                 role="option"
                 aria-selected={isSelected}
                 className={`modal-item-row ${isSelected ? 'selected' : ''}`}
                 onClick={() => onSelectChoice(ch.id)}
+                onDoubleClick={() => {
+                  if (observation.status === 'playing') {
+                    onConfirmChoice(ch.id);
+                  }
+                }}
               >
                 <div className="modal-item-main">
                   <span className="slot-letter">[{idx + 1}]</span>
@@ -72,7 +87,7 @@ export function EncounterModal({
         {activeChoice && (
           <div className="modal-action-bar">
             <span className="muted" style={{ fontSize: '0.82rem' }}>
-              선택지를 확인만 해서는 턴을 소비하지 않습니다.
+              방향키 + Enter 또는 [1~9] 키로 선택 확정 (닫기는 0턴)
             </span>
             <button
               type="button"
