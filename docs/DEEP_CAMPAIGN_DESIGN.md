@@ -1,5 +1,7 @@
 # 굴마실: 디아블로풍 심층 캠페인 및 탐험 경험 확장
 
+> 후속 개편: [전투 경험 개편 분석 및 설계](COMBAT_EXPERIENCE_DESIGN.md) 및 총괄 #58은 이 문서의 4직업 유지, 공통 공격력 성장, 리스폰 비목표를 개정한다. 아래 원래 캠페인 설계는 역사적 기준선이며 해당 범위는 후속 설계가 우선한다. 구현 완료를 뜻하지 않는다.
+
 - 실행 추적: [총괄 이슈 #38 및 하위 이슈 DAG](https://github.com/SaehwanPark/gulmasil/issues/38).
 - 작성: 2026-12-07. Post-MVP 다음 단계의 설계/실행 계약. 현재 구현 완료 선언이 아니다.
 - 관련: [제품 제안서](PROJECT_PROPOSAL.md), [UI/UX 지침](UI_UX_DESIGN.md), [콘텐츠 저작](CONTENT_AUTHORING.md), [애셋 출처](ASSET_PROVENANCE.md), [에이전트 지침](../AGENTS.md).
