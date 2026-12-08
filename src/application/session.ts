@@ -28,6 +28,7 @@ import {
   type Coord,
   type DeathCause,
   type FloorEncounter,
+  type FloorShop,
   type GameAction,
   type GameEvent,
   type GameRejection,
@@ -64,6 +65,8 @@ export interface LegalActionSummary {
     | 'learn_skill'
     | 'equip_skill'
     | 'claim_boss_reward'
+    | 'buy_item'
+    | 'sell_item'
     | 'interact';
   readonly label?: string;
 }
@@ -147,10 +150,13 @@ export interface PlayerObservation {
   readonly pendingBossReward: PendingBossReward | null;
   readonly visibleGroundItems: readonly GroundItem[];
   readonly visibleEncounters: readonly FloorEncounter[];
+  readonly visibleShop: FloorShop | null;
   readonly visibleRelicPos: Coord | null;
   readonly itemsHere: readonly ItemInstance[];
   readonly relicHere: boolean;
   readonly encounterHere: FloorEncounter | null;
+  readonly shopHere: FloorShop | null;
+  readonly gold: number;
   readonly encounterChoicesHere: readonly EncounterChoiceDefinition[];
   readonly onExit: boolean;
   readonly onStairs: 'down' | 'up' | 'exit' | null;
@@ -172,6 +178,7 @@ export type MultiStepStopReason =
   | 'took_damage'
   | 'item_spotted'
   | 'encounter_spotted'
+  | 'shop_spotted'
   | 'healed_full'
   | 'fully_explored'
   | 'game_over'
@@ -254,6 +261,14 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     type: z.literal('claim_boss_reward'),
     itemId: z.string().min(1),
   }),
+  z.object({
+    type: z.literal('buy_item'),
+    itemId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal('sell_item'),
+    itemId: z.string().min(1),
+  }),
   z.object({ type: z.literal('abandon') }),
 ]);
 
@@ -280,6 +295,16 @@ export function projectObservation(
   const visibleEncounters = floor.encounters.filter(
     (enc) => !enc.resolved && Boolean(floor.explored[enc.pos.y]?.[enc.pos.x]),
   );
+
+  const visibleShop =
+    floor.shop && Boolean(floor.explored[floor.shop.pos.y]?.[floor.shop.pos.x])
+      ? floor.shop
+      : null;
+
+  const shopHere =
+    visibleShop && sameCoord(visibleShop.pos, state.player.pos)
+      ? visibleShop
+      : null;
 
   const visibleRelicPos =
     floor.relicPos &&
@@ -403,6 +428,30 @@ export function projectObservation(
           action: { type: 'claim_boss_reward', itemId: reward.id },
           kind: 'claim_boss_reward',
           label: reward.name,
+        });
+      }
+    }
+
+    if (shopHere && visibleEnemies.length === 0) {
+      const currentGold = state.player.gold ?? 0;
+      for (const entry of shopHere.stock) {
+        if (
+          !entry.sold &&
+          currentGold >= entry.price &&
+          state.player.inventory.length < MAX_INVENTORY_SIZE
+        ) {
+          legalActions.push({
+            action: { type: 'buy_item', itemId: entry.item.id },
+            kind: 'buy_item',
+            label: `${entry.item.name} (${entry.price}G)`,
+          });
+        }
+      }
+      for (const item of state.player.inventory) {
+        legalActions.push({
+          action: { type: 'sell_item', itemId: item.id },
+          kind: 'sell_item',
+          label: item.name,
         });
       }
     }
@@ -550,10 +599,13 @@ export function projectObservation(
     pendingBossReward: state.pendingBossReward ?? null,
     visibleGroundItems,
     visibleEncounters,
+    visibleShop,
     visibleRelicPos,
     itemsHere,
     relicHere,
     encounterHere,
+    shopHere,
+    gold: state.player.gold ?? 0,
     encounterChoicesHere,
     onExit,
     onStairs,
@@ -864,6 +916,12 @@ export class GameSession {
       }
       if (res.observation.encounterHere) {
         return stopAfter('encounter_spotted');
+      }
+      if (res.observation.shopHere) {
+        return stopAfter('shop_spotted');
+      }
+      if (!obs.visibleShop && res.observation.visibleShop) {
+        return stopAfter('shop_spotted');
       }
       if (res.observation.itemsHere.length > 0) {
         return stopAfter('item_spotted');

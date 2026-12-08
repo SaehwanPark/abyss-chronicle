@@ -80,6 +80,21 @@ export interface GroundItem {
   readonly pos: Coord;
 }
 
+/** 상점 재고 항목 */
+export interface ShopStockEntry {
+  readonly item: ItemInstance;
+  readonly price: number;
+  readonly sold: boolean;
+}
+
+/** 던전 내 안전 상점 */
+export interface FloorShop {
+  readonly id: string;
+  readonly name: string;
+  readonly pos: Coord;
+  readonly stock: readonly ShopStockEntry[];
+}
+
 /** 층 내 선택적 지역 조우 */
 export interface FloorEncounter {
   readonly id: string;
@@ -219,6 +234,7 @@ export interface Actor {
   readonly xp: number;
   readonly nextLevelXp: number;
   readonly xpValue?: number | undefined;
+  readonly gold?: number | undefined;
   readonly isBoss?: boolean | undefined;
   readonly eliteTrait?: EliteTrait | undefined;
   readonly isSummoned?: boolean | undefined;
@@ -262,6 +278,7 @@ export interface FloorState {
   readonly enemies: readonly Actor[];
   readonly groundItems: readonly GroundItem[];
   readonly encounters: readonly FloorEncounter[];
+  readonly shop?: FloorShop | undefined;
   readonly relicPos?: Coord | undefined;
   readonly explored: readonly (readonly boolean[])[];
 }
@@ -439,6 +456,19 @@ export type GameEvent =
       readonly type: 'boss_reward_claimed';
       readonly itemId: string;
       readonly itemName: string;
+    }
+  | { readonly type: 'gold_gained'; readonly amount: number; readonly totalGold: number }
+  | {
+      readonly type: 'item_bought';
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly price: number;
+    }
+  | {
+      readonly type: 'item_sold';
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly price: number;
     };
 
 /** 플레이어 입력 액션 */
@@ -469,6 +499,8 @@ export type GameAction =
       readonly slotIndex: number;
     }
   | { readonly type: 'claim_boss_reward'; readonly itemId: string }
+  | { readonly type: 'buy_item'; readonly itemId: string }
+  | { readonly type: 'sell_item'; readonly itemId: string }
   | { readonly type: 'abandon' };
 
 /** 명령 거부 사유 */

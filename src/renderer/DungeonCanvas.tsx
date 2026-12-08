@@ -681,6 +681,19 @@ export function DungeonCanvas({
       itemLayer.addChild(sprite);
     }
 
+    if (observation.visibleShop) {
+      const sp = observation.visibleShop.pos;
+      const isVisible = Boolean(observation.visible[sp.y]?.[sp.x]);
+      const sprite = new Sprite(textures.get('shrine') ?? Texture.EMPTY);
+      sprite.x = sp.x * TILE_SIZE;
+      sprite.y = sp.y * TILE_SIZE;
+      sprite.width = TILE_SIZE;
+      sprite.height = TILE_SIZE;
+      sprite.tint = 0xebcb8b;
+      sprite.alpha = isVisible ? 1 : 0.65;
+      itemLayer.addChild(sprite);
+    }
+
     if (observation.visibleRelicPos) {
       const rx = observation.visibleRelicPos.x * TILE_SIZE;
       const ry = observation.visibleRelicPos.y * TILE_SIZE;

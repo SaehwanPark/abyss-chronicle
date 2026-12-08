@@ -247,6 +247,21 @@ export function formatPlayerEvent(
         tone: 'reward',
         text: `고유 보상 [${event.itemName}]을(를) 획득했습니다!`,
       };
+    case 'gold_gained':
+      return {
+        tone: 'reward',
+        text: `${event.amount}G를 획득했습니다 (보유: ${event.totalGold}G).`,
+      };
+    case 'item_bought':
+      return {
+        tone: 'system',
+        text: `[${event.itemName}]을(를) ${event.price}G에 구매했습니다.`,
+      };
+    case 'item_sold':
+      return {
+        tone: 'reward',
+        text: `[${event.itemName}]을(를) ${event.price}G에 판매했습니다.`,
+      };
   }
 }
 

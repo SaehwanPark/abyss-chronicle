@@ -68,6 +68,7 @@ import {
 import { MessageHistoryModal } from './MessageHistoryModal.tsx';
 import { Minimap } from './Minimap.tsx';
 import { RunHistoryModal } from './RunHistoryModal.tsx';
+import { ShopModal } from './ShopModal.tsx';
 import { SkillModal } from './SkillModal.tsx';
 
 function createBrowserRunId(): string {
@@ -283,6 +284,9 @@ export function App() {
         }
         if (stoppedReason === 'encounter_spotted') {
           return '조우를 발견하여 자동 탐색을 멈췄습니다!';
+        }
+        if (stoppedReason === 'shop_spotted') {
+          return '던전 상점을 발견하여 자동 탐색을 멈췄습니다!';
         }
         if (stoppedReason === 'item_spotted') {
           return '아이템을 발견하여 멈췄습니다! [줍기 (G)]로 획득하세요.';
@@ -780,6 +784,7 @@ export function App() {
             mode.kind === 'character' ||
             mode.kind === 'skills' ||
             mode.kind === 'boss_reward' ||
+            mode.kind === 'shop' ||
             mode.kind === 'message_history' ||
             mode.kind === 'menu'
           ) {
@@ -799,6 +804,10 @@ export function App() {
           });
           break;
         case 'open_encounter':
+          if (observation.shopHere) {
+            transitionMode({ kind: 'shop' });
+            break;
+          }
           if (!observation.encounterHere) {
             setStatusMessage('현재 위치에 상호작용할 조우가 없습니다 (0턴).');
             break;
@@ -1300,6 +1309,16 @@ export function App() {
                   {observation.onStairs === 'exit' ? '탈출 (>)' : '하강 (>)'}
                 </button>
               )}
+              {observation.shopHere && (
+                <button
+                  type="button"
+                  className="highlight-btn"
+                  disabled={observation.status !== 'playing'}
+                  onClick={() => transitionMode({ kind: 'shop' })}
+                >
+                  상점 (F)
+                </button>
+              )}
               {observation.pendingBossReward && (
                 <button
                   type="button"
@@ -1360,10 +1379,11 @@ export function App() {
               </strong>
             </div>
             <div className="stat-row">
-              <span>공격 / 방어 · XP</span>
+              <span>공격 / 방어 · XP · 골드</span>
               <strong>
                 {observation.effectiveAttack}/{observation.effectiveDefense} ·{' '}
-                {observation.player.xp}/{observation.player.nextLevelXp}
+                {observation.player.xp}/{observation.player.nextLevelXp} ·{' '}
+                {observation.gold}G
               </strong>
             </div>
             {observation.player.statuses.length > 0 && (
@@ -1593,6 +1613,27 @@ export function App() {
               res.ok
                 ? `슬롯 ${slotIndex + 1}에 스킬을 장착했습니다 (0턴).`
                 : res.message,
+            );
+          }}
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'shop' && (
+        <ShopModal
+          observation={observation}
+          onBuyItem={(itemId) => {
+            const res = sessionRef.current.act({ type: 'buy_item', itemId });
+            setObservation(res.observation);
+            setStatusMessage(
+              res.ok ? '아이템을 구매했습니다 (0턴).' : res.message,
+            );
+          }}
+          onSellItem={(itemId) => {
+            const res = sessionRef.current.act({ type: 'sell_item', itemId });
+            setObservation(res.observation);
+            setStatusMessage(
+              res.ok ? '아이템을 판매했습니다 (0턴).' : res.message,
             );
           }}
           onClose={() => transitionMode({ kind: 'play' })}

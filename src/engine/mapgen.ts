@@ -1,5 +1,9 @@
 import type { ContentPack } from '../content/schema.ts';
-import { rollEquipmentInstance } from './loot.ts';
+import {
+  createBaseItemInstance,
+  getItemBuyPrice,
+  rollEquipmentInstance,
+} from './loot.ts';
 import type { RngState } from './rng.ts';
 import { nextInt, pick } from './rng.ts';
 import type {
@@ -9,7 +13,9 @@ import type {
   DungeonMap,
   EliteTrait,
   FloorEncounter,
+  FloorShop,
   GroundItem,
+  ShopStockEntry,
   TileKind,
 } from './types.ts';
 
@@ -123,6 +129,7 @@ export interface GeneratedFloor {
   readonly enemies: readonly Actor[];
   readonly groundItems: readonly GroundItem[];
   readonly encounters: readonly FloorEncounter[];
+  readonly shop?: FloorShop | undefined;
   readonly relicPos?: Coord | undefined;
   readonly bossActorId?: string | undefined;
   readonly nextRng: RngState;
@@ -134,6 +141,7 @@ export interface FloorGenProfile {
   readonly enemyBudget?: number | undefined;
   readonly hazardBudget?: number | undefined;
   readonly enemyPool?: readonly string[] | undefined;
+  readonly placeShop?: boolean | undefined;
 }
 
 export class MapGenerationError extends Error {
@@ -220,6 +228,9 @@ function validateGeneratedFloor(
     if (!reachable.has(`${enc.pos.x},${enc.pos.y}`)) {
       return `조우(${enc.defId}) 위치에 도달할 수 없습니다.`;
     }
+  }
+  if (floor.shop && !reachable.has(`${floor.shop.pos.x},${floor.shop.pos.y}`)) {
+    return '상점 위치에 도달할 수 없습니다.';
   }
   if (bossEnemyId && !floor.bossActorId) {
     return `보스(${bossEnemyId})를 배치할 수 없습니다.`;
@@ -592,6 +603,67 @@ function generateFloorAttempt(
     }
   }
 
+  // 던전 내 안전 상점 배치 (요청 시)
+  let shop: FloorShop | undefined;
+  if (profile?.placeShop) {
+    const shopRoom = rooms[Math.min(2, rooms.length - 1)] ?? startRoom;
+    const candidates: Coord[] = [
+      { x: shopRoom.x + 1, y: shopRoom.y + 1 },
+      { x: shopRoom.x + shopRoom.w - 2, y: shopRoom.y + 1 },
+      { x: shopRoom.x + 1, y: shopRoom.y + shopRoom.h - 2 },
+      shopRoom.center,
+    ];
+    const shopPos = candidates.find(
+      (c) =>
+        tiles[c.y]?.[c.x] === 'floor' &&
+        !sameCoord(c, startPos) &&
+        !sameCoord(c, targetPos) &&
+        !(relicPos && sameCoord(c, relicPos)) &&
+        !encounters.some((e) => sameCoord(e.pos, c)),
+    );
+    if (shopPos) {
+      const stock: ShopStockEntry[] = [];
+      const healDef = content.items.get('healing_potion');
+      if (healDef) {
+        const item = createBaseItemInstance(healDef, `f${depth}-shop-heal`);
+        stock.push({ item, price: getItemBuyPrice(item), sold: false });
+      }
+      const utilityDef =
+        content.items.get(depth >= 2 ? 'antidote_herb' : 'mana_potion') ??
+        content.items.get('mana_potion');
+      if (utilityDef) {
+        const item = createBaseItemInstance(utilityDef, `f${depth}-shop-util`);
+        stock.push({ item, price: getItemBuyPrice(item), sold: false });
+      }
+      const gearDefs = [...content.items.values()].filter(
+        (i) => (i.kind === 'weapon' || i.kind === 'armor') && !i.isUnique && i.minDepth <= depth,
+      );
+      for (let sIdx = 0; sIdx < 2 && gearDefs.length > 0; sIdx += 1) {
+        const gPick = pick(rng, gearDefs);
+        rng = gPick.next;
+        const rolled = rollEquipmentInstance(
+          rng,
+          content,
+          gPick.value,
+          depth,
+          `f${depth}-shop-gear-${sIdx}`,
+        );
+        rng = rolled.nextRng;
+        stock.push({
+          item: rolled.item,
+          price: getItemBuyPrice(rolled.item),
+          sold: false,
+        });
+      }
+      shop = {
+        id: `f${depth}-shop`,
+        name: '떠돌이 상인',
+        pos: shopPos,
+        stock,
+      };
+    }
+  }
+
   return {
     map: {
       width,
@@ -605,6 +677,7 @@ function generateFloorAttempt(
     enemies,
     groundItems,
     encounters,
+    shop,
     relicPos,
     bossActorId,
     nextRng: rng,
