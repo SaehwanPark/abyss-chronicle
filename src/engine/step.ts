@@ -238,7 +238,7 @@ function awardXp(
       stamina: updated.maxStamina + 1,
       maxMana: updated.maxMana + 1,
       mana: updated.maxMana + 1,
-      nextLevelXp: newLevel * 30,
+      nextLevelXp: updated.nextLevelXp + newLevel * 30,
       pendingSkillChoices: nextPending,
     };
     events.push({

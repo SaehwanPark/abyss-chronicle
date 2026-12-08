@@ -4,7 +4,14 @@ import {
   type PlayerObservation,
 } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
-import { chebyshevDistance, directionBetween } from '../src/engine/index.ts';
+import {
+  chebyshevDistance,
+  compareEquipment,
+  directionBetween,
+  DIRECTIONS,
+  formatDeathCause,
+  offsetCoord,
+} from '../src/engine/index.ts';
 
 export type PolicyName =
   | 'aggressive'
@@ -20,6 +27,9 @@ export interface RunMetric {
   readonly turns: number;
   readonly maxFloorReached: number;
   readonly relicCollected: boolean;
+  readonly level: number;
+  readonly gold: number;
+  readonly deathCauseText?: string | undefined;
 }
 
 function chooseActionForPolicy(
@@ -35,10 +45,38 @@ function chooseActionForPolicy(
     return 'acted';
   }
 
-  // 공통: 목표 달성 후 탈출 계단이면 탈출
-  if (obs.onStairs === 'exit' && (!obs.relicRequired || obs.relicCollected)) {
+  // 공통: 목표 달성 후 탈출 계단이면 탈출 (관문 봉인 시 제외)
+  if (
+    obs.onStairs === 'exit' &&
+    !obs.gateSealed &&
+    (!obs.relicRequired || obs.relicCollected)
+  ) {
     session.act({ type: 'descend' });
     return 'acted';
+  }
+
+  // 예고 공격 범위 내에 서 있으면 안전 타일로 회피 (aggressive 제외 시 우선 회피)
+  if (policy !== 'aggressive' && obs.visibleTelegraphs.length > 0) {
+    const inDanger = obs.visibleTelegraphs.some(
+      (t) => chebyshevDistance(obs.player.pos, t.targetPos) <= t.radius,
+    );
+    if (inDanger) {
+      for (const dir of DIRECTIONS) {
+        const dest = offsetCoord(obs.player.pos, dir);
+        const tile = obs.tiles[dest.y]?.[dest.x];
+        if (!tile || tile === 'unknown' || tile === 'wall') continue;
+        if (obs.visibleEnemies.some((e) => e.pos.x === dest.x && e.pos.y === dest.y)) {
+          continue;
+        }
+        const safe = !obs.visibleTelegraphs.some(
+          (t) => chebyshevDistance(dest, t.targetPos) <= t.radius,
+        );
+        if (safe) {
+          const res = session.act({ type: 'move', dir });
+          if (res.ok) return 'acted';
+        }
+      }
+    }
   }
 
   // 방어적 정책: 적 없을 때 체력이 70% 미만이면 휴식
@@ -96,10 +134,18 @@ function chooseActionForPolicy(
     }
   }
 
-  // 장비가 가방에 있고 미장착이면 장착
-  const gear = obs.player.inventory.find(
-    (i) => i.kind === 'weapon' || i.kind === 'armor',
-  );
+  // 가방에 현재 장착 장비보다 더 좋은 장비가 있으면 장착
+  const gear = obs.player.inventory.find((i) => {
+    if (i.kind === 'weapon') {
+      const cmp = compareEquipment(i, obs.player.equippedWeapon);
+      return cmp.attackDiff > 0 || (cmp.attackDiff === 0 && cmp.defenseDiff > 0);
+    }
+    if (i.kind === 'armor') {
+      const cmp = compareEquipment(i, obs.player.equippedArmor);
+      return cmp.defenseDiff > 0 || (cmp.defenseDiff === 0 && cmp.maxHpDiff > 0);
+    }
+    return false;
+  });
   if (gear) {
     session.act({ type: 'equip_item', itemId: gear.id });
     return 'acted';
@@ -145,7 +191,7 @@ function chooseActionForPolicy(
       }
     }
 
-    if (policy === 'exploration_focused' && obs.onStairs === 'down') {
+    if (policy === 'exploration_focused' && obs.onStairs === 'down' && !obs.gateSealed) {
       session.act({ type: 'descend' });
       return 'acted';
     }
@@ -174,27 +220,29 @@ function chooseActionForPolicy(
     }
   }
 
-  // 내려가는 계단 위이고 탐색 위주가 아니면 하강
-  if (obs.onStairs === 'down') {
+  // 내려가는 계단 위이고 탐색 위주가 아니면 하강 (관문 봉인 시 제외)
+  if (obs.onStairs === 'down' && !obs.gateSealed) {
     session.act({ type: 'descend' });
     return 'acted';
   }
 
-  // 알려진 내려가는 계단 찾기
-  for (let y = 0; y < obs.mapHeight; y += 1) {
-    for (let x = 0; x < obs.mapWidth; x += 1) {
-      const t = obs.tiles[y]?.[x];
-      if (
-        t === 'stairs_down' ||
-        (t === 'stairs_exit' && (!obs.relicRequired || obs.relicCollected))
-      ) {
-        const path = findKnownPath(obs, { x, y });
-        const next = path?.[0];
-        if (next) {
-          const dir = directionBetween(obs.player.pos, next);
-          if (dir) {
-            session.act({ type: 'move', dir });
-            return 'acted';
+  // 알려진 내려가는 계단 찾기 (관문 봉인 시 제외)
+  if (!obs.gateSealed) {
+    for (let y = 0; y < obs.mapHeight; y += 1) {
+      for (let x = 0; x < obs.mapWidth; x += 1) {
+        const t = obs.tiles[y]?.[x];
+        if (
+          t === 'stairs_down' ||
+          (t === 'stairs_exit' && (!obs.relicRequired || obs.relicCollected))
+        ) {
+          const path = findKnownPath(obs, { x, y });
+          const next = path?.[0];
+          if (next) {
+            const dir = directionBetween(obs.player.pos, next);
+            if (dir) {
+              session.act({ type: 'move', dir });
+              return 'acted';
+            }
           }
         }
       }
@@ -213,9 +261,10 @@ export function simulateRun(
   classId: string,
   policy: PolicyName,
   maxSteps = 300,
+  scenarioId = 'crypt_relic',
 ): RunMetric {
   const content = getNodeContentPack();
-  const session = new GameSession(seed, content, undefined, 'crypt_relic', classId);
+  const session = new GameSession(seed, content, undefined, scenarioId, classId);
   let maxFloorReached = 1;
 
   for (let step = 0; step < maxSteps; step += 1) {
@@ -234,11 +283,40 @@ export function simulateRun(
     turns: finalObs.turn,
     maxFloorReached,
     relicCollected: finalObs.relicCollected,
+    level: finalObs.player.level,
+    gold: finalObs.gold,
+    deathCauseText:
+      finalObs.status === 'defeat'
+        ? formatDeathCause(finalObs.deathCause)
+        : undefined,
   };
 }
 
 function runBatchCli(): void {
-  const seeds = ['bal-1', 'bal-2', 'bal-3', 'bal-4', 'bal-5'];
+  const args = process.argv.slice(2);
+  let scenarioId = 'crypt_relic';
+  let seedCount = 5;
+  let prefix = 'bal';
+  let maxSteps = 300;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--scenario' && args[i + 1]) {
+      scenarioId = args[i + 1]!;
+      i += 1;
+    } else if (arg === '--seeds' && args[i + 1]) {
+      seedCount = Math.max(1, Number(args[i + 1]) || 5);
+      i += 1;
+    } else if (arg === '--prefix' && args[i + 1]) {
+      prefix = args[i + 1]!;
+      i += 1;
+    } else if (arg === '--max-steps' && args[i + 1]) {
+      maxSteps = Math.max(50, Number(args[i + 1]) || 300);
+      i += 1;
+    }
+  }
+
+  const seeds = Array.from({ length: seedCount }, (_, i) => `${prefix}-${i + 1}`);
   const policies: PolicyName[] = [
     'aggressive',
     'defensive',
@@ -247,19 +325,31 @@ function runBatchCli(): void {
   ];
   const classes = ['warrior', 'pyromancer', 'rogue', 'paladin'];
 
-  process.stdout.write('[굴마실 헤드리스 정책 시뮬레이션]\n');
+  process.stdout.write(
+    `[굴마실 헤드리스 정책 시뮬레이션] scenario=${scenarioId} | seeds=${seedCount} (${prefix}-1..${seedCount}) | maxSteps=${maxSteps}\n`,
+  );
   for (const cls of classes) {
     for (const pol of policies) {
-      const results = seeds.map((s) => simulateRun(s, cls, pol));
+      const results = seeds.map((s) =>
+        simulateRun(s, cls, pol, maxSteps, scenarioId),
+      );
       const wins = results.filter((r) => r.status === 'victory').length;
+      const defeats = results.filter((r) => r.status === 'defeat').length;
+      const timeouts = results.filter((r) => r.status === 'playing').length;
       const avgTurns = Math.round(
         results.reduce((acc, r) => acc + r.turns, 0) / results.length,
       );
       const avgFloor = (
         results.reduce((acc, r) => acc + r.maxFloorReached, 0) / results.length
       ).toFixed(1);
+      const avgLv = (
+        results.reduce((acc, r) => acc + r.level, 0) / results.length
+      ).toFixed(1);
+      const avgGold = Math.round(
+        results.reduce((acc, r) => acc + r.gold, 0) / results.length,
+      );
       process.stdout.write(
-        `- 직업=${cls.padEnd(10)} | 정책=${pol.padEnd(20)} | 승률=${wins}/${seeds.length} | 평균턴=${avgTurns} | 평균도달층=${avgFloor}\n`,
+        `- 직업=${cls.padEnd(10)} | 정책=${pol.padEnd(20)} | 승=${wins} 패=${defeats} 제한=${timeouts} | 평균턴=${avgTurns} | 평균층=${avgFloor} | Lv=${avgLv} | 골드=${avgGold}G\n`,
       );
     }
   }

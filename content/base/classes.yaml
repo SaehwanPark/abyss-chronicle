@@ -69,11 +69,11 @@ classes:
   - id: rogue
     name: 독살자
     description: 독침과 기동성, 상태 이상으로 적을 서서히 무력화합니다.
-    maxHp: 25
+    maxHp: 28
     maxStamina: 12
     maxMana: 8
     attack: 6
-    defense: 1
+    defense: 2
     skillIds:
       - poison_dart
       - shield_bash
