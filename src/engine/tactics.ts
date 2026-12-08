@@ -4,6 +4,7 @@ import type {
   ActiveStatus,
   Actor,
   ActorStats,
+  ActorTier,
   AttackDelivery,
   Coord,
   DamageType,
@@ -492,6 +493,13 @@ export function applyEquipmentOnKill(actor: Actor): Actor {
     hp: Math.min(actor.maxHp, actor.hp + healHp),
     mana: Math.min(actor.maxMana, actor.mana + gainMana),
   };
+}
+
+export function getActorTier(actor: Actor): ActorTier {
+  if (actor.tier) return actor.tier;
+  if (actor.isBoss) return 'boss';
+  if (actor.eliteTrait) return 'elite';
+  return 'minion';
 }
 
 export function isActorStunned(actor: Actor, content: ContentPack): boolean {

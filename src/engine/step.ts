@@ -435,6 +435,7 @@ export function createNewRun(
         zone?.gateSealedUntilBossDefeated && generated.bossActorId
           ? generated.bossActorId
           : undefined,
+      initialEnemyBudget: generated.enemies.filter((e) => !e.isBoss && !e.isSummoned).length,
       map: generated.map,
       enemies: generated.enemies,
       groundItems: generated.groundItems,
@@ -642,23 +643,59 @@ function runEnemyTurns(
     }
 
     if (isActorStunned(enemy, content)) {
-      turnEvents.push({
-        type: 'actor_stunned',
-        actorId: enemy.id,
-        actorName: enemy.name,
-      });
-      continue;
+      if (isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {
+        // 보스 연속 기절 방지: 기절 면역 쿨다운 중에는 기절을 털어내고 행동
+        enemy = {
+          ...enemy,
+          statuses: enemy.statuses.filter((s) => s.statusId !== 'stunned'),
+          stunCooldown: Math.max(0, (enemy.stunCooldown ?? 0) - 1),
+        };
+        enemies[i] = enemy;
+      } else {
+        if (isBossActor(enemy)) {
+          enemy = { ...enemy, stunCooldown: 2 };
+          enemies[i] = enemy;
+        }
+        turnEvents.push({
+          type: 'actor_stunned',
+          actorId: enemy.id,
+          actorName: enemy.name,
+        });
+        continue;
+      }
+    } else if (isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {
+      enemy = { ...enemy, stunCooldown: Math.max(0, (enemy.stunCooldown ?? 0) - 1) };
+      enemies[i] = enemy;
     }
 
     const enemyDef = content.enemies.get(enemy.kind);
 
-    // 보스 페이즈 전환 (HP 50% 이하)
+    // 보스 페이즈 전환 (HP 50% 이하) 및 구역 보스 고유 변화
     if (
       isBossActor(enemy) &&
       (enemy.bossPhase ?? 1) < 2 &&
       enemy.hp <= Math.floor(enemy.maxHp / 2)
     ) {
-      enemy = { ...enemy, bossPhase: 2 };
+      let phaseDefense = enemy.defense;
+      let phaseAttack = enemy.attack;
+      if (enemy.kind === 'crypt_guardian') {
+        // 납골당 파수꾼: 갑옷 파괴 (방어 -2, 공격 +2)
+        phaseDefense = Math.max(0, enemy.defense - 2);
+        phaseAttack = enemy.attack + 2;
+      }
+      enemy = {
+        ...enemy,
+        bossPhase: 2,
+        defense: phaseDefense,
+        attack: phaseAttack,
+      };
+      if (enemy.kind === 'abyss_overlord' || enemy.kind === 'abyss_warden') {
+        enemy = applyStatusToActor(enemy, 'shielded', 3, turnEvents, {
+          kind: 'actor',
+          actorId: enemy.id,
+          actorName: enemy.name,
+        });
+      }
       enemies[i] = enemy;
       turnEvents.push({
         type: 'boss_phase_changed',
@@ -666,6 +703,18 @@ function runEnemyTurns(
         bossName: enemy.name,
         phase: 2,
       });
+    }
+
+    // 균사의 여왕 Phase 2 제한적 재생 (화상/중독 상태가 아닐 때 턴당 +2 HP)
+    if (
+      enemy.kind === 'fungal_queen' &&
+      (enemy.bossPhase ?? 1) >= 2 &&
+      enemy.hp > 0 &&
+      enemy.hp < enemy.maxHp &&
+      !enemy.statuses.some((s) => s.statusId === 'burning' || s.statusId === 'poisoned')
+    ) {
+      enemy = { ...enemy, hp: Math.min(enemy.maxHp, enemy.hp + 2) };
+      enemies[i] = enemy;
     }
 
     // 예고 공격 실행 판정 (기절하지 않은 상태에서 턴 시작 시 발동)
@@ -755,8 +804,22 @@ function runEnemyTurns(
       dist <= Math.max(enemy.rangedRange ?? 0, 4)
     ) {
       const label =
-        enemyDef.role === 'charger' ? '돌진 강타' : '심연의 화염 폭발';
-      const radius = enemyDef.telegraphRadius ?? 0;
+        enemy.kind === 'crypt_guardian'
+          ? '파수꾼의 지면 강타'
+          : enemy.kind === 'fungal_queen'
+            ? '독성 포자 폭발'
+            : enemyDef.role === 'charger'
+              ? '돌진 강타'
+              : '심연의 화염 폭발';
+      const baseRadius = enemyDef.telegraphRadius ?? 0;
+      const radius =
+        isBossActor(enemy) &&
+        (enemy.bossPhase ?? 1) >= 2 &&
+        (enemy.kind === 'fungal_queen' || enemy.kind === 'abyss_overlord')
+          ? Math.min(2, baseRadius + 1)
+          : baseRadius;
+      // 반경 2 이상(5×5)이면 1턴 이동으로 벗어나기 어려우므로 2턴 예고창 제공
+      const turnsRemaining = radius >= 2 ? 2 : 1;
       enemies[i] = {
         ...enemy,
         pendingTelegraph: {
@@ -764,7 +827,7 @@ function runEnemyTurns(
           radius,
           damage: enemyDef.telegraphDamage,
           label,
-          turnsRemaining: 1,
+          turnsRemaining,
         },
       };
       turnEvents.push({

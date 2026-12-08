@@ -356,14 +356,20 @@ function generateFloorAttempt(
     }
   }
 
-  // 적 스폰 (ContentPack의 enemies 풀에서 깊이에 맞는 적 선택)
+  // 적 스폰 (ContentPack의 enemies 풀에서 깊이에 맞는 적 무리 배치)
   const poolSet = profile?.enemyPool ? new Set(profile.enemyPool) : null;
   const eligibleEnemies = [...content.enemies.values()].filter((e) =>
     poolSet ? poolSet.has(e.id) : e.minDepth <= depth,
   );
   const enemies: Actor[] = [];
   const maxEnemies = profile?.enemyBudget ?? Math.min(3 + depth, 6);
+  const isPackMode = Boolean(profile?.enemyBudget && profile.enemyBudget >= 12);
+  const minPack = depth >= 9 ? 4 : depth >= 5 ? 3 : 2;
+  const maxPack = depth >= 9 ? 8 : depth >= 5 ? 6 : 4;
+  const maxElitesOnFloor = depth >= 9 ? 2 : depth >= 2 ? 1 : 0;
+  let elitesPlaced = 0;
 
+  // 방별 무리 배치 (시작 방 0 제외, 상점/빈 방 여지 보존)
   for (
     let i = 1;
     i < rooms.length && enemies.length < maxEnemies && eligibleEnemies.length > 0;
@@ -371,65 +377,123 @@ function generateFloorAttempt(
   ) {
     const room = rooms[i];
     if (!room) continue;
-    const spawnPos = room.center;
-    if (sameCoord(spawnPos, startPos) || sameCoord(spawnPos, targetPos)) {
-      continue;
-    }
-    const pickedEnemy = pick(rng, eligibleEnemies);
-    rng = pickedEnemy.next;
-    const def = pickedEnemy.value;
-    const index = enemies.length + 1;
-    let eliteTrait: EliteTrait | undefined;
-    if (depth >= 2 && !def.isBoss && profile) {
-      const eliteRoll = nextInt(rng, 1, 100);
-      rng = eliteRoll.next;
-      if (eliteRoll.value <= 18) {
-        const traitPick = pick(rng, ELITE_TRAITS);
-        rng = traitPick.next;
-        eliteTrait = traitPick.value;
+    // 상점 배치 방(index 2)은 비전투 안전 공간으로 비워둔다
+    if (profile?.placeShop && i === 2) continue;
+
+    const roomTiles: Coord[] = [];
+    for (let y = room.y + 1; y < room.y + room.h - 1; y += 1) {
+      for (let x = room.x + 1; x < room.x + room.w - 1; x += 1) {
+        const pos = { x, y };
+        if (
+          tiles[y]?.[x] === 'floor' &&
+          !sameCoord(pos, startPos) &&
+          !sameCoord(pos, targetPos) &&
+          !enemies.some((e) => sameCoord(e.pos, pos))
+        ) {
+          roomTiles.push(pos);
+        }
       }
     }
-    const maxHp =
-      eliteTrait === 'berserk'
-        ? Math.round(def.maxHp * 1.3)
-        : eliteTrait
-          ? Math.round(def.maxHp * 1.15)
-          : def.maxHp;
-    const attack = def.attack + (eliteTrait === 'berserk' ? 2 : 0);
-    const defense = def.defense + (eliteTrait === 'warded' ? 2 : 0);
-    const displayName = eliteTrait
-      ? `[정예:${ELITE_LABELS[eliteTrait]}] ${def.name} #${index}`
-      : `${def.name} #${index}`;
-    enemies.push({
-      id: `f${depth}-${def.id}-${index}`,
-      kind: def.id as ActorKind,
-      name: displayName,
-      pos: spawnPos,
-      hp: maxHp,
-      maxHp,
-      stamina: 10,
-      maxStamina: 10,
-      mana: 10,
-      maxMana: 10,
-      attack,
-      defense,
-      fovRadius: def.fovRadius,
-      level: depth,
-      xp: 0,
-      nextLevelXp: 0,
-      xpValue: def.xpValue + (eliteTrait ? 15 : 0),
-      eliteTrait,
-      rangedRange: def.rangedRange,
-      rangedDamage: def.rangedDamage,
-      inflictStatusId: def.inflictStatusId,
-      inflictDuration: def.inflictDuration,
-      skills: [],
-      cooldowns: {},
-      statuses: [],
-      inventory: [],
-      equippedWeapon: null,
-      equippedArmor: null,
-    });
+    if (roomTiles.length === 0) continue;
+
+    let desiredCount = 1;
+    if (isPackMode) {
+      // 일부 방을 빈 방/휴식 공간으로 남겨 탐색 리듬 유지
+      if (i > 1 && i % 4 === 0) continue;
+      const rolledPack = nextInt(rng, minPack, maxPack);
+      rng = rolledPack.next;
+      desiredCount = rolledPack.value;
+    }
+    const packCount = Math.min(
+      desiredCount,
+      maxEnemies - enemies.length,
+      roomTiles.length,
+    );
+    let rangedInPack = 0;
+    let eliteInPack = false;
+
+    for (let p = 0; p < packCount; p += 1) {
+      const tilePick = pick(rng, roomTiles);
+      rng = tilePick.next;
+      const spawnPos = tilePick.value;
+      const removeIdx = roomTiles.findIndex((t) => sameCoord(t, spawnPos));
+      if (removeIdx !== -1) roomTiles.splice(removeIdx, 1);
+
+      const nonRangedPool = eligibleEnemies.filter((e) => e.rangedRange === 0);
+      const pickPool =
+        rangedInPack >= 2 && nonRangedPool.length > 0
+          ? nonRangedPool
+          : eligibleEnemies;
+      const pickedEnemy = pick(rng, pickPool);
+      rng = pickedEnemy.next;
+      const def = pickedEnemy.value;
+      if (def.rangedRange > 0) rangedInPack += 1;
+
+      const index = enemies.length + 1;
+      let eliteTrait: EliteTrait | undefined;
+      if (
+        depth >= 2 &&
+        !def.isBoss &&
+        profile &&
+        !eliteInPack &&
+        elitesPlaced < maxElitesOnFloor
+      ) {
+        const eliteRoll = nextInt(rng, 1, 100);
+        rng = eliteRoll.next;
+        if (eliteRoll.value <= 25 || (i >= rooms.length - 2 && elitesPlaced === 0)) {
+          const traitPick = pick(rng, ELITE_TRAITS);
+          rng = traitPick.next;
+          eliteTrait = traitPick.value;
+          eliteInPack = true;
+          elitesPlaced += 1;
+        }
+      }
+      const maxHp =
+        eliteTrait === 'berserk'
+          ? Math.round(def.maxHp * 1.3)
+          : eliteTrait
+            ? Math.round(def.maxHp * 1.15)
+            : def.maxHp;
+      const attack = def.attack + (eliteTrait === 'berserk' ? 2 : 0);
+      const defense = def.defense + (eliteTrait === 'warded' ? 2 : 0);
+      const displayName = eliteTrait
+        ? `[정예:${ELITE_LABELS[eliteTrait]}] ${def.name} #${index}`
+        : `${def.name} #${index}`;
+      const baseXp = isPackMode
+        ? Math.max(4, Math.round(def.xpValue * 0.55))
+        : def.xpValue;
+      enemies.push({
+        id: `f${depth}-${def.id}-${index}`,
+        kind: def.id as ActorKind,
+        name: displayName,
+        pos: spawnPos,
+        hp: maxHp,
+        maxHp,
+        stamina: 10,
+        maxStamina: 10,
+        mana: 10,
+        maxMana: 10,
+        attack,
+        defense,
+        fovRadius: def.fovRadius,
+        level: depth,
+        xp: 0,
+        nextLevelXp: 0,
+        xpValue: baseXp + (eliteTrait ? 15 : 0),
+        tier: eliteTrait ? 'elite' : 'minion',
+        eliteTrait,
+        rangedRange: def.rangedRange,
+        rangedDamage: def.rangedDamage,
+        inflictStatusId: def.inflictStatusId,
+        inflictDuration: def.inflictDuration,
+        skills: [],
+        cooldowns: {},
+        statuses: [],
+        inventory: [],
+        equippedWeapon: null,
+        equippedArmor: null,
+      });
+    }
   }
 
   // 위험 지형(함정/독가스) 배치 (방 모서리 부근)
@@ -553,6 +617,7 @@ function generateFloorAttempt(
           xp: 0,
           nextLevelXp: 0,
           xpValue: bossDef.xpValue,
+          tier: 'boss',
           isBoss: true,
           bossPhase: 1,
           rangedRange: bossDef.rangedRange,

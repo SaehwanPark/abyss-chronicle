@@ -47,7 +47,7 @@ scenarios:
         mapHeight: 36
         targetRooms: 11
         roomSizeRange: [4, 7]
-        enemyBudget: 7
+        enemyBudget: 16
         hazardBudget: 3
         enemyPool:
           - goblin
@@ -67,7 +67,7 @@ scenarios:
         mapHeight: 38
         targetRooms: 12
         roomSizeRange: [5, 8]
-        enemyBudget: 9
+        enemyBudget: 22
         hazardBudget: 4
         enemyPool:
           - spider
@@ -86,7 +86,7 @@ scenarios:
         mapHeight: 40
         targetRooms: 13
         roomSizeRange: [5, 9]
-        enemyBudget: 11
+        enemyBudget: 28
         hazardBudget: 5
         enemyPool:
           - orc
