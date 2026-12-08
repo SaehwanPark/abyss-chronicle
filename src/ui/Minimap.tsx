@@ -1,14 +1,17 @@
 import { useEffect, useRef } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
 
+import type { CameraTileBounds } from '../renderer/camera.ts';
+
 interface MinimapProps {
   readonly observation: PlayerObservation;
+  readonly cameraBounds?: CameraTileBounds | null;
 }
 
 const CELL = 6;
 
-/** 알려진(explored) 타일만 표시하는 미니맵 컴포넌트입니다. */
-export function Minimap({ observation }: MinimapProps) {
+/** 알려진(explored) 타일과 현재 카메라 뷰포트 범위를 표시하는 미니맵 컴포넌트입니다. */
+export function Minimap({ observation, cameraBounds = null }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const width = observation.mapWidth * CELL;
   const height = observation.mapHeight * CELL;
@@ -62,7 +65,17 @@ export function Minimap({ observation }: MinimapProps) {
       CELL,
       CELL,
     );
-  }, [observation, width, height]);
+
+    if (cameraBounds) {
+      const rx = cameraBounds.minX * CELL + 0.5;
+      const ry = cameraBounds.minY * CELL + 0.5;
+      const rw = Math.max(CELL, (cameraBounds.maxX - cameraBounds.minX + 1) * CELL - 1);
+      const rh = Math.max(CELL, (cameraBounds.maxY - cameraBounds.minY + 1) * CELL - 1);
+      ctx.strokeStyle = 'rgba(236, 239, 244, 0.72)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rx, ry, rw, rh);
+    }
+  }, [observation, cameraBounds, width, height]);
 
   return (
     <canvas

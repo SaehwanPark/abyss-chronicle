@@ -11,6 +11,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
 import type { Coord, GameEvent } from '../engine/index.ts';
 import {
+  computeCameraOffset,
+  getCameraTileBounds,
+  screenToTile,
+  type CameraOffset,
+  type CameraTileBounds,
+} from './camera.ts';
+import {
   DCSS_TEXTURE_PATHS,
   resolveActorTextureKey,
   resolveFeatureTextureKey,
@@ -59,9 +66,11 @@ interface DungeonCanvasProps {
   readonly targetCursor?: Coord | null;
   readonly targetRange?: number | null;
   readonly targetValid?: boolean;
+  readonly cameraFocusTile?: Coord | null;
   readonly animationSpeed: AnimationSpeed;
   readonly onTileClick: (coord: Coord) => void;
   readonly onTileHover: (coord: Coord | null) => void;
+  readonly onCameraChange?: (bounds: CameraTileBounds) => void;
   readonly onPresentationComplete?: (seq: number) => void;
 }
 
@@ -196,13 +205,16 @@ export function DungeonCanvas({
   targetCursor = null,
   targetRange = null,
   targetValid = false,
+  cameraFocusTile = null,
   animationSpeed,
   onTileClick,
   onTileHover,
+  onCameraChange,
   onPresentationComplete,
 }: DungeonCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
+  const worldContainerRef = useRef<Container | null>(null);
   const texturesRef = useRef<Map<TextureKey, Texture>>(new Map());
   const mapLayerRef = useRef<Container | null>(null);
   const tilePoolRef = useRef<PooledTileCell[]>([]);
@@ -226,6 +238,13 @@ export function DungeonCanvas({
     timerId: number | null;
   } | null>(null);
   const onCompleteRef = useRef(onPresentationComplete);
+  const onCameraChangeRef = useRef(onCameraChange);
+  const cameraOffsetRef = useRef<CameraOffset>({ x: 0, y: 0 });
+  const viewportSizeRef = useRef<{ width: number; height: number }>({
+    width: 640,
+    height: 480,
+  });
+  const cameraSceneKeyRef = useRef<string>(sceneKey);
 
   const [rendererState, setRendererState] = useState<RendererStatus>({
     status: 'loading',
@@ -234,11 +253,7 @@ export function DungeonCanvas({
   animSpeedRef.current = animationSpeed;
   reducedMotionRef.current = reducedMotion;
   onCompleteRef.current = onPresentationComplete;
-
-  const widthPx = observation.mapWidth * TILE_SIZE;
-  const heightPx = observation.mapHeight * TILE_SIZE;
-  const sizeRef = useRef({ width: widthPx, height: heightPx });
-  sizeRef.current = { width: widthPx, height: heightPx };
+  onCameraChangeRef.current = onCameraChange;
 
   const readyVersion =
     rendererState.status === 'ready' ? rendererState.sceneVersion : 0;
@@ -257,18 +272,26 @@ export function DungeonCanvas({
     const host = containerRef.current;
     if (!host) return;
 
+    const measureHost = (): { width: number; height: number } => {
+      const w = Math.max(240, Math.floor(host.clientWidth));
+      const h = Math.max(200, Math.floor(host.clientHeight));
+      return { width: w, height: h };
+    };
+    viewportSizeRef.current = measureHost();
+
     let destroyed = false;
     const app = new Application();
     setRendererState({ status: 'loading' });
 
     void app
       .init({
-        width: sizeRef.current.width,
-        height: sizeRef.current.height,
+        width: viewportSizeRef.current.width,
+        height: viewportSizeRef.current.height,
         backgroundColor: 0x07090d,
         antialias: false,
         resolution: window.devicePixelRatio || 1,
         autoDensity: true,
+        roundPixels: true,
       })
       .then(async () => {
         const textures = await preloadDcssTextures();
@@ -277,24 +300,31 @@ export function DungeonCanvas({
           return;
         }
         texturesRef.current = textures;
-        app.renderer.resize(sizeRef.current.width, sizeRef.current.height);
+        viewportSizeRef.current = measureHost();
+        app.renderer.resize(
+          viewportSizeRef.current.width,
+          viewportSizeRef.current.height,
+        );
         host.replaceChildren(app.canvas);
         app.canvas.style.display = 'block';
         app.canvas.style.cursor = 'pointer';
 
+        const worldContainer = new Container();
         const mapLayer = new Container();
         const itemLayer = new Container();
         const pathLayer = new Graphics();
         const actorLayer = new Container();
         const fxLayer = new Container();
 
-        app.stage.addChild(mapLayer);
-        app.stage.addChild(itemLayer);
-        app.stage.addChild(pathLayer);
-        app.stage.addChild(actorLayer);
-        app.stage.addChild(fxLayer);
+        worldContainer.addChild(mapLayer);
+        worldContainer.addChild(itemLayer);
+        worldContainer.addChild(pathLayer);
+        worldContainer.addChild(actorLayer);
+        worldContainer.addChild(fxLayer);
+        app.stage.addChild(worldContainer);
 
         appRef.current = app;
+        worldContainerRef.current = worldContainer;
         mapLayerRef.current = mapLayer;
         itemLayerRef.current = itemLayer;
         pathLayerRef.current = pathLayer;
@@ -423,6 +453,7 @@ export function DungeonCanvas({
       pendingPresentationRef.current = null;
       tilePoolRef.current = [];
       poolDimsRef.current = { width: 0, height: 0 };
+      worldContainerRef.current = null;
       mapLayerRef.current = null;
       itemLayerRef.current = null;
       pathLayerRef.current = null;
@@ -440,11 +471,101 @@ export function DungeonCanvas({
     };
   }, []);
 
+  // ResizeObserver로 부모 뷰포트 크기에 맞춰 Pixi 렌더러를 리사이즈하고 카메라를 갱신
   useEffect(() => {
-    const app = appRef.current;
-    if (!app || readyVersion === 0) return;
-    app.renderer.resize(widthPx, heightPx);
-  }, [widthPx, heightPx, readyVersion]);
+    const host = containerRef.current;
+    if (!host || readyVersion === 0) return;
+
+    const applyResize = () => {
+      const app = appRef.current;
+      const world = worldContainerRef.current;
+      if (!app || !world) return;
+      const width = Math.max(240, Math.floor(host.clientWidth));
+      const height = Math.max(200, Math.floor(host.clientHeight));
+      viewportSizeRef.current = { width, height };
+      app.renderer.resize(width, height);
+
+      const focus = cameraFocusTile ?? observation.player.pos;
+      const offset = computeCameraOffset({
+        focusTile: focus,
+        mapWidth: observation.mapWidth,
+        mapHeight: observation.mapHeight,
+        viewportWidth: width,
+        viewportHeight: height,
+        tileSize: TILE_SIZE,
+      });
+      cameraOffsetRef.current = offset;
+      world.x = offset.x;
+      world.y = offset.y;
+      onCameraChangeRef.current?.(
+        getCameraTileBounds(
+          offset,
+          width,
+          height,
+          1,
+          TILE_SIZE,
+          observation.mapWidth,
+          observation.mapHeight,
+        ),
+      );
+    };
+
+    applyResize();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => applyResize());
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [
+    readyVersion,
+    observation.mapWidth,
+    observation.mapHeight,
+    observation.player.pos,
+    cameraFocusTile,
+  ]);
+
+  // 플레이어/커서 이동 및 씬 전환에 따른 자동 추적 카메라 갱신
+  useEffect(() => {
+    const world = worldContainerRef.current;
+    if (readyVersion === 0 || !world) return;
+
+    const sceneChanged = cameraSceneKeyRef.current !== sceneKey;
+    cameraSceneKeyRef.current = sceneKey;
+
+    const focus = cameraFocusTile ?? observation.player.pos;
+    const { width, height } = viewportSizeRef.current;
+    const offset = computeCameraOffset({
+      focusTile: focus,
+      mapWidth: observation.mapWidth,
+      mapHeight: observation.mapHeight,
+      viewportWidth: width,
+      viewportHeight: height,
+      tileSize: TILE_SIZE,
+      currentOffset: sceneChanged ? undefined : cameraOffsetRef.current,
+      deadzoneTiles: cameraFocusTile ? 0.5 : 1.5,
+    });
+    cameraOffsetRef.current = offset;
+    world.x = offset.x;
+    world.y = offset.y;
+    onCameraChangeRef.current?.(
+      getCameraTileBounds(
+        offset,
+        width,
+        height,
+        1,
+        TILE_SIZE,
+        observation.mapWidth,
+        observation.mapHeight,
+      ),
+    );
+  }, [
+    readyVersion,
+    sceneKey,
+    observation.player.pos,
+    observation.mapWidth,
+    observation.mapHeight,
+    cameraFocusTile,
+  ]);
 
   // 맵 & 바닥 아이템 렌더링 (타일 풀 재사용으로 할당 최소화)
   useEffect(() => {
@@ -975,23 +1096,20 @@ export function DungeonCanvas({
     e: React.MouseEvent<HTMLDivElement>,
   ): Coord | null {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.floor((e.clientX - rect.left) / TILE_SIZE);
-    const y = Math.floor((e.clientY - rect.top) / TILE_SIZE);
-    if (
-      x < 0 ||
-      x >= observation.mapWidth ||
-      y < 0 ||
-      y >= observation.mapHeight
-    ) {
-      return null;
-    }
-    return { x, y };
+    return screenToTile(
+      e.clientX - rect.left,
+      e.clientY - rect.top,
+      cameraOffsetRef.current,
+      1,
+      TILE_SIZE,
+      observation.mapWidth,
+      observation.mapHeight,
+    );
   }
 
   return (
     <div
       className="dungeon-viewport-frame"
-      style={{ width: widthPx, height: heightPx }}
       data-renderer-status={rendererState.status}
       data-rendered-turn={
         rendererState.status === 'ready' ? observation.turn : undefined
@@ -1005,7 +1123,6 @@ export function DungeonCanvas({
       <div
         ref={containerRef}
         className="dungeon-canvas-host"
-        style={{ width: widthPx, height: heightPx }}
         aria-label="던전 맵 뷰포트"
         onClick={(e) => {
           const coord = coordFromPointerEvent(e);
