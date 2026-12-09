@@ -133,6 +133,16 @@ export function GameMenuModal({
             />
           </div>
 
+          {(() => {
+            const sc = scenarioList.find((s) => s.id === selectedScenarioId);
+            if (!sc) return null;
+            return (
+              <p className="muted" style={{ fontSize: '0.86rem', margin: '0.45rem 0' }}>
+                {sc.description} ({sc.graph ? `비선형 ${sc.graph.nodes.length}개 지역` : `선형 ${sc.totalFloors}층`})
+              </p>
+            );
+          })()}
+
           {confirmOverwrite && (
             <div className="confirm-banner" role="alert">
               진행 중인 런(턴 {observation.turn})을 덮어쓰고 새 런을 시작할까요?

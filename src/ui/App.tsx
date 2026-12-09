@@ -1203,7 +1203,13 @@ export function App() {
           <span className="version-badge">v{observation.version}</span>
           <span className="floor-badge">
             {observation.zoneName ? `${observation.zoneName} · ` : ''}
-            지하 {observation.currentFloor} / {observation.totalFloors}층
+            {observation.currentNodeId
+              ? `탐방 ${observation.visitedNodeIds.length}지역`
+              : `지하 ${observation.currentFloor} / ${observation.totalFloors}층`}
+            {observation.scenarioId === 'seven_citadels' ||
+            observation.collectedSeals.length > 0
+              ? ` · 인장 ${observation.collectedSeals.length}/4`
+              : ''}
           </span>
           <span className="goal-badge">
             {observation.relicRequired
