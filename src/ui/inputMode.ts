@@ -231,7 +231,8 @@ export function resolveKeyIntent(
     if (dir) {
       return { kind: 'move_cursor', dir };
     }
-    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+    if (!event.repeat && event.code === 'Enter') {
+      // The active targeting mode owns Enter; stale HUD focus must not activate its button.
       return { kind: 'confirm_target' };
     }
     return { kind: 'none' };

@@ -135,14 +135,57 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Enter confirms keyboard targeting after closing inventory (#123)', async ({
+  test('Enter casts a targeted skill after closing inventory (#123)', async ({
     page,
   }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+
     await page.goto('/');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
     });
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '브라우저 저장' }).click();
+    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('gulmasil:save:v1');
+      if (!raw) throw new Error('missing save');
+      const state = JSON.parse(raw);
+      const floor = state.floors.find(
+        (candidate: { depth: number }) => candidate.depth === state.currentFloor,
+      );
+      if (!floor) throw new Error('missing current floor');
+      const player = state.player.pos;
+      const directions = [
+        { dx: 1, dy: 0 },
+        { dx: -1, dy: 0 },
+        { dx: 0, dy: 1 },
+        { dx: 0, dy: -1 },
+      ];
+      const adjacent = directions.find(({ dx, dy }) => {
+        const x = player.x + dx;
+        const y = player.y + dy;
+        const occupied = floor.enemies.some(
+          (enemy: { pos: { x: number; y: number } }) =>
+            enemy.pos.x === x && enemy.pos.y === y,
+        );
+        return floor.map.tiles[y]?.[x] === 'floor' && !occupied;
+      });
+      const enemy = floor.enemies[0];
+      if (!adjacent || !enemy) throw new Error('no adjacent target available');
+      enemy.pos = { x: player.x + adjacent.dx, y: player.y + adjacent.dy };
+      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
+    });
+
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '저장 불러오기' }).click();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
     const inventoryButton = page.getByRole('button', { name: /^\[I\] 가방/ });
@@ -153,11 +196,12 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(inventoryButton).toBeFocused();
 
     await page.keyboard.press('Digit1');
-    await expect(page.locator('.status-banner')).toContainText('방패 밀치기');
+    await expect(page.locator('.status-banner')).toContainText('타겟팅');
     await page.keyboard.press('Enter');
 
     await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
-    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '1');
+    expect(errors).toEqual([]);
   });
 
   test('examine (x), level map (Shift+X), and viewport have 0 turns and 0 horizontal overflow (#24)', async ({
