@@ -14,6 +14,8 @@ import {
   offsetCoord,
   resolveSkillAreaAndTargets,
 } from '../src/engine/index.ts';
+import { isKnownHazardTile } from '../src/application/session.ts';
+import type { GameEvent, ItemInstance } from '../src/engine/types.ts';
 
 export type PolicyName =
   | 'aggressive'
@@ -31,7 +33,35 @@ export interface RunMetric {
   readonly relicCollected: boolean;
   readonly level: number;
   readonly gold: number;
+  readonly visitedNodeIds: readonly string[];
+  readonly collectedSealCount: number;
+  readonly experience: PlaytestExperienceMetric;
   readonly deathCauseText?: string | undefined;
+}
+
+export interface PlaytestExperienceMetric {
+  readonly majorRewardOffers: number;
+  readonly uniqueRewardCandidates: number;
+  readonly repeatedUniqueRewardCandidates: number;
+  readonly ownedUniqueRewardCandidates: number;
+  readonly previouslyAcquiredUniqueRewardCandidates: number;
+  readonly equipmentPickedUp: number;
+  readonly equipmentRewarded: number;
+  readonly equipmentBought: number;
+  readonly equipmentEquipped: number;
+  readonly equippedItemTurns: number;
+  readonly uniqueEffectItemTurns: number;
+  readonly uniqueEffectAttackEvents: number;
+  readonly commonEquipmentAcquired: number;
+  readonly magicEquipmentAcquired: number;
+  readonly rareEquipmentAcquired: number;
+  readonly uniqueEquipmentAcquired: number;
+  readonly riskyEncounterOpportunities: number;
+  readonly riskyEncounterAccepted: number;
+  readonly shopsVisited: number;
+  readonly shopEquipmentOffers: number;
+  readonly shopPurchases: number;
+  readonly inventoryCleanupActions: number;
 }
 
 function scoreEquipmentUpgrade(
@@ -75,7 +105,397 @@ function scoreEquipmentUpgrade(
   );
 }
 
-function chooseActionForPolicy(
+function bestAffordableShopUpgrade(
+  observation: PlayerObservation,
+): NonNullable<PlayerObservation['visibleShop']>['stock'][number] | null {
+  const shop = observation.visibleShop;
+  if (
+    !shop ||
+    (!observation.unlimitedInventory && observation.player.inventory.length >= 12)
+  ) {
+    return null;
+  }
+  return (
+    shop.stock
+      .filter(
+        (stock) =>
+          !stock.sold &&
+          observation.gold >= stock.price &&
+          (stock.item.kind === 'weapon' || stock.item.kind === 'armor') &&
+          scoreEquipmentUpgrade(stock.item, observation) > 0,
+      )
+      .sort(
+        (left, right) =>
+          scoreEquipmentUpgrade(right.item, observation) -
+          scoreEquipmentUpgrade(left.item, observation),
+      )[0] ?? null
+  );
+}
+
+function hasUniqueEquipmentEffect(item: ItemInstance | null): boolean {
+  return Boolean(
+    item?.rarity === 'unique' &&
+      (item.onHitStatusId ||
+        (item.onKillHealHp ?? 0) > 0 ||
+        (item.onKillGainMana ?? 0) > 0 ||
+        (item.extraMeleeHit ?? 0) > 0 ||
+        (item.shootPierceCount ?? 0) > 0 ||
+        (item.aoeRadiusBonus ?? 0) > 0),
+  );
+}
+
+/**
+ * Counts experience observations and public GameEvents without reading game state.
+ * The recorder is per run so repeated offers and equipment ownership stay scoped to that run.
+ */
+export class PlaytestExperienceRecorder {
+  private readonly metrics = {
+    majorRewardOffers: 0,
+    uniqueRewardCandidates: 0,
+    repeatedUniqueRewardCandidates: 0,
+    ownedUniqueRewardCandidates: 0,
+    previouslyAcquiredUniqueRewardCandidates: 0,
+    equipmentPickedUp: 0,
+    equipmentRewarded: 0,
+    equipmentBought: 0,
+    equipmentEquipped: 0,
+    equippedItemTurns: 0,
+    uniqueEffectItemTurns: 0,
+    uniqueEffectAttackEvents: 0,
+    commonEquipmentAcquired: 0,
+    magicEquipmentAcquired: 0,
+    rareEquipmentAcquired: 0,
+    uniqueEquipmentAcquired: 0,
+    riskyEncounterOpportunities: 0,
+    riskyEncounterAccepted: 0,
+    shopsVisited: 0,
+    shopEquipmentOffers: 0,
+    shopPurchases: 0,
+    inventoryCleanupActions: 0,
+  };
+
+  private readonly knownItems = new Map<string, ItemInstance>();
+  private readonly acquiredUniqueDefs = new Set<string>();
+  private readonly presentedUniqueDefs = new Set<string>();
+  private readonly seenRewardOffers = new Set<string>();
+  private readonly seenEncounters = new Set<string>();
+  private readonly seenShops = new Set<string>();
+  private readonly seenShopEquipment = new Set<string>();
+  private readonly riskyChoicesByEncounter = new Map<string, ReadonlySet<string>>();
+  private previousTurn: number | null = null;
+  private previousEquippedIds: readonly string[] = [];
+  private previousUniqueEffectItemCount = 0;
+
+  public record(
+    observation: PlayerObservation,
+    events: readonly GameEvent[] = [],
+  ): void {
+    this.rememberObservedItems(observation);
+    this.recordEquippedTurns(observation);
+    this.recordRewardOffer(observation);
+    this.recordEncounterOpportunity(observation);
+    this.recordShopObservation(observation);
+    this.recordEvents(observation, events);
+  }
+
+  public result(): PlaytestExperienceMetric {
+    return { ...this.metrics };
+  }
+
+  private rememberObservedItems(observation: PlayerObservation): void {
+    const ownedItems = [
+      observation.player.equippedWeapon,
+      observation.player.equippedArmor,
+      ...observation.player.inventory,
+    ].filter((item): item is ItemInstance => item !== null);
+    const visibleItems = [
+      ...observation.itemsHere,
+      ...observation.visibleGroundItems.map((ground) => ground.item),
+      ...(observation.pendingBossReward?.choices ?? []),
+      ...(observation.shopHere?.stock.map((stock) => stock.item) ?? []),
+      ...(observation.visibleShop?.stock.map((stock) => stock.item) ?? []),
+    ];
+    for (const item of [...ownedItems, ...visibleItems]) {
+      this.knownItems.set(item.id, item);
+    }
+    for (const item of ownedItems) {
+      if (item.rarity === 'unique') this.acquiredUniqueDefs.add(item.defId);
+    }
+  }
+
+  private recordEquippedTurns(observation: PlayerObservation): void {
+    if (this.previousTurn !== null) {
+      const elapsedTurns = Math.max(0, observation.turn - this.previousTurn);
+      this.metrics.equippedItemTurns += elapsedTurns * this.previousEquippedIds.length;
+      this.metrics.uniqueEffectItemTurns +=
+        elapsedTurns * this.previousUniqueEffectItemCount;
+    }
+    this.previousTurn = observation.turn;
+    this.previousEquippedIds = [
+      observation.player.equippedWeapon?.id,
+      observation.player.equippedArmor?.id,
+    ].filter((id): id is string => id !== undefined);
+    this.previousUniqueEffectItemCount = [
+      observation.player.equippedWeapon,
+      observation.player.equippedArmor,
+    ].filter(hasUniqueEquipmentEffect).length;
+  }
+
+  private recordRewardOffer(observation: PlayerObservation): void {
+    const reward = observation.pendingBossReward;
+    if (!reward) return;
+    const offerKey = `${reward.bossId}:${reward.choices.map((item) => item.id).sort().join('|')}`;
+    if (this.seenRewardOffers.has(offerKey)) return;
+    this.seenRewardOffers.add(offerKey);
+    this.metrics.majorRewardOffers += 1;
+
+    const ownedDefs = new Set(
+      [
+        observation.player.equippedWeapon,
+        observation.player.equippedArmor,
+        ...observation.player.inventory,
+      ]
+        .filter((item): item is ItemInstance => item !== null)
+        .map((item) => item.defId),
+    );
+    for (const item of reward.choices) {
+      if (item.rarity !== 'unique') continue;
+      this.metrics.uniqueRewardCandidates += 1;
+      if (this.presentedUniqueDefs.has(item.defId)) {
+        this.metrics.repeatedUniqueRewardCandidates += 1;
+      }
+      if (ownedDefs.has(item.defId)) {
+        this.metrics.ownedUniqueRewardCandidates += 1;
+      }
+      if (this.acquiredUniqueDefs.has(item.defId)) {
+        this.metrics.previouslyAcquiredUniqueRewardCandidates += 1;
+      }
+      this.presentedUniqueDefs.add(item.defId);
+    }
+  }
+
+  private recordEncounterOpportunity(observation: PlayerObservation): void {
+    const encounter = observation.encounterHere;
+    if (!encounter || this.seenEncounters.has(encounter.id)) return;
+    this.seenEncounters.add(encounter.id);
+    const riskyChoiceIds = new Set(
+      observation.encounterChoicesHere
+        .filter(
+          (choice) =>
+            choice.id !== 'ignore' &&
+            ((choice.hpCost ?? 0) > 0 ||
+              Boolean(choice.inflictStatusId) ||
+              Boolean(choice.spawnEnemyIds?.length)),
+        )
+        .map((choice) => choice.id),
+    );
+    if (riskyChoiceIds.size > 0) {
+      this.metrics.riskyEncounterOpportunities += 1;
+      this.riskyChoicesByEncounter.set(encounter.id, riskyChoiceIds);
+    }
+  }
+
+  private recordShopObservation(observation: PlayerObservation): void {
+    const shop = observation.shopHere ?? observation.visibleShop;
+    if (!shop) return;
+    const shopKey = `${observation.currentNodeId ?? 'linear'}:${observation.currentFloor}:${shop.id}`;
+    if (observation.shopHere && !this.seenShops.has(shopKey)) {
+      this.seenShops.add(shopKey);
+      this.metrics.shopsVisited += 1;
+    }
+    for (const stock of shop.stock) {
+      if (
+        stock.sold ||
+        (stock.item.kind !== 'weapon' && stock.item.kind !== 'armor')
+      ) {
+        continue;
+      }
+      const offerKey = `${shopKey}:${stock.item.id}`;
+      if (this.seenShopEquipment.has(offerKey)) continue;
+      this.seenShopEquipment.add(offerKey);
+      this.metrics.shopEquipmentOffers += 1;
+    }
+  }
+
+  private recordEvents(
+    observation: PlayerObservation,
+    events: readonly GameEvent[],
+  ): void {
+    for (const event of events) {
+      switch (event.type) {
+        case 'item_picked_up':
+          if (this.isEquipment(event.itemId)) {
+            this.metrics.equipmentPickedUp += 1;
+            this.recordEquipmentAcquisition(event.itemId);
+          }
+          break;
+        case 'boss_reward_claimed':
+          if (this.isEquipment(event.itemId)) {
+            this.metrics.equipmentRewarded += 1;
+            this.recordEquipmentAcquisition(event.itemId);
+          }
+          break;
+        case 'item_bought':
+          this.metrics.shopPurchases += 1;
+          if (this.isEquipment(event.itemId)) {
+            this.metrics.equipmentBought += 1;
+            this.recordEquipmentAcquisition(event.itemId);
+          }
+          break;
+        case 'item_equipped':
+          this.metrics.equipmentEquipped += 1;
+          break;
+        case 'attacked':
+          if (
+            event.attackerId === observation.player.id &&
+            (hasUniqueEquipmentEffect(observation.player.equippedWeapon) ||
+              hasUniqueEquipmentEffect(observation.player.equippedArmor))
+          ) {
+            this.metrics.uniqueEffectAttackEvents += 1;
+          }
+          break;
+        case 'item_dropped':
+        case 'item_sold':
+          this.metrics.inventoryCleanupActions += 1;
+          break;
+        case 'encounter_resolved':
+          if (this.riskyChoicesByEncounter.get(event.encounterId)?.has(event.choiceId)) {
+            this.metrics.riskyEncounterAccepted += 1;
+          }
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  private isEquipment(itemId: string): boolean {
+    const item = this.knownItems.get(itemId);
+    return item?.kind === 'weapon' || item?.kind === 'armor';
+  }
+
+  private recordEquipmentAcquisition(itemId: string): void {
+    const item = this.knownItems.get(itemId);
+    if (!item || (item.kind !== 'weapon' && item.kind !== 'armor')) return;
+    switch (item.rarity) {
+      case 'common':
+        this.metrics.commonEquipmentAcquired += 1;
+        break;
+      case 'magic':
+        this.metrics.magicEquipmentAcquired += 1;
+        break;
+      case 'rare':
+        this.metrics.rareEquipmentAcquired += 1;
+        break;
+      case 'unique':
+        this.metrics.uniqueEquipmentAcquired += 1;
+        this.acquiredUniqueDefs.add(item.defId);
+        break;
+    }
+  }
+}
+
+const SEVEN_CITADELS_LORDS_BY_NODE: Readonly<Record<string, string>> = {
+  sc_bone_2: 'sc_lord_bone',
+  sc_steel_2: 'sc_lord_steel',
+  sc_storm_2: 'sc_lord_storm',
+  sc_viper_2: 'sc_lord_viper',
+  sc_flame_2: 'sc_lord_flame',
+  sc_wraith_2: 'sc_lord_wraith',
+  sc_gold_2: 'sc_lord_gold',
+};
+
+function hasUndefeatedCitadelLord(observation: PlayerObservation): boolean {
+  if (observation.scenarioId !== 'seven_citadels') return false;
+  const lordId = observation.currentNodeId
+    ? SEVEN_CITADELS_LORDS_BY_NODE[observation.currentNodeId]
+    : undefined;
+  return Boolean(
+    lordId &&
+      !observation.defeatedBossIds.some(
+        (id) => id === lordId || id.endsWith(`-${lordId}`),
+      ),
+  );
+}
+
+function hasUnvisitedCitadelLordStage(observation: PlayerObservation): boolean {
+  const currentNodeId = observation.currentNodeId;
+  if (
+    observation.scenarioId !== 'seven_citadels' ||
+    !currentNodeId?.endsWith('_1')
+  ) {
+    return false;
+  }
+  const lordNodeId = `${currentNodeId.slice(0, -2)}_2`;
+  return !observation.visitedNodeIds.includes(lordNodeId);
+}
+
+function findUnvisitedCitadelLordPortal(
+  observation: PlayerObservation,
+): PlayerObservation['visiblePortals'][number] | null {
+  if (observation.scenarioId !== 'seven_citadels' || observation.isHub) {
+    return null;
+  }
+  return (
+    observation.visiblePortals.find(
+      (portal) =>
+        portal.targetNodeId.endsWith('_2') &&
+        !observation.visitedNodeIds.includes(portal.targetNodeId),
+    ) ?? null
+  );
+}
+
+function findKnownExplorationPath(
+  observation: PlayerObservation,
+): PlayerObservation['player']['pos'][] | null {
+  const start = observation.player.pos;
+  const queue: Array<{
+    readonly position: PlayerObservation['player']['pos'];
+    readonly path: PlayerObservation['player']['pos'][];
+  }> = [{ position: start, path: [] }];
+  const visited = new Set([`${start.x},${start.y}`]);
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const touchesUnknown = DIRECTIONS.some((direction) => {
+      const next = offsetCoord(current.position, direction);
+      return observation.tiles[next.y]?.[next.x] === 'unknown';
+    });
+    if (
+      touchesUnknown &&
+      (current.position.x !== start.x || current.position.y !== start.y)
+    ) {
+      return current.path;
+    }
+
+    for (const direction of DIRECTIONS) {
+      const next = offsetCoord(current.position, direction);
+      if (
+        next.x < 0 ||
+        next.x >= observation.mapWidth ||
+        next.y < 0 ||
+        next.y >= observation.mapHeight
+      ) {
+        continue;
+      }
+      const key = `${next.x},${next.y}`;
+      if (visited.has(key)) continue;
+      const tile = observation.tiles[next.y]?.[next.x];
+      if (!tile || tile === 'unknown' || tile === 'wall' || isKnownHazardTile(tile)) {
+        continue;
+      }
+      if (observation.visibleEnemies.some((enemy) => enemy.pos.x === next.x && enemy.pos.y === next.y)) {
+        continue;
+      }
+      visited.add(key);
+      queue.push({ position: next, path: [...current.path, next] });
+    }
+  }
+
+  return null;
+}
+
+export function chooseActionForPolicy(
   obs: PlayerObservation,
   policy: PolicyName,
   session: GameSession,
@@ -98,6 +518,44 @@ function chooseActionForPolicy(
     if (pickReward) {
       session.act({ type: 'claim_boss_reward', itemId: pickReward.id });
       return 'acted';
+    }
+  }
+
+  const hasHealingItem = obs.player.inventory.some(
+    (item) => item.kind === 'consumable' && (item.healAmount ?? 0) > 0,
+  );
+  const shopUpgrade = bestAffordableShopUpgrade(obs);
+  const healStock = obs.visibleShop?.stock.find(
+    (stock) =>
+      !stock.sold &&
+      stock.item.kind === 'consumable' &&
+      (stock.item.healAmount ?? 0) > 0 &&
+      obs.gold >= stock.price,
+  );
+  if (obs.isHub && !obs.visibleShop && !hasHealingItem) {
+    const exploration = session.autoExplore(15);
+    if (exploration.stepsTaken > 0) return 'auto_explore';
+  }
+  const shopPurchase = (!hasHealingItem ? healStock : undefined) ?? shopUpgrade;
+  if (obs.shopHere && shopPurchase && obs.visibleEnemies.length === 0) {
+    session.act({ type: 'buy_item', itemId: shopPurchase.item.id });
+    return 'acted';
+  }
+  if (
+    obs.visibleShop &&
+    !obs.shopHere &&
+    !hasHealingItem &&
+    healStock &&
+    obs.visibleEnemies.length === 0
+  ) {
+    const path = findKnownPath(obs, obs.visibleShop.pos);
+    const next = path?.[0];
+    if (next) {
+      const dir = directionBetween(obs.player.pos, next);
+      if (dir) {
+        session.act({ type: 'move', dir });
+        return 'acted';
+      }
     }
   }
 
@@ -197,25 +655,6 @@ function chooseActionForPolicy(
       type: 'claim_boss_reward',
       itemId: bestReward.id,
     });
-  }
-
-  // 안전 상점 위에서 치유 물약이 없으면 구매 (0턴)
-  if (obs.shopHere && obs.visibleEnemies.length === 0) {
-    const hasHeal = obs.player.inventory.some(
-      (i) => i.kind === 'consumable' && (i.healAmount ?? 0) > 0,
-    );
-    if (!hasHeal) {
-      const healStock = obs.shopHere.stock.find(
-        (s) =>
-          !s.sold &&
-          s.item.kind === 'consumable' &&
-          (s.item.healAmount ?? 0) > 0 &&
-          obs.gold >= s.price,
-      );
-      if (healStock) {
-        session.act({ type: 'buy_item', itemId: healStock.item.id });
-      }
-    }
   }
 
   // 가방에 현재 장착 장비보다 더 좋은 장비가 있으면 장착
@@ -352,6 +791,51 @@ function chooseActionForPolicy(
     }
   }
 
+  if (
+    obs.scenarioId === 'seven_citadels' &&
+    !obs.isHub &&
+    !hasUndefeatedCitadelLord(obs) &&
+    !hasUnvisitedCitadelLordStage(obs) &&
+    !findUnvisitedCitadelLordPortal(obs)
+  ) {
+    const hubPortal = obs.visiblePortals.find(
+      (portal) => portal.targetNodeId === 'sc_hub',
+    );
+    if (hubPortal && obs.portalHere?.id !== hubPortal.id) {
+      const path = findKnownPath(obs, hubPortal.pos);
+      const next = path?.[0];
+      if (next) {
+        const dir = directionBetween(obs.player.pos, next);
+        if (dir) {
+          session.act({ type: 'move', dir });
+          return 'acted';
+        }
+      }
+    }
+  }
+
+  // In Citadels, a known route to an undefeated lord takes priority over returning to the hub.
+  const lordPortal = findUnvisitedCitadelLordPortal(obs);
+  if (lordPortal) {
+    if (obs.portalHere?.id === lordPortal.id) {
+      session.act({
+        type: 'travel_portal',
+        portalId: lordPortal.id,
+        confirmOneWay: lordPortal.bidirectional ? undefined : true,
+      });
+      return 'acted';
+    }
+    const path = findKnownPath(obs, lordPortal.pos);
+    const next = path?.[0];
+    if (next) {
+      const dir = directionBetween(obs.player.pos, next);
+      if (dir) {
+        session.act({ type: 'move', dir });
+        return 'acted';
+      }
+    }
+  }
+
   // 포탈 위이고 관문 미봉인 시 이동 (방금 도착한 귀환 포탈로 즉시 되돌아가지 않도록 미방문 목적지 우선)
   if (obs.portalHere && !obs.gateSealed) {
     const p = obs.portalHere;
@@ -365,6 +849,9 @@ function chooseActionForPolicy(
     const shouldReturn =
       !isUnvisitedForward &&
       p.targetNodeId.includes('hub') &&
+      !hasUndefeatedCitadelLord(obs) &&
+      !hasUnvisitedCitadelLordStage(obs) &&
+      !findUnvisitedCitadelLordPortal(obs) &&
       !obs.visibleBoss &&
       obs.visibleEnemies.length === 0 &&
       (!hasUnexploredTiles || obs.collectedSeals.length > 0);
@@ -376,10 +863,28 @@ function chooseActionForPolicy(
       });
       return 'acted';
     }
+    if (
+      obs.scenarioId === 'seven_citadels' &&
+      (hasUndefeatedCitadelLord(obs) || hasUnvisitedCitadelLordStage(obs))
+    ) {
+      const path = findKnownExplorationPath(obs);
+      const next = path?.[0];
+      if (next) {
+        const dir = directionBetween(obs.player.pos, next);
+        if (dir) {
+          session.act({ type: 'move', dir });
+          return 'acted';
+        }
+      }
+    }
   }
 
   // 내려가는 계단 위이고 탐색 위주가 아니면 하강 (관문 봉인 시 제외)
-  if (obs.onStairs === 'down' && !obs.gateSealed) {
+  if (
+    obs.onStairs === 'down' &&
+    !obs.gateSealed &&
+    !(obs.scenarioId === 'seven_citadels' && obs.portalHere)
+  ) {
     session.act({ type: 'descend' });
     return 'acted';
   }
@@ -393,6 +898,12 @@ function chooseActionForPolicy(
           t === 'stairs_down' ||
           (t === 'stairs_exit' && (!obs.relicRequired || obs.relicCollected))
         ) {
+          if (
+            obs.scenarioId === 'seven_citadels' &&
+            obs.visiblePortals.some((portal) => portal.pos.x === x && portal.pos.y === y)
+          ) {
+            continue;
+          }
           const path = findKnownPath(obs, { x, y });
           const next = path?.[0];
           if (next) {
@@ -413,7 +924,7 @@ function chooseActionForPolicy(
   return 'acted';
 }
 
-/** 단일 시드, 직업, 정책으로 헤드리스 플레이테스트를 실행합니다 (오직 PlayerObservation 사용). */
+/** 단일 시드, 직업, 정책으로 헤드리스 플레이테스트를 실행합니다. 정책은 PlayerObservation으로만 결정합니다. */
 export function simulateRun(
   seed: string,
   classId: string,
@@ -424,16 +935,25 @@ export function simulateRun(
 ): RunMetric {
   const content = contentPack ?? getNodeContentPack();
   const session = new GameSession(seed, content, undefined, scenarioId, classId);
+  const experience = new PlaytestExperienceRecorder();
+  let eventCursor = 0;
   let maxFloorReached = 1;
 
   for (let step = 0; step < maxSteps; step += 1) {
     const obs = session.observe();
+    const beforeActionEvents = session.getEvents(eventCursor);
+    experience.record(obs, beforeActionEvents.events);
+    eventCursor = beforeActionEvents.nextCursor;
     maxFloorReached = Math.max(maxFloorReached, obs.currentFloor);
     const res = chooseActionForPolicy(obs, policy, session);
+    const afterActionEvents = session.getEvents(eventCursor);
+    experience.record(session.observe(), afterActionEvents.events);
+    eventCursor = afterActionEvents.nextCursor;
     if (res === 'done') break;
   }
 
   const finalObs = session.observe();
+  experience.record(finalObs);
   return {
     seed,
     classId,
@@ -444,11 +964,51 @@ export function simulateRun(
     relicCollected: finalObs.relicCollected,
     level: finalObs.player.level,
     gold: finalObs.gold,
+    visitedNodeIds: finalObs.visitedNodeIds,
+    collectedSealCount: finalObs.collectedSeals.length,
+    experience: experience.result(),
     deathCauseText:
       finalObs.status === 'defeat'
         ? formatDeathCause(finalObs.deathCause)
         : undefined,
   };
+}
+
+function sumExperienceMetrics(
+  runs: readonly RunMetric[],
+): PlaytestExperienceMetric {
+  return runs.reduce(
+    (acc, run) => {
+      for (const key of Object.keys(acc) as (keyof PlaytestExperienceMetric)[]) {
+        acc[key] += run.experience[key];
+      }
+      return acc;
+    },
+    {
+      majorRewardOffers: 0,
+      uniqueRewardCandidates: 0,
+      repeatedUniqueRewardCandidates: 0,
+      ownedUniqueRewardCandidates: 0,
+      previouslyAcquiredUniqueRewardCandidates: 0,
+      equipmentPickedUp: 0,
+      equipmentRewarded: 0,
+      equipmentBought: 0,
+      equipmentEquipped: 0,
+      equippedItemTurns: 0,
+      uniqueEffectItemTurns: 0,
+      uniqueEffectAttackEvents: 0,
+      commonEquipmentAcquired: 0,
+      magicEquipmentAcquired: 0,
+      rareEquipmentAcquired: 0,
+      uniqueEquipmentAcquired: 0,
+      riskyEncounterOpportunities: 0,
+      riskyEncounterAccepted: 0,
+      shopsVisited: 0,
+      shopEquipmentOffers: 0,
+      shopPurchases: 0,
+      inventoryCleanupActions: 0,
+    },
+  );
 }
 
 function runBatchCli(): void {
@@ -483,6 +1043,7 @@ function runBatchCli(): void {
     'exploration_focused',
   ];
   const classes = ['warrior', 'ranger', 'pyromancer', 'rogue', 'paladin'];
+  const allResults: RunMetric[] = [];
 
   process.stdout.write(
     `[굴마실 헤드리스 정책 시뮬레이션] scenario=${scenarioId} | seeds=${seedCount} (${prefix}-1..${seedCount}) | maxSteps=${maxSteps}\n`,
@@ -492,6 +1053,7 @@ function runBatchCli(): void {
       const results = seeds.map((s) =>
         simulateRun(s, cls, pol, maxSteps, scenarioId),
       );
+      allResults.push(...results);
       const wins = results.filter((r) => r.status === 'victory').length;
       const defeats = results.filter((r) => r.status === 'defeat').length;
       const timeouts = results.filter((r) => r.status === 'playing').length;
@@ -507,11 +1069,27 @@ function runBatchCli(): void {
       const avgGold = Math.round(
         results.reduce((acc, r) => acc + r.gold, 0) / results.length,
       );
+      const experience = sumExperienceMetrics(results);
+      const uniqueVisitedNodes = new Set(results.flatMap((r) => r.visitedNodeIds)).size;
+      const maxCollectedSeals = Math.max(...results.map((r) => r.collectedSealCount));
       process.stdout.write(
         `- 직업=${cls.padEnd(10)} | 정책=${pol.padEnd(20)} | 승=${wins} 패=${defeats} 제한=${timeouts} | 평균턴=${avgTurns} | 평균층=${avgFloor} | Lv=${avgLv} | 골드=${avgGold}G\n`,
       );
+      process.stdout.write(
+        `  경험: 보상=${experience.majorRewardOffers} 고유반복=${experience.repeatedUniqueRewardCandidates}/${experience.uniqueRewardCandidates} 소유중복=${experience.ownedUniqueRewardCandidates} 기획득중복=${experience.previouslyAcquiredUniqueRewardCandidates} 장비(줍기/보상/구매/장착)=${experience.equipmentPickedUp}/${experience.equipmentRewarded}/${experience.equipmentBought}/${experience.equipmentEquipped} 희귀도(C/M/R/U)=${experience.commonEquipmentAcquired}/${experience.magicEquipmentAcquired}/${experience.rareEquipmentAcquired}/${experience.uniqueEquipmentAcquired} 장착아이템턴=${experience.equippedItemTurns} 고유효과턴/공격=${experience.uniqueEffectItemTurns}/${experience.uniqueEffectAttackEvents} 위험선택=${experience.riskyEncounterAccepted}/${experience.riskyEncounterOpportunities} 상점=${experience.shopsVisited} 장비진열=${experience.shopEquipmentOffers} 구매=${experience.shopPurchases} 정리=${experience.inventoryCleanupActions} 방문노드=${uniqueVisitedNodes} 인장최대=${maxCollectedSeals}\n`,
+      );
     }
   }
+  const totalExperience = sumExperienceMetrics(allResults);
+  const totalWins = allResults.filter((run) => run.status === 'victory').length;
+  const totalDefeats = allResults.filter((run) => run.status === 'defeat').length;
+  const totalLimited = allResults.filter((run) => run.status === 'playing').length;
+  process.stdout.write(
+    `[실행 결과 총계] 승=${totalWins}/${allResults.length} 패=${totalDefeats}/${allResults.length} 제한=${totalLimited}/${allResults.length}\n`,
+  );
+  process.stdout.write(
+    `[경험 지표 총계] 보상=${totalExperience.majorRewardOffers} 고유반복=${totalExperience.repeatedUniqueRewardCandidates}/${totalExperience.uniqueRewardCandidates} 소유중복=${totalExperience.ownedUniqueRewardCandidates} 기획득중복=${totalExperience.previouslyAcquiredUniqueRewardCandidates} 장비획득(C/M/R/U)=${totalExperience.commonEquipmentAcquired}/${totalExperience.magicEquipmentAcquired}/${totalExperience.rareEquipmentAcquired}/${totalExperience.uniqueEquipmentAcquired} 장비(줍기/보상/구매/장착)=${totalExperience.equipmentPickedUp}/${totalExperience.equipmentRewarded}/${totalExperience.equipmentBought}/${totalExperience.equipmentEquipped} 장착아이템턴=${totalExperience.equippedItemTurns} 고유효과턴/공격=${totalExperience.uniqueEffectItemTurns}/${totalExperience.uniqueEffectAttackEvents} 위험선택=${totalExperience.riskyEncounterAccepted}/${totalExperience.riskyEncounterOpportunities} 상점=${totalExperience.shopsVisited} 장비진열=${totalExperience.shopEquipmentOffers} 구매=${totalExperience.shopPurchases} 정리=${totalExperience.inventoryCleanupActions}\n`,
+  );
 }
 
 const isEntryPoint =
