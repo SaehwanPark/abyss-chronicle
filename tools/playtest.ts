@@ -4,6 +4,7 @@ import {
   type PlayerObservation,
 } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
+import type { ContentPack } from '../src/content/schema.ts';
 import {
   chebyshevDistance,
   compareEquipment,
@@ -333,8 +334,9 @@ export function simulateRun(
   policy: PolicyName,
   maxSteps = 300,
   scenarioId = 'crypt_relic',
+  contentPack?: ContentPack,
 ): RunMetric {
-  const content = getNodeContentPack();
+  const content = contentPack ?? getNodeContentPack();
   const session = new GameSession(seed, content, undefined, scenarioId, classId);
   let maxFloorReached = 1;
 
