@@ -423,6 +423,69 @@ items:
     minDepth: 99
     description: 방어 +3, 주문 위력 +4, 최대 MP +6.
 
+  # 잊힌 왕국 고유 장비
+  - id: fk_royal_greatsword
+    name: 왕가의 대검
+    kind: weapon
+    weaponType: melee
+    isUnique: true
+    meleePowerBonus: 6
+    strBonus: 2
+    maxHpBonus: 8
+    minDepth: 99
+    description: 근접 위력 +6, 힘 +2, 최대 HP +8.
+  - id: fk_silver_longbow
+    name: 은빛 장궁
+    kind: weapon
+    weaponType: bow
+    range: 6
+    isUnique: true
+    rangedPowerBonus: 6
+    dexBonus: 2
+    shootPierceCount: 1
+    minDepth: 99
+    description: 사거리 6, 원거리 위력 +6, 민첩 +2, 관통 +1.
+  - id: fk_cathedral_scepter
+    name: 대성당 홀
+    kind: weapon
+    weaponType: staff
+    isUnique: true
+    spellPowerBonus: 6
+    intBonus: 2
+    onKillGainMana: 3
+    minDepth: 99
+    description: 주문 위력 +6, 지능 +2, 처치 시 MP +3.
+  - id: fk_royal_guard_mail
+    name: 왕실 근위 갑옷
+    kind: armor
+    armorWeight: heavy
+    isUnique: true
+    defenseBonus: 6
+    maxHpBonus: 10
+    fireResist: 2
+    minDepth: 99
+    description: 방어 +6, 최대 HP +10, 화염 저항 +2(중갑).
+  - id: fk_garden_cloak
+    name: 정원사의 망토
+    kind: armor
+    armorWeight: light
+    isUnique: true
+    defenseBonus: 4
+    poisonResist: 3
+    maxStaminaBonus: 4
+    minDepth: 99
+    description: 방어 +4, 독 저항 +3, 최대 STA +4.
+  - id: fk_kings_vestment
+    name: 타락한 왕의 예복
+    kind: armor
+    armorWeight: robe
+    isUnique: true
+    defenseBonus: 4
+    spellPowerBonus: 4
+    onKillHealHp: 3
+    minDepth: 99
+    description: 방어 +4, 주문 위력 +4, 처치 시 HP +3.
+
 affixes:
   - id: keen
     name: 예리한
