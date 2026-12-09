@@ -21,9 +21,11 @@ import {
   computeCombatDamage,
   computeDerivedResourceCaps,
   effectiveDefense,
+  equipEquipmentOnActor,
   getEffectiveSkillAoe,
   getPlayerShootRange,
   inferSkillDelivery,
+  isEquipmentItemInstance,
   isActorStunned,
   resolveKnockback,
   resolveSkillAreaAndTargets,
@@ -2426,38 +2428,19 @@ export function stepGame(
       return reject('item_not_found', '가방에서 해당 아이템을 찾을 수 없습니다.');
     }
     const item = player.inventory[idx]!;
-    if (item.kind !== 'weapon' && item.kind !== 'armor') {
+    if (!isEquipmentItemInstance(item)) {
       return reject('item_not_equippable', '장착할 수 없는 아이템입니다.');
     }
 
     const remainingInventory = player.inventory.filter((i) => i.id !== item.id);
-    let nextWeapon: ItemInstance | null = player.equippedWeapon;
-    let nextArmor: ItemInstance | null = player.equippedArmor;
     if (item.kind === 'weapon') {
-      if (nextWeapon) remainingInventory.push(nextWeapon);
-      nextWeapon = item;
+      if (player.equippedWeapon) remainingInventory.push(player.equippedWeapon);
     } else {
-      if (nextArmor) remainingInventory.push(nextArmor);
-      nextArmor = item;
+      if (player.equippedArmor) remainingInventory.push(player.equippedArmor);
     }
-
-    const caps = computeDerivedResourceCaps({
-      ...player,
-      equippedWeapon: nextWeapon,
-      equippedArmor: nextArmor,
-    });
-
     player = {
-      ...player,
-      maxHp: caps.maxHp,
-      hp: Math.min(caps.maxHp, player.hp),
-      maxMana: caps.maxMana,
-      mana: Math.min(caps.maxMana, player.mana),
-      maxStamina: caps.maxStamina,
-      stamina: Math.min(caps.maxStamina, player.stamina),
+      ...equipEquipmentOnActor(player, item),
       inventory: remainingInventory,
-      equippedWeapon: nextWeapon,
-      equippedArmor: nextArmor,
     };
     turnEvents.push({
       type: 'item_equipped',

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
-import { compareEquipment, RARITY_LABELS } from '../engine/index.ts';
+import { ItemPresentation } from './ItemPresentation.tsx';
 
 interface BossRewardModalProps {
   readonly observation: PlayerObservation;
@@ -21,6 +21,10 @@ export function BossRewardModal({
   }, []);
 
   if (!reward) return null;
+
+  const previewByItemId = new Map(
+    observation.equipmentPreviews.map((preview) => [preview.itemId, preview]),
+  );
 
   return (
     <div
@@ -46,30 +50,15 @@ export function BossRewardModal({
         </div>
 
         <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>
-          아래 고유 장비 중 하나를 선택해 가방에 획득하세요 (0턴).
+          아래 장비 중 하나를 선택해 가방에 획득하세요 (0턴).
         </p>
 
         <ul className="modal-item-list">
           {reward.choices.map((item) => {
-            const equipped =
-              item.kind === 'weapon'
-                ? observation.player.equippedWeapon
-                : item.kind === 'armor'
-                  ? observation.player.equippedArmor
-                  : null;
-            const cmp =
-              item.kind === 'weapon' || item.kind === 'armor'
-                ? compareEquipment(item, equipped)
-                : null;
             return (
               <li key={item.id} className="modal-item-row">
                 <div className="modal-item-main" style={{ justifyContent: 'space-between' }}>
-                  <div>
-                    <strong>{item.name}</strong>{' '}
-                    <span className="kind-badge">
-                      {RARITY_LABELS[item.rarity ?? 'unique']}
-                    </span>
-                  </div>
+                  <strong>{item.name}</strong>
                   <button
                     type="button"
                     disabled={observation.status !== 'playing'}
@@ -78,16 +67,11 @@ export function BossRewardModal({
                     선택 획득
                   </button>
                 </div>
-                <div className="muted" style={{ fontSize: '0.82rem' }}>
-                  {item.description}
-                  {cmp && (
-                    <>
-                      {' · '}
-                      공격 {cmp.attackDiff >= 0 ? `+${cmp.attackDiff}` : cmp.attackDiff}, 방어{' '}
-                      {cmp.defenseDiff >= 0 ? `+${cmp.defenseDiff}` : cmp.defenseDiff}
-                    </>
-                  )}
-                </div>
+                <ItemPresentation
+                  item={item}
+                  classId={observation.classId}
+                  preview={previewByItemId.get(item.id)}
+                />
               </li>
             );
           })}

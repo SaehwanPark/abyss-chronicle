@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
+import type { ItemInstance } from '../engine/index.ts';
 import {
-  compareEquipment,
-  RARITY_LABELS,
-  type ItemInstance,
-} from '../engine/index.ts';
+  getInventoryDisplayItems,
+  getInventoryShortcutLabel,
+  ItemPresentation,
+} from './ItemPresentation.tsx';
 
 interface InventoryModalProps {
   readonly observation: PlayerObservation;
@@ -13,51 +14,6 @@ interface InventoryModalProps {
   readonly onUseOrEquip: (item: ItemInstance) => void;
   readonly onDrop: (item: ItemInstance) => void;
   readonly onClose: () => void;
-}
-
-const KIND_LABELS: Record<ItemInstance['kind'], string> = {
-  consumable: '소모품',
-  weapon: '무기',
-  armor: '방어구',
-};
-
-function formatDelta(label: string, diff: number): string | null {
-  if (diff === 0) return null;
-  return `${label} ${diff > 0 ? `+${diff}` : diff}`;
-}
-
-function formatItemComparison(
-  item: ItemInstance,
-  observation: PlayerObservation,
-): string {
-  if (item.kind === 'weapon' || item.kind === 'armor') {
-    const equipped =
-      item.kind === 'weapon'
-        ? observation.player.equippedWeapon
-        : observation.player.equippedArmor;
-    const cmp = compareEquipment(item, equipped);
-    const diffs = [
-      formatDelta('근접위력', cmp.meleePowerDiff),
-      formatDelta('원거리위력', cmp.rangedPowerDiff),
-      formatDelta('주문위력', cmp.spellPowerDiff),
-      formatDelta('힘', cmp.strDiff),
-      formatDelta('민첩', cmp.dexDiff),
-      formatDelta('지능', cmp.intDiff),
-      formatDelta('방어', cmp.defenseDiff),
-      formatDelta('최대HP', cmp.maxHpDiff),
-      formatDelta('최대MP', cmp.maxManaDiff),
-      formatDelta('최대ST', cmp.maxStaminaDiff),
-      formatDelta('독저항', cmp.poisonResistDiff),
-      formatDelta('화염저항', cmp.fireResistDiff),
-      ...cmp.specialNotes,
-    ].filter((s): s is string => s !== null);
-    const cmpText = diffs.length > 0 ? diffs.join(', ') : '현재 장비와 동일';
-    return `${item.description} · 비교: ${cmpText}`;
-  }
-  if (item.healAmount && item.healAmount > 0) {
-    return `체력 +${item.healAmount} 회복`;
-  }
-  return item.description;
 }
 
 export function InventoryModal({
@@ -71,8 +27,16 @@ export function InventoryModal({
   const modalCardRef = useRef<HTMLDivElement | null>(null);
   const selectedRowRef = useRef<HTMLLIElement | null>(null);
   const items = observation.player.inventory;
+  const displayItems = getInventoryDisplayItems(items);
+  const previewByItemId = new Map(
+    observation.equipmentPreviews.map((preview) => [preview.itemId, preview]),
+  );
+  const sections = [
+    { label: '소모품', items: displayItems.filter((item) => item.kind === 'consumable') },
+    { label: '장비', items: displayItems.filter((item) => item.kind !== 'consumable') },
+  ];
   const activeItem =
-    items.find((i) => i.id === selectedItemId) ?? items[0] ?? null;
+    displayItems.find((i) => i.id === selectedItemId) ?? displayItems[0] ?? null;
 
   useEffect(() => {
     modalCardRef.current?.focus();
@@ -98,7 +62,7 @@ export function InventoryModal({
       >
         <div className="modal-header">
           <h2 id="inventory-modal-title">
-            가방 ({items.length}/{observation.unlimitedInventory ? '∞' : 12}) · [I / Esc 닫기]
+            가방 ({items.length}/{observation.unlimitedInventory ? '∞' : 12}) · a–l 빠른 선택 / ↑↓ 전체 탐색
           </h2>
           <button type="button" onClick={onClose}>
             닫기 (Esc)
@@ -124,60 +88,76 @@ export function InventoryModal({
           </div>
         </div>
 
-        {items.length === 0 ? (
-          <p className="muted" style={{ padding: '12px 0' }}>
+        {items.length === 0 && (
+          <p className="muted" style={{ padding: '8px 0' }}>
             가방이 비어 있습니다. 바닥의 아이템 위에서 [G] 키로 주울 수 있습니다.
           </p>
-        ) : (
-          <ul
-            className="modal-item-list"
-            role="listbox"
-            aria-label="가방 아이템"
-            aria-activedescendant={
-              activeItem ? `inventory-item-${activeItem.id}` : undefined
-            }
-          >
-            {items.map((item, idx) => {
-              const letter = String.fromCharCode(97 + idx);
-              const isSelected = activeItem?.id === item.id;
-              return (
-                <li
-                  key={item.id}
-                  id={`inventory-item-${item.id}`}
-                  ref={isSelected ? selectedRowRef : undefined}
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`modal-item-row ${isSelected ? 'selected' : ''}`}
-                  onClick={() => onSelectItem(item.id)}
-                  onDoubleClick={() => {
-                    if (observation.status === 'playing') {
-                      onUseOrEquip(item);
-                    }
-                  }}
-                >
-                  <div className="modal-item-main">
-                    <span className="slot-letter">[{letter}]</span>
-                    <strong>{item.name}</strong>
-                    {item.kind !== 'consumable' && (
-                      <span className="kind-badge">
-                        {RARITY_LABELS[item.rarity ?? 'common']}
-                      </span>
-                    )}
-                    <span className="kind-badge">{KIND_LABELS[item.kind]}</span>
-                  </div>
-                  <div className="muted" style={{ fontSize: '0.82rem' }}>
-                    {formatItemComparison(item, observation)}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
         )}
+        <ul
+          className="modal-item-list"
+          role="listbox"
+          aria-label="가방 아이템"
+          aria-activedescendant={
+            activeItem ? `inventory-item-${activeItem.id}` : undefined
+          }
+        >
+          {sections.flatMap((section) => [
+            <li
+              key={`${section.label}-heading`}
+              role="presentation"
+              className="item-section-heading"
+            >
+              <h3>{section.label} ({section.items.length})</h3>
+            </li>,
+            ...(section.items.length === 0
+              ? [
+                  <li
+                    key={`${section.label}-empty`}
+                    role="presentation"
+                    className="item-section-empty muted"
+                  >
+                    없음
+                  </li>,
+                ]
+              : section.items.map((item) => {
+                  const idx = displayItems.findIndex((candidate) => candidate.id === item.id);
+                  const shortcutLabel = getInventoryShortcutLabel(idx);
+                  const isSelected = activeItem?.id === item.id;
+                  return (
+                    <li
+                      key={item.id}
+                      id={`inventory-item-${item.id}`}
+                      ref={isSelected ? selectedRowRef : undefined}
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`modal-item-row ${isSelected ? 'selected' : ''}`}
+                      onClick={() => onSelectItem(item.id)}
+                    >
+                      <div className="modal-item-main">
+                        <span className="slot-letter">{shortcutLabel}</span>
+                        <strong>{item.name}</strong>
+                      </div>
+                      <ItemPresentation
+                        item={item}
+                        classId={observation.classId}
+                        preview={previewByItemId.get(item.id)}
+                        showDetails={false}
+                      />
+                    </li>
+                  );
+                })),
+          ])}
+        </ul>
 
         {activeItem && (
           <div className="modal-action-bar">
-            <div className="muted" style={{ fontSize: '0.82rem' }}>
-              {activeItem.description}
+            <div className="modal-action-details">
+              <strong>선택: {activeItem.name}</strong>
+              <ItemPresentation
+                item={activeItem}
+                classId={observation.classId}
+                preview={previewByItemId.get(activeItem.id)}
+              />
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button

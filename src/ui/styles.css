@@ -353,6 +353,20 @@ button.highlight-btn {
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
 }
 
+.inventory-modal,
+.shop-modal {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.inventory-modal {
+  max-width: 760px;
+}
+
+.shop-modal {
+  max-width: 980px;
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -511,6 +525,23 @@ button.highlight-btn {
   background: rgba(136, 192, 208, 0.14);
 }
 
+.item-section-heading {
+  list-style: none;
+  padding: 5px 2px 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.item-section-heading h3 {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.82rem;
+}
+
+.item-section-empty {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+
 .modal-item-main {
   display: flex;
   align-items: center;
@@ -530,6 +561,64 @@ button.highlight-btn {
   border-radius: 999px;
   background: #232a38;
   color: var(--muted);
+}
+
+.item-presentation {
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+.item-presentation-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 3px 0;
+}
+
+.item-presentation-summary {
+  margin: 3px 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.item-preview-details,
+.item-raw-details {
+  margin-top: 4px;
+  color: var(--text);
+}
+
+.item-preview-details > summary,
+.item-raw-details > summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.item-preview-details > summary:focus-visible,
+.item-raw-details > summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.item-preview-list {
+  margin: 5px 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.item-raw-details p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.modal-action-details {
+  flex: 1;
+  min-width: 0;
+  max-height: 240px;
+  overflow-y: auto;
 }
 
 .modal-action-bar {
@@ -687,6 +776,11 @@ button.highlight-btn {
   width: min(94vw, 820px);
 }
 
+.shop-modal {
+  max-width: 980px;
+  width: min(94vw, 980px);
+}
+
 .history-error-banner {
   padding: 8px 10px;
   margin-bottom: 10px;
@@ -776,6 +870,30 @@ button.highlight-btn {
   gap: 10px;
 }
 
+.shop-item-section + .shop-item-section {
+  margin-top: 10px;
+}
+
+.shop-item-section h4 {
+  margin: 7px 0 5px;
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+
+.shop-item-main {
+  justify-content: space-between;
+}
+
+.shop-item-main strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shop-item-main button {
+  flex: 0 0 auto;
+}
+
 .morgue-card {
   padding: 10px;
   border: 1px solid var(--border);
@@ -804,6 +922,30 @@ button.highlight-btn {
   flex-direction: column;
   gap: 3px;
   font-size: 0.81rem;
+}
+
+@media (max-width: 720px) {
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .inventory-modal,
+  .shop-modal {
+    padding: 12px;
+  }
+
+  .shop-modal .morgue-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .modal-action-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .modal-action-bar > div:last-child {
+    justify-content: flex-end;
+  }
 }
 
 .modal-footer-actions {

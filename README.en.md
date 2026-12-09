@@ -6,7 +6,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 **Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
-**Status: v1.4.0 (3-Campaign Expansion & Non-Linear Core Integration).** Features verified DCSS 32×32 CC0 tileset (52 PNGs), default 12-floor `deep_campaign` and short scenarios, plus three independent unlocked-from-start campaigns (**Golden Abyss** `golden_abyss` 20F, **Forgotten Kingdom** `forgotten_kingdom` 14-node branching/merging graph, **Seven Citadels** `seven_citadels` 17-node 4-of-7 seal conquest). Includes 5 classes, bow shoot (`T`), AoE targeting, encounter major reward candidates & unique gear effects, dungeon shops, run history (`combat-v2` with conquest tiers), and headless CLI/MCP/playtest tooling.
+**Status: v1.5.0 (Effective Equipment Preview & Inventory UX).** Equipment previews show the resulting stats, resources, and effects for the current character. Inventory and shop items are grouped into consumables and equipment, with the same item presentation used for boss rewards. The game also includes the verified 52-PNG DCSS 32×32 CC0 tileset, the default 12-floor `deep_campaign` and short scenarios, plus three independent campaigns (**Golden Abyss** `golden_abyss` 20F, **Forgotten Kingdom** `forgotten_kingdom` 14-node branching/merging graph, and **Seven Citadels** `seven_citadels` 17-node 4-of-7 seal conquest). It includes 5 classes, bow shoot (`T`), AoE targeting, major encounter rewards and unique gear effects, dungeon shops, run history, and headless CLI/MCP/playtest tooling.
 
 ## Build and Play
 

@@ -74,6 +74,7 @@ import { Minimap } from './Minimap.tsx';
 import { RunHistoryModal } from './RunHistoryModal.tsx';
 import { ShopModal } from './ShopModal.tsx';
 import { SkillModal } from './SkillModal.tsx';
+import { getInventoryDisplayItems } from './ItemPresentation.tsx';
 
 function createBrowserRunId(): string {
   if (
@@ -149,6 +150,10 @@ export function App() {
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeHelpBtnRef = useRef<HTMLButtonElement | null>(null);
   const wasHelpOpenRef = useRef(false);
+  const inventoryButtonRef = useRef<HTMLButtonElement | null>(null);
+  const shopButtonRef = useRef<HTMLButtonElement | null>(null);
+  const bossRewardButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousModeKindRef = useRef<InteractionMode['kind']>(mode.kind);
   const knownEntityKeysRef = useRef<Set<string>>(new Set());
   const nextLogIdRef = useRef(1);
   const [logMessages, setLogMessages] = useState<LogMessage[]>(() => [
@@ -283,6 +288,18 @@ export function App() {
     }
     wasHelpOpenRef.current = helpOpen;
   }, [helpOpen]);
+
+  useEffect(() => {
+    const previousModeKind = previousModeKindRef.current;
+    if (previousModeKind === 'inventory' && mode.kind !== 'inventory') {
+      inventoryButtonRef.current?.focus();
+    } else if (previousModeKind === 'shop' && mode.kind !== 'shop') {
+      shopButtonRef.current?.focus();
+    } else if (previousModeKind === 'boss_reward' && mode.kind !== 'boss_reward') {
+      (bossRewardButtonRef.current ?? inventoryButtonRef.current)?.focus();
+    }
+    previousModeKindRef.current = mode.kind;
+  }, [mode.kind]);
 
   const formatAutoStopMessage = useCallback(
     (
@@ -860,7 +877,7 @@ export function App() {
         case 'open_inventory':
           transitionMode({
             kind: 'inventory',
-            selectedItemId: observation.player.inventory[0]?.id,
+            selectedItemId: getInventoryDisplayItems(observation.player.inventory)[0]?.id,
           });
           break;
         case 'open_encounter':
@@ -900,7 +917,7 @@ export function App() {
           break;
         case 'modal_nav':
           if (mode.kind === 'inventory') {
-            const items = observation.player.inventory;
+            const items = getInventoryDisplayItems(observation.player.inventory);
             if (items.length === 0) break;
             const curIdx = Math.max(
               0,
@@ -956,7 +973,7 @@ export function App() {
           break;
         case 'modal_select_index':
           if (mode.kind === 'inventory') {
-            const item = observation.player.inventory[intent.index];
+            const item = getInventoryDisplayItems(observation.player.inventory)[intent.index];
             if (item) {
               transitionMode({ ...mode, selectedItemId: item.id });
             }
@@ -991,7 +1008,7 @@ export function App() {
           break;
         case 'modal_confirm':
           if (mode.kind === 'inventory') {
-            const items = observation.player.inventory;
+            const items = getInventoryDisplayItems(observation.player.inventory);
             const item =
               items.find((i) => i.id === mode.selectedItemId) ?? items[0];
             if (!item) {
@@ -1031,7 +1048,7 @@ export function App() {
           break;
         case 'modal_drop':
           if (mode.kind === 'inventory') {
-            const items = observation.player.inventory;
+            const items = getInventoryDisplayItems(observation.player.inventory);
             const item =
               items.find((i) => i.id === mode.selectedItemId) ?? items[0];
             if (item) {
@@ -1425,6 +1442,7 @@ export function App() {
               )}
               {observation.shopHere && (
                 <button
+                  ref={shopButtonRef}
                   type="button"
                   className="highlight-btn"
                   disabled={observation.status !== 'playing'}
@@ -1450,6 +1468,7 @@ export function App() {
               )}
               {observation.pendingBossReward && (
                 <button
+                  ref={bossRewardButtonRef}
                   type="button"
                   className="highlight-btn"
                   disabled={observation.status !== 'playing'}
@@ -1670,11 +1689,12 @@ export function App() {
 
           <div className="hud-card quick-panel-row">
             <button
+              ref={inventoryButtonRef}
               type="button"
               onClick={() =>
                 transitionMode({
                   kind: 'inventory',
-                  selectedItemId: observation.player.inventory[0]?.id,
+                  selectedItemId: getInventoryDisplayItems(observation.player.inventory)[0]?.id,
                 })
               }
             >
