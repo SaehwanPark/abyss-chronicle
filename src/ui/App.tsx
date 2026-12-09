@@ -13,7 +13,6 @@ import { getBrowserContentPack } from '../content/browserPack.ts';
 import {
   createEmptyHistoryStore,
   directionBetween,
-  getTopTenForGroup,
   resolveSkillAreaAndTargets,
   sameCoord,
   upsertRunRecord,
@@ -76,6 +75,7 @@ import {
 import { MessageHistoryModal } from './MessageHistoryModal.tsx';
 import { Minimap } from './Minimap.tsx';
 import { RunHistoryModal } from './RunHistoryModal.tsx';
+import { buildRunHistoryView } from './runHistoryView.ts';
 import { ShopModal } from './ShopModal.tsx';
 import { SkillModal } from './SkillModal.tsx';
 import { getInventoryDisplayItems } from './ItemPresentation.tsx';
@@ -128,6 +128,11 @@ export function App() {
   });
   const recordedRunIdsRef = useRef<Set<string>>(new Set());
   const [mode, setMode] = useState<InteractionMode>({ kind: 'play' });
+  const historyGroup = mode.kind === 'run_history' ? mode.rankingGroup : undefined;
+  const historyView = useMemo(
+    () => buildRunHistoryView(observation, historyStore.records, historyGroup),
+    [observation.scenarioId, observation.reforgeEnabled, observation.runSummary, historyStore.records, historyGroup],
+  );
   const [salvageConfirmationItemId, setSalvageConfirmationItemId] =
     useState<string | null>(null);
   const modeRef = useRef<InteractionMode>(mode);
@@ -993,21 +998,11 @@ export function App() {
               (curIdx + intent.delta + portals.length) % portals.length;
             transitionMode({ ...mode, selectedPortalId: portals[nextIdx]!.id });
           } else if (mode.kind === 'run_history') {
-            const topTen = getTopTenForGroup(
-              historyStore.records,
-              `${observation.scenarioId}:normal`,
-            );
-            const list = [...topTen];
-            if (
-              observation.runSummary &&
-              !list.some((r) => r.runId === observation.runSummary!.runId)
-            ) {
-              list.unshift(observation.runSummary);
-            }
+            const list = historyView.selectableRuns;
             if (list.length === 0) break;
             const curIdx = Math.max(
               0,
-              list.findIndex((r) => r.runId === mode.selectedRunId),
+              list.findIndex((r) => r.runId === (mode.selectedRunId ?? historyView.currentSummary?.runId)),
             );
             const nextIdx = (curIdx + intent.delta + list.length) % list.length;
             transitionMode({ ...mode, selectedRunId: list[nextIdx]!.runId });
@@ -1231,7 +1226,7 @@ export function App() {
     handleRest,
     dispatchAction,
     requestSalvage,
-    historyStore.records,
+    historyView,
   ]);
 
   const previewPath = useMemo(() => {
@@ -2014,6 +2009,10 @@ export function App() {
           observation={observation}
           historyStore={historyStore}
           historyError={historyError}
+          view={historyView}
+          onSelectRankingGroup={(rankingGroup) =>
+            transitionMode({ kind: 'run_history', rankingGroup })
+          }
           selectedRunId={mode.selectedRunId}
           showDetail={Boolean(mode.showDetail)}
           onSelectRunId={(runId) =>

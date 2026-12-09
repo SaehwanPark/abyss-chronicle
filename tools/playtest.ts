@@ -1087,7 +1087,7 @@ export function chooseActionForPolicy(
       }
     }
 
-    if (policy === 'exploration_focused' && obs.onStairs === 'down' && !obs.gateSealed) {
+    if (policy === 'exploration_focused' && obs.onStairs === 'down' && !obs.portalHere && !obs.gateSealed) {
       session.act({ type: 'descend' });
       return 'acted';
     }
@@ -1268,10 +1268,20 @@ export function chooseActionForPolicy(
   if (
     obs.onStairs === 'down' &&
     !obs.gateSealed &&
-    !(obs.scenarioId === 'seven_citadels' && obs.portalHere)
+    !obs.portalHere
   ) {
     session.act({ type: 'descend' });
     return 'acted';
+  }
+
+  // 이미 돌아온 곁길 입구를 일반 하행 계단처럼 다시 밟지 않는다.
+  if (obs.scenarioId === 'forgotten_kingdom' && !obs.gateSealed) {
+    const forward = obs.visiblePortals.find((portal) =>
+      !obs.visitedNodeIds.includes(portal.targetNodeId),
+    );
+    const next = forward && findKnownPath(obs, forward.pos)?.[0];
+    const dir = next && directionBetween(obs.player.pos, next);
+    if (dir && session.act({ type: 'move', dir }).ok) return 'acted';
   }
 
   // 알려진 내려가는 계단 찾기 (관문 봉인 시 제외)
@@ -1284,7 +1294,6 @@ export function chooseActionForPolicy(
           (t === 'stairs_exit' && (!obs.relicRequired || obs.relicCollected))
         ) {
           if (
-            obs.scenarioId === 'seven_citadels' &&
             obs.visiblePortals.some((portal) => portal.pos.x === x && portal.pos.y === y)
           ) {
             continue;
@@ -1305,6 +1314,23 @@ export function chooseActionForPolicy(
 
   const exp = session.autoExplore(15);
   if (exp.stepsTaken > 0) return 'auto_explore';
+  // 왕복 곁길은 막다른 구역이다. 탐색을 마쳤으면 알려진 귀환로로 돌아간다.
+  if (
+    obs.scenarioId === 'forgotten_kingdom' &&
+    (obs.currentNodeId === 'fk_sunken_temple' || obs.currentNodeId === 'fk_secret_vault') &&
+    obs.visibleEnemies.length === 0
+  ) {
+    const back = obs.visiblePortals.find(
+      (portal) => portal.bidirectional && obs.visitedNodeIds.includes(portal.targetNodeId),
+    );
+    if (back && obs.portalHere?.id === back.id) {
+      if (session.act({ type: 'travel_portal', portalId: back.id }).ok) return 'acted';
+    } else if (back) {
+      const next = findKnownPath(obs, back.pos)?.[0];
+      const dir = next && directionBetween(obs.player.pos, next);
+      if (dir && session.act({ type: 'move', dir }).ok) return 'acted';
+    }
+  }
   session.act({ type: 'wait' });
   return 'acted';
 }

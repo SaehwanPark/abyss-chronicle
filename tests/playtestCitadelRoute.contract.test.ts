@@ -2,6 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../tools/playtest.ts';
 
 describe('헤드리스 잊힌 왕국 분기', () => {
+  it('수몰 사원에서 복귀한 뒤 같은 입구로 반복해서 들어가지 않는다', () => {
+    const run = simulateRun(
+      'forgotten_kingdom-qa-p-holdout-2',
+      'warrior',
+      'aggressive',
+      1600,
+      'forgotten_kingdom',
+      undefined,
+      { firstRouteNodeId: 'fk_mine_1' },
+    );
+    expect(run.visitedNodeIds.slice(3, 6)).toEqual([
+      'fk_lake',
+      'fk_sunken_temple',
+      'fk_royal_gate',
+    ]);
+  });
+
   it.each(['fk_mine_1', 'fk_crypt_1'])('같은 시드에서 지정한 첫 분기 %s를 따른다', (firstRouteNodeId) => {
     const run = simulateRun(
       'forgotten_kingdom-qa-p-eval-1',
