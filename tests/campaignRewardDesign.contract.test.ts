@@ -242,6 +242,11 @@ describe('캠페인별 주요 보상 저작 계약', () => {
   });
 
   it('각 주요 공급 단계에서 다섯 직업 모두 선호 후보와 세 가지 선택지를 받는다', () => {
+    // 선택기는 플레이어 장비만 읽으므로 출처마다 던전을 새로 생성할 필요가 없다.
+    const players = new Map(classIds.map((classId) => [
+      classId,
+      createNewRun('campaign-reward-player', content, undefined, 'deep_campaign', classId).player,
+    ]));
     const assertSelection = (
       sourceId: string,
       stage: number,
@@ -249,13 +254,6 @@ describe('캠페인별 주요 보상 저작 계약', () => {
     ) => {
       const options = getMajorRewardOptions(sourceId);
       const isBoss = content.enemies.has(sourceId);
-      const player = createNewRun(
-        `campaign-reward-${sourceId}-${classId}`,
-        content,
-        undefined,
-        'deep_campaign',
-        classId,
-      ).player;
       const selected = selectMajorRewardCandidates({
         rng: createRng(`campaign-reward-${sourceId}-${classId}`),
         content,
@@ -264,7 +262,7 @@ describe('캠페인별 주요 보상 저작 계약', () => {
         count: 3,
         classId,
         idPrefix: `campaign-reward-${sourceId}-${classId}`,
-        player,
+        player: players.get(classId)!,
         rewardHistory: { acquired: [], presentedSignatures: [], declinedSignatures: [] },
         source: isBoss ? 'boss' : 'encounter',
       });

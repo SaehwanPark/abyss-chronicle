@@ -55,4 +55,4 @@ npm run qa:loot -- --scenario forgotten_kingdom --include-l0-content --seed-tag 
 
 ### 최종 검사
 
-`npm run typecheck`, `npm test`(41개 파일 190건), `npm run build`, `npm run test:e2e`(Chromium 29건)가 로컬에서 통과했다. Zod 순수성 주석과 번들 크기 경고는 기존과 동일한 종류였다. 별도 GitHub 릴리스 또는 태그는 발행하지 않았다.
+`npm run typecheck`, `npm test`(41개 파일 190건), `npm run build`, `npm run test:e2e`(Chromium 29건)가 로컬에서 통과했다. 첫 GitHub CI에서 기존 캠페인 보상 계약 한 건이 5초 제한을 넘겼다. 후보별 난수와 전체 검증은 유지하고, 선택기가 읽는 직업별 시작 플레이어를 한 번씩 생성해 비용을 줄였다. Zod 순수성 주석과 번들 크기 경고는 기존과 동일한 종류였다. 별도 GitHub 릴리스 또는 태그는 발행하지 않았다.
