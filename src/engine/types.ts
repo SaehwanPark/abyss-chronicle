@@ -131,6 +131,8 @@ export interface FloorEncounter {
   readonly description: string;
   readonly pos: Coord;
   readonly resolved: boolean;
+  readonly riskHint?: string | undefined;
+  readonly rewardCategory?: string | undefined;
 }
 
 /** 상태 이상 부여 출처 */
