@@ -5,6 +5,8 @@ import {
   createNewRun,
   createRng,
   deserializeSave,
+  effectiveMeleePower,
+  getItemBuyPrice,
   MAX_INVENTORY_SIZE,
   rollEquipmentInstance,
   serializeSave,
@@ -48,6 +50,41 @@ describe('Campaign D: 장비 인스턴스 · 랜덤 옵션 · 전리품 비교 �
       'rare',
     );
     expect(aRepeat.item).toEqual(a.item);
+  });
+
+  it('유형별 affix는 legacy attackBonus에 더해져 실제 위력·설명·가격·비교에 반영된다', () => {
+    const base = createNewRun('legacy-power-mix', content);
+    const swordDef = content.items.get('iron_sword')!;
+    const typedAffix = content.affixes.get('titan_prefix')!;
+    const typedOnlyContent = {
+      ...content,
+      affixes: new Map([[typedAffix.id, typedAffix]]),
+    };
+    const mixed = rollEquipmentInstance(
+      createRng('legacy-power-mix'),
+      typedOnlyContent,
+      swordDef,
+      2,
+      'mixed-iron-sword',
+      'rare',
+    ).item;
+
+    expect(mixed.attackBonus).toBe(4);
+    expect(mixed.meleePowerBonus).toBe(5);
+    expect(mixed.description).toContain('근접 위력 +5');
+    expect(getItemBuyPrice(mixed)).toBe(180);
+    expect(
+      compareEquipment(
+        mixed,
+        { ...mixed, attackBonus: 2, meleePowerBonus: undefined },
+      ).attackDiff,
+    ).toBe(3);
+
+    const legacyOnly = { ...mixed, meleePowerBonus: undefined };
+    expect(
+      effectiveMeleePower({ ...base.player, equippedWeapon: mixed }) -
+        effectiveMeleePower({ ...base.player, equippedWeapon: legacyOnly }),
+    ).toBe(1);
   });
 
   it('저장 및 불러오기 왕복 후에도 확정 옵션이 재추첨되지 않는다', () => {

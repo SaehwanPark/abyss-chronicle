@@ -171,6 +171,178 @@ describe('코어 C2: 주요 보상·고유 장비 효과·장기 성장 계약 (
     expect(claimed.state.player.inventory.some((i) => i.id === chosenId)).toBe(true);
   });
 
+  it('majorRewardOptions가 명시한 진행 단계와 희귀도를 실제 주요 보상에 적용한다', () => {
+    const raw = loadBaseRaw();
+    const doc = parse(raw.scenariosYaml) as {
+      version: number;
+      scenarios: Array<Record<string, unknown>>;
+      encounters: Array<Record<string, unknown>>;
+    };
+    const encounter = {
+      id: 'c2_major_reward_options',
+      name: '명시적 주요 보상',
+      description: '단계와 희귀도를 정의한 보상 풀입니다.',
+      targetFloor: 1,
+      choices: [
+        {
+          id: 'claim',
+          label: '보상을 선택한다',
+          hpCost: 0,
+          staminaCost: 0,
+          majorRewardOptions: [
+            { itemId: 'hunting_bow', rarity: 'rare', minStage: 1 },
+            { itemId: 'short_sword', rarity: 'magic', minStage: 1 },
+            { itemId: 'leather_armor', rarity: 'common', minStage: 1 },
+            { itemId: 'iron_sword', rarity: 'rare', minStage: 2 },
+          ],
+          rewardCount: 3,
+          xpReward: 0,
+        },
+      ],
+    };
+    const pack = buildContentPack({
+      ...raw,
+      scenariosYaml: stringify({
+        version: doc.version,
+        scenarios: [
+          ...doc.scenarios,
+          {
+            id: 'c2_major_reward_run',
+            name: '주요 보상 계약 검증',
+            description: '단계별 희귀도 fixture',
+            totalFloors: 2,
+            relicRequired: false,
+            relicFloor: 2,
+            relicName: '인장',
+            encounterIds: ['c2_major_reward_options'],
+          },
+        ],
+        encounters: [...doc.encounters, encounter],
+      }),
+    });
+
+    const run = createNewRun(
+      'c2-major-options-seed',
+      pack,
+      undefined,
+      'c2_major_reward_run',
+      'ranger',
+    );
+    const placed = run.floors[0]!.encounters.find(
+      (entry) => entry.defId === 'c2_major_reward_options',
+    )!;
+    const offered = stepGame(
+      { ...run, player: { ...run.player, pos: { ...placed.pos } } },
+      { type: 'interact', choiceId: 'claim' },
+      pack,
+    );
+    expect(offered.ok).toBe(true);
+    if (!offered.ok) throw new Error(offered.message);
+
+    const choices = offered.state.pendingBossReward?.choices ?? [];
+    expect(choices).toHaveLength(3);
+    expect(choices.map((item) => item.defId)).not.toContain('iron_sword');
+    expect(choices.find((item) => item.defId === 'hunting_bow')?.rarity).toBe('rare');
+    expect(choices.find((item) => item.defId === 'short_sword')?.rarity).toBe('magic');
+    expect(choices.find((item) => item.defId === 'leather_armor')?.rarity).toBe('common');
+    expect(choices.find((item) => item.defId === 'hunting_bow')?.affixIds?.length).toBeGreaterThan(0);
+    expect(choices.find((item) => item.defId === 'short_sword')?.affixIds?.length).toBeGreaterThan(0);
+  });
+
+  it('주요 보상 희귀도와 기본 아이템 진행 단계가 맞지 않는 정의를 거부한다', () => {
+    const raw = loadBaseRaw();
+    const doc = parse(raw.scenariosYaml) as {
+      version: number;
+      scenarios: Array<Record<string, unknown>>;
+      encounters: Array<Record<string, unknown>>;
+    };
+    const invalidEncounter = {
+      id: 'bad_major_reward_options',
+      name: '잘못된 주요 보상',
+      description: '기본 장비보다 앞선 보상 단계입니다.',
+      targetFloor: 1,
+      choices: [
+        {
+          id: 'claim',
+          label: '선택',
+          hpCost: 0,
+          staminaCost: 0,
+          majorRewardOptions: [
+            { itemId: 'iron_sword', rarity: 'rare', minStage: 1 },
+          ],
+          xpReward: 0,
+        },
+      ],
+    };
+
+    expect(() =>
+      buildContentPack({
+        ...raw,
+        scenariosYaml: stringify({
+          version: doc.version,
+          scenarios: doc.scenarios,
+          encounters: [...doc.encounters, invalidEncounter],
+        }),
+      }),
+    ).toThrow(ContentValidationError);
+  });
+
+  it('보스 majorRewardOptions도 지정한 희귀도와 단계로 옵션을 생성한다', () => {
+    const raw = loadBaseRaw();
+    const doc = parse(raw.enemiesYaml) as {
+      version: number;
+      enemies: Array<Record<string, unknown>>;
+    };
+    const guardian = doc.enemies.find((enemy) => enemy.id === 'crypt_guardian')!;
+    delete guardian.bossRewardIds;
+    guardian.majorRewardOptions = [
+      { itemId: 'short_sword', rarity: 'rare', minStage: 1 },
+    ];
+    const pack = buildContentPack({
+      ...raw,
+      enemiesYaml: stringify(doc),
+    });
+
+    const base = createNewRun('boss-major-option-seed', pack, undefined, 'crypt_relic', 'warrior');
+    const floor = base.floors[0]!;
+    const target = [
+      { x: base.player.pos.x, y: base.player.pos.y - 1 },
+      { x: base.player.pos.x + 1, y: base.player.pos.y },
+      { x: base.player.pos.x, y: base.player.pos.y + 1 },
+      { x: base.player.pos.x - 1, y: base.player.pos.y },
+    ].find((pos) => floor.map.tiles[pos.y]?.[pos.x] === 'floor');
+    expect(target).toBeDefined();
+    if (!target) return;
+
+    const boss = {
+      ...floor.enemies[0]!,
+      id: 'major-option-boss',
+      kind: 'crypt_guardian',
+      name: '납골당 파수꾼',
+      pos: target,
+      hp: 1,
+      maxHp: 1,
+      isBoss: true,
+      tier: 'boss' as const,
+    };
+    const state = {
+      ...base,
+      floors: [{ ...floor, enemies: [boss] }, ...base.floors.slice(1)],
+    };
+    const defeated = stepGame(
+      state,
+      { type: 'use_skill', skillId: 'cleave_strike', target },
+      pack,
+    );
+    expect(defeated.ok).toBe(true);
+    if (!defeated.ok) throw new Error(defeated.message);
+
+    const reward = defeated.state.pendingBossReward?.choices[0];
+    expect(reward?.defId).toBe('short_sword');
+    expect(reward?.rarity).toBe('rare');
+    expect(reward?.affixIds?.length).toBe(2);
+  });
+
   it('고유 장비 효과(근접 부가 타격·사격 관통·광역 반경 증가)가 프리뷰와 실행에서 동일하게 작동한다', () => {
     const raw = loadBaseRaw();
     const itemsDoc = parse(raw.itemsYaml) as {

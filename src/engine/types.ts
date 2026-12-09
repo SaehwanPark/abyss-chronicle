@@ -323,6 +323,8 @@ export interface FloorPortal {
 /** 층별 상태 */
 export interface FloorState {
   readonly depth: number;
+  /** Equipment eligibility and affix stage; graph campaigns may decouple it from map depth. */
+  readonly equipmentStage?: number | undefined;
   readonly biome: BiomeKind;
   readonly zoneId?: string | undefined;
   readonly zoneName?: string | undefined;

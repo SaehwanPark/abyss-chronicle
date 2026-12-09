@@ -13,6 +13,8 @@
 
 AGENTS와 관련 엔진·콘텐츠·헤드리스·브라우저 스킬 우선. 각 슬라이스에서 위험도에 비례한 계약 테스트, 타입 검사/빌드/실제 CLI/MCP, 필요한 브라우저 검사. 순수 함수 계약과 대표 통합 fixture 우선, 구현 세부 중복 테스트/커버리지 할당량 없음. 기존 tests/c2RewardsAndUniques.contract.test.ts, lootAffix, classesGear, combatModel, shopEconomy, phase 및 graph 캠페인 계약을 필요한 곳에 확장/리팩터. 실제 turn action/관찰/저장 경계 확인. 기존 scripts: npm run typecheck, npm test, npm run build, npm run test:e2e, npm run playtest, npm run mcp, npm run cli. 실제 CLI 옵션은 최신 구현/도움말 확인 후 명령 기록; 명령/성공 지어내지 않음.
 
+L2 계약(PR #114): 바닥 아이템은 고유 정의를 제외하고 `minDepth <= equipmentStage`로 제한한다. 상점 장비와 정예 장비 드롭은 비고유 무기/방어구 중 같은 조건을 만족하는 정의만 공급하고, affix도 같은 단계로 제한한다. 선형 깊이, 잊힌 왕국 노드 `depthLevel`, 일곱 성채 진입 시 잠근 `citadelStage`를 분리된 `FloorState.equipmentStage`로 저장해 재방문/저장 복원에서 유지한다. 새로운 주요 보상 `majorRewardOptions`는 희귀도와 `minStage`를 필수로 검증하고 인스턴스에 반영한다. legacy ID 배열 및 저장 아이템은 기존 의미를 보존한다.
+
 핵심 불변식: 프리뷰=실장착 직후, 반복 조회 무변화, 동일 버전/시드 재현, 깊이/단계 일치, 유효한 후보와 적합 fallback, 중복 서명 및 이력 보존, 1회 수령/분해/제작, 비용 실패 원자성, 비음수 경제, 보상 큐/재방문/로드, 위험 조우 지급과 예고, 저장 마이그레이션, UI/CLI/MCP 공통 명령 및 정보 경계. 다섯 직업/기존 모든 시나리오 회귀, 레벨업 완전 회복/기본 승리/유한 재출현 보존.
 
 ## 3. QA-P: 헤드리스 및 MCP 평가(기능적·경험적)

@@ -8,6 +8,7 @@ import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
 import { createRng, nextFloat, nextInt, pick, type RngState } from './rng.ts';
 import {
+  createMajorRewardInstance,
   createBaseItemInstance,
   getItemSellPrice,
   rollEquipmentInstance,
@@ -56,10 +57,11 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.4.0';
+export const ENGINE_VERSION = '1.4.1';
 export const SAVE_SCHEMA_VERSION = 6;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
+const ELITE_RARE_DROP_CHANCE = 0.35;
 
 function isInventoryFull(state: GameState, player: Actor): boolean {
   return !state.unlimitedInventory && player.inventory.length >= MAX_INVENTORY_SIZE;
@@ -73,6 +75,7 @@ function handleEnemyDefeated(
   dead: Actor,
   content: ContentPack,
   groundItems: GroundItem[],
+  equipmentStage: number,
   rng: RngState,
   pendingBossReward: PendingBossReward | undefined,
   turnEvents: GameEvent[],
@@ -85,15 +88,40 @@ function handleEnemyDefeated(
 
   if (isBossActor(dead) && !nextReward) {
     const def = content.enemies.get(dead.kind);
-    const rewardIds = def?.bossRewardIds ?? [];
     const choices: ItemInstance[] = [];
-    for (let i = 0; i < rewardIds.length && choices.length < 3; i += 1) {
-      const itemDef = content.items.get(rewardIds[i]!);
-      if (itemDef) {
-        choices.push(
-          createBaseItemInstance(itemDef, `boss-reward-${dead.id}-${itemDef.id}`),
-        );
-      }
+    const rewardOptions = def?.majorRewardOptions
+      ? def.majorRewardOptions.flatMap((option) => {
+          const itemDef = content.items.get(option.itemId);
+          if (
+            option.minStage > equipmentStage ||
+            !itemDef ||
+            (!itemDef.isUnique && itemDef.minDepth > equipmentStage)
+          ) {
+            return [];
+          }
+          return [{ def: itemDef, rarity: option.rarity }];
+        })
+      : (def?.bossRewardIds ?? []).flatMap((itemId) => {
+          const itemDef = content.items.get(itemId);
+          if (!itemDef) return [];
+          return [
+            {
+              def: itemDef,
+              rarity: itemDef.isUnique ? 'unique' as const : 'common' as const,
+            },
+          ];
+        });
+    for (const option of rewardOptions.slice(0, 3)) {
+      const reward = createMajorRewardInstance(
+        nextRng,
+        content,
+        option.def,
+        equipmentStage,
+        `boss-reward-${dead.id}-${option.def.id}`,
+        option.rarity,
+      );
+      nextRng = reward.nextRng;
+      choices.push(reward.item);
     }
     if (choices.length > 0) {
       nextReward = {
@@ -109,7 +137,10 @@ function handleEnemyDefeated(
     }
   } else if (dead.eliteTrait && !dead.isSummoned && !dead.isRespawned) {
     const gearDefs = [...content.items.values()].filter(
-      (i) => (i.kind === 'weapon' || i.kind === 'armor') && !i.isUnique,
+      (i) =>
+        (i.kind === 'weapon' || i.kind === 'armor') &&
+        !i.isUnique &&
+        i.minDepth <= equipmentStage,
     );
     if (gearDefs.length > 0) {
       const idxRoll = nextFloat(nextRng);
@@ -122,9 +153,9 @@ function handleEnemyDefeated(
         nextRng,
         content,
         pickedDef,
-        dead.level,
+        equipmentStage,
         `elite-drop-${dead.id}`,
-        rarityRoll.value < 0.35 ? 'rare' : 'magic',
+        rarityRoll.value < ELITE_RARE_DROP_CHANCE ? 'rare' : 'magic',
       );
       nextRng = rolled.nextRng;
       groundItems.push({ item: rolled.item, pos: dead.pos });
@@ -154,6 +185,7 @@ function resolvePlayerEnemyKill(ctx: {
   pendingBossReward: PendingBossReward | undefined;
   content: ContentPack;
   classId: string;
+  equipmentStage: number;
   scenarioId?: string | undefined;
   turnEvents: GameEvent[];
 }): {
@@ -175,6 +207,7 @@ function resolvePlayerEnemyKill(ctx: {
     dead,
     content,
     groundItems,
+    ctx.equipmentStage,
     ctx.rng,
     ctx.pendingBossReward,
     turnEvents,
@@ -281,6 +314,12 @@ export function getCurrentFloorState(state: GameState): FloorState {
     throw new Error(`Invalid floor index: ${state.currentFloor}`);
   }
   return floor;
+}
+
+function getEquipmentStage(floor: FloorState): number {
+  if (floor.equipmentStage !== undefined) return floor.equipmentStage;
+  if (floor.citadelId) return floor.citadelStage ?? floor.depth;
+  return floor.depth;
 }
 
 function replaceCurrentFloor(
@@ -405,6 +444,7 @@ function buildGraphNodeFloor(params: {
     node.mapWidth,
     node.mapHeight,
     {
+      equipmentStage: node.citadelId ? stage : node.depthLevel,
       targetRooms: node.targetRooms,
       roomSizeRange: node.roomSizeRange,
       enemyBudget: node.isHub ? 0 : (node.enemyBudget ?? 10),
@@ -535,6 +575,7 @@ function buildGraphNodeFloor(params: {
 
   return {
     depth: node.depthLevel,
+    equipmentStage: node.citadelId ? stage : node.depthLevel,
     biome: node.biome,
     zoneId: node.id,
     zoneName: node.name,
@@ -888,6 +929,7 @@ function runEnemyTurns(
         enemy,
         content,
         groundItems,
+        getEquipmentStage(floor),
         rng,
         pendingBossReward,
         turnEvents,
@@ -1299,6 +1341,7 @@ function runEnemyTurns(
           movedEnemy,
           content,
           groundItems,
+          getEquipmentStage(floor),
           rng,
           pendingBossReward,
           turnEvents,
@@ -2287,11 +2330,17 @@ export function stepGame(
           spawnIdx += 1;
         }
       }
-      if (choice.rewardPoolIds && choice.rewardPoolIds.length > 0 && !pendingBossReward) {
+      if (
+        !pendingBossReward &&
+        ((choice.rewardPoolIds?.length ?? 0) > 0 ||
+          (choice.majorRewardOptions?.length ?? 0) > 0)
+      ) {
         const rewardSelection = selectMajorRewardCandidates({
           rng,
           content,
           poolIds: choice.rewardPoolIds,
+          majorRewardOptions: choice.majorRewardOptions,
+          progressionStage: getEquipmentStage(floor),
           count: choice.rewardCount ?? 3,
           classId: state.classId,
           idPrefix: `enc-reward-${enc.id}-${state.turn}`,
@@ -2644,6 +2693,7 @@ export function stepGame(
           pendingBossReward,
           content,
           classId: state.classId,
+          equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
           turnEvents,
         });
@@ -2721,6 +2771,7 @@ export function stepGame(
           pendingBossReward,
           content,
           classId: state.classId,
+          equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
           turnEvents,
         });
@@ -2774,6 +2825,7 @@ export function stepGame(
           pendingBossReward,
           content,
           classId: state.classId,
+          equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
           turnEvents,
         });
@@ -2816,6 +2868,7 @@ export function stepGame(
               pendingBossReward,
               content,
               classId: state.classId,
+              equipmentStage: getEquipmentStage(floor),
               scenarioId: state.scenarioId,
               turnEvents,
             });
