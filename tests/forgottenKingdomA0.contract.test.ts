@@ -32,6 +32,7 @@ describe('잊힌 왕국 A0 대표 분기·합류·곁길 계약 (#80)', () => {
     expect(inMine.ok).toBe(true);
     if (!inMine.ok) throw new Error(inMine.message);
     expect(inMine.state.floors[1]!.nodeId).toBe('a0_mine');
+    expect(inMine.state.floors[1]!.equipmentStage).toBe(inMine.state.floors[1]!.depth);
     expect(inMine.state.floors[1]!.enemies.some((e) => ['goblin', 'goblin_archer', 'orc'].includes(e.kind))).toBe(true);
 
     // 곁길(침수된 사원) 왕복 및 상태 보존 확인
@@ -45,6 +46,7 @@ describe('잊힌 왕국 A0 대표 분기·합류·곁길 계약 (#80)', () => {
     expect(inTemple.ok).toBe(true);
     if (!inTemple.ok) throw new Error(inTemple.message);
     expect(inTemple.state.floors[2]!.nodeId).toBe('a0_side_temple');
+    expect(inTemple.state.floors[2]!.equipmentStage).toBe(inTemple.state.floors[2]!.depth);
 
     const backMinePortal = inTemple.state.floors[2]!.portals!.find((p) => p.targetNodeId === 'a0_mine')!;
     const backMine = stepGame(
@@ -66,6 +68,7 @@ describe('잊힌 왕국 A0 대표 분기·합류·곁길 계약 (#80)', () => {
     expect(inGate.ok).toBe(true);
     if (!inGate.ok) throw new Error(inGate.message);
     expect(inGate.state.floors[3]!.nodeId).toBe('a0_gate');
+    expect(inGate.state.floors[3]!.equipmentStage).toBe(inGate.state.floors[3]!.depth);
 
     // 경로 2: 입구 -> 묘지 -> 관문(합류) + 다른 적/보상 구성 확인
     const sessionCrypt = new GameSession('a0-crypt-1', pack, undefined, FORGOTTEN_KINGDOM_A0_SCENARIO_ID, 'pyromancer');

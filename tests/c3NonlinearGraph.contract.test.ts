@@ -228,6 +228,58 @@ describe('코어 C3: 비선형 공간 연결·진행 조건·저장 및 기록 �
     expect(sC1.ok).toBe(true);
     if (!sC1.ok) throw new Error(sC1.message);
     expect(sC1.state.citadelStages?.citadel_1).toBe(1);
+    expect(sC1.state.floors[1]!.depth).toBe(2);
+    expect(sC1.state.floors[1]!.equipmentStage).toBe(1);
+    for (const groundItem of sC1.state.floors[1]!.groundItems) {
+      const item = pack.items.get(groundItem.item.defId)!;
+      expect(item.isUnique).not.toBe(true);
+      expect(item.minDepth).toBeLessThanOrEqual(1);
+    }
+
+    const citadelFloor = sC1.state.floors[1]!;
+    const adjacent = [
+      { x: sC1.state.player.pos.x, y: sC1.state.player.pos.y - 1 },
+      { x: sC1.state.player.pos.x + 1, y: sC1.state.player.pos.y },
+      { x: sC1.state.player.pos.x, y: sC1.state.player.pos.y + 1 },
+      { x: sC1.state.player.pos.x - 1, y: sC1.state.player.pos.y },
+    ].find((pos) => citadelFloor.map.tiles[pos.y]?.[pos.x] === 'floor');
+    expect(adjacent).toBeDefined();
+    if (!adjacent) return;
+    const legacyElite = {
+      ...citadelFloor.enemies[0]!,
+      id: 'legacy-citadel-elite',
+      pos: adjacent,
+      hp: 1,
+      maxHp: 1,
+      level: 1,
+      isBoss: false,
+      tier: 'elite' as const,
+      eliteTrait: 'berserk' as const,
+    };
+    const oldSaveState = {
+      ...sC1.state,
+      floors: sC1.state.floors.map((floor, index) =>
+        index === 1
+          ? { ...floor, equipmentStage: undefined, enemies: [legacyElite] }
+          : floor,
+      ),
+    };
+    const restoredOldSave = deserializeSave(serializeSave(oldSaveState));
+    expect(restoredOldSave.ok).toBe(true);
+    if (!restoredOldSave.ok) throw new Error(restoredOldSave.message);
+    expect(restoredOldSave.state.floors[1]!.equipmentStage).toBeUndefined();
+    const legacyDrop = stepGame(
+      restoredOldSave.state,
+      { type: 'use_skill', skillId: 'cleave_strike', target: adjacent },
+      pack,
+    );
+    expect(legacyDrop.ok).toBe(true);
+    if (!legacyDrop.ok) throw new Error(legacyDrop.message);
+    const droppedItem = legacyDrop.state.floors[1]!.groundItems.find(
+      (groundItem) => groundItem.item.id === 'elite-drop-legacy-citadel-elite',
+    )?.item;
+    expect(droppedItem).toBeDefined();
+    expect(pack.items.get(droppedItem!.defId)?.minDepth).toBeLessThanOrEqual(1);
 
     // 성채 1에 인장 1개 보유 상태로 성채 2 진입 시뮬레이션
     const backPortal = sC1.state.floors[1]!.portals!.find((p) => p.targetNodeId === 'hub')!;
@@ -250,6 +302,8 @@ describe('코어 C3: 비선형 공간 연결·진행 조건·저장 및 기록 �
     if (!sC2.ok) throw new Error(sC2.message);
     expect(sC2.state.citadelStages?.citadel_2).toBe(2);
     expect(sC2.state.citadelStages?.citadel_1).toBe(1);
+    expect(sC2.state.floors[2]!.depth).toBe(2);
+    expect(sC2.state.floors[2]!.equipmentStage).toBe(2);
 
     // 저장/복원 정합성 확인
     const saved = serializeSave(sC2.state);
@@ -258,6 +312,8 @@ describe('코어 C3: 비선형 공간 연결·진행 조건·저장 및 기록 �
     if (!loaded.ok) throw new Error(loaded.message);
     expect(loaded.state.citadelStages).toEqual({ citadel_1: 1, citadel_2: 2 });
     expect(loaded.state.collectedSeals).toEqual(['seal_1']);
+    expect(loaded.state.floors[1]!.equipmentStage).toBe(1);
+    expect(loaded.state.floors[2]!.equipmentStage).toBe(2);
 
     // 기록(RunRecord) 생성 확인
     const victoryState = {

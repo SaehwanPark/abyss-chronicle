@@ -136,6 +136,7 @@ export interface GeneratedFloor {
 }
 
 export interface FloorGenProfile {
+  readonly equipmentStage?: number | undefined;
   readonly targetRooms?: number | undefined;
   readonly roomSizeRange?: readonly [number, number] | undefined;
   readonly enemyBudget?: number | undefined;
@@ -541,8 +542,9 @@ function generateFloorAttempt(
   }
 
   // 아이템 스폰
+  const equipmentStage = profile?.equipmentStage ?? depth;
   const eligibleItems = [...content.items.values()].filter(
-    (item) => item.minDepth <= depth,
+    (item) => !item.isUnique && item.minDepth <= equipmentStage,
   );
   const groundItems: GroundItem[] = [];
   const maxItems = 3;
@@ -569,7 +571,7 @@ function generateFloorAttempt(
       rng,
       content,
       def,
-      depth,
+      equipmentStage,
       `f${depth}-item-${groundItems.length + 1}`,
     );
     rng = rolled.nextRng;
@@ -792,7 +794,10 @@ function generateFloorAttempt(
         stock.push({ item, price: getItemBuyPrice(item), sold: false });
       }
       const nonUniqueGear = [...content.items.values()].filter(
-        (i) => (i.kind === 'weapon' || i.kind === 'armor') && !i.isUnique && i.minDepth <= depth,
+        (i) =>
+          (i.kind === 'weapon' || i.kind === 'armor') &&
+          !i.isUnique &&
+          i.minDepth <= equipmentStage,
       );
       const meleePool = nonUniqueGear.filter(
         (i) => i.kind === 'weapon' && (i.weaponType === 'melee' || i.weaponType === 'dagger' || !i.weaponType),
@@ -811,7 +816,7 @@ function generateFloorAttempt(
           rng,
           content,
           gPick.value,
-          depth,
+          equipmentStage,
           `f${depth}-shop-gear-${gearIdx}`,
         );
         rng = rolled.nextRng;

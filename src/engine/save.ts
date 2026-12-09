@@ -237,6 +237,7 @@ const FloorShopSchema = z.object({
 
 const FloorStateSchema = z.object({
   depth: z.number().int().min(1),
+  equipmentStage: z.number().int().min(1).optional(),
   biome: z.enum(['crypt', 'fungal_cavern', 'obsidian_sanctum']),
   zoneId: z.string().optional(),
   zoneName: z.string().optional(),

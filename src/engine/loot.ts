@@ -2,6 +2,7 @@ import type {
   AffixDefinition,
   ContentItemDefinition,
   ContentPack,
+  MajorRewardOption,
 } from '../content/schema.ts';
 import { nextFloat, nextInt, type RngState } from './rng.ts';
 import type { ItemInstance, ItemRarity } from './types.ts';
@@ -106,21 +107,61 @@ function rollRangeOrFlat(
   return { value: flat ?? 0, nextRng: initialRng };
 }
 
+interface WeaponPowerContributions {
+  readonly melee: number;
+  readonly ranged: number;
+  readonly spell: number;
+}
+
+function weaponPowerContributions(
+  item:
+    | Pick<
+        ItemInstance,
+        | 'weaponType'
+        | 'attackBonus'
+        | 'meleePowerBonus'
+        | 'rangedPowerBonus'
+        | 'spellPowerBonus'
+      >
+    | null,
+): WeaponPowerContributions {
+  if (!item) return { melee: 0, ranged: 0, spell: 0 };
+  return {
+    melee:
+      item.weaponType === 'bow' || item.weaponType === 'staff'
+        ? (item.meleePowerBonus ?? 0)
+        : (item.meleePowerBonus ?? item.attackBonus ?? 0),
+    ranged:
+      item.weaponType === 'bow'
+        ? (item.rangedPowerBonus ?? item.attackBonus ?? 0)
+        : (item.rangedPowerBonus ?? 0),
+    spell:
+      item.weaponType === 'staff'
+        ? (item.spellPowerBonus ?? item.attackBonus ?? 0)
+        : (item.spellPowerBonus ?? 0),
+  };
+}
+
+function primaryWeaponPower(item: ItemInstance | null): number {
+  const powers = weaponPowerContributions(item);
+  if (item?.weaponType === 'bow') return powers.ranged;
+  if (item?.weaponType === 'staff') return powers.spell;
+  return powers.melee;
+}
+
 function formatItemDescription(
   item: Omit<ItemInstance, 'description'>,
   content: ContentPack,
 ): string {
   const parts: string[] = [];
+  const powers = weaponPowerContributions(item);
   if (item.weaponType === 'bow') {
-    const ranged = item.rangedPowerBonus ?? item.attackBonus ?? 0;
-    if (ranged) parts.push(`원거리 위력 +${ranged}`);
+    if (powers.ranged) parts.push(`원거리 위력 +${powers.ranged}`);
     if (item.range) parts.push(`사거리 ${item.range}`);
   } else if (item.weaponType === 'staff') {
-    const spell = item.spellPowerBonus ?? item.attackBonus ?? 0;
-    if (spell) parts.push(`주문 위력 +${spell}`);
+    if (powers.spell) parts.push(`주문 위력 +${powers.spell}`);
   } else {
-    const melee = item.meleePowerBonus ?? item.attackBonus ?? 0;
-    if (melee) parts.push(`근접 위력 +${melee}`);
+    if (powers.melee) parts.push(`근접 위력 +${powers.melee}`);
   }
   if (item.strBonus) parts.push(`힘 +${item.strBonus}`);
   if (item.dexBonus) parts.push(`민첩 +${item.dexBonus}`);
@@ -222,9 +263,16 @@ export function rollEquipmentInstance(
   }
 
   let attackBonus = def.attackBonus ?? 0;
-  let meleePowerBonus = def.meleePowerBonus ?? 0;
-  let rangedPowerBonus = def.rangedPowerBonus ?? 0;
-  let spellPowerBonus = def.spellPowerBonus ?? 0;
+  let meleePowerBonus =
+    def.meleePowerBonus ??
+    (def.weaponType === 'melee' || def.weaponType === 'dagger'
+      ? attackBonus
+      : 0);
+  let rangedPowerBonus =
+    def.rangedPowerBonus ?? (def.weaponType === 'bow' ? attackBonus : 0);
+  let spellPowerBonus =
+    def.spellPowerBonus ?? (def.weaponType === 'staff' ? attackBonus : 0);
+  let affixLegacyPowerBonus = 0;
   let strBonus = def.strBonus ?? 0;
   let dexBonus = def.dexBonus ?? 0;
   let intBonus = def.intBonus ?? 0;
@@ -244,6 +292,7 @@ export function rollEquipmentInstance(
     const atkRoll = rollRangeOrFlat(rng, affix.attackBonus, affix.attackBonusRange);
     rng = atkRoll.nextRng;
     attackBonus += atkRoll.value;
+    affixLegacyPowerBonus += atkRoll.value;
 
     meleePowerBonus += affix.meleePowerBonus ?? 0;
     rangedPowerBonus += affix.rangedPowerBonus ?? 0;
@@ -276,6 +325,12 @@ export function rollEquipmentInstance(
       onHitStatusDuration = affix.onHitStatusDuration;
       onHitStatusChance = affix.onHitStatusChance;
     }
+  }
+
+  if (def.kind === 'weapon' && affixLegacyPowerBonus > 0) {
+    if (def.weaponType === 'bow') rangedPowerBonus += affixLegacyPowerBonus;
+    else if (def.weaponType === 'staff') spellPowerBonus += affixLegacyPowerBonus;
+    else meleePowerBonus += affixLegacyPowerBonus;
   }
 
   const prefixName = chosen.find((a) => a.slot === 'prefix')?.name;
@@ -325,31 +380,27 @@ export function rollEquipmentInstance(
 
 function itemMeleeContrib(item: ItemInstance | null): number {
   if (!item) return 0;
-  const base =
-    item.weaponType === 'bow' || item.weaponType === 'staff'
-      ? (item.meleePowerBonus ?? 0)
-      : (item.meleePowerBonus ?? item.attackBonus ?? 0);
-  return base + Math.floor((item.strBonus ?? 0) / 2);
+  return weaponPowerContributions(item).melee + Math.floor((item.strBonus ?? 0) / 2);
 }
 
 function itemRangedContrib(item: ItemInstance | null): number {
   if (!item) return 0;
   const heavyPenalty = item.armorWeight === 'heavy' ? 2 : 0;
-  const base =
-    item.weaponType === 'bow'
-      ? (item.rangedPowerBonus ?? item.attackBonus ?? 0)
-      : (item.rangedPowerBonus ?? 0);
-  return base + Math.floor((item.dexBonus ?? 0) / 2) - heavyPenalty;
+  return (
+    weaponPowerContributions(item).ranged +
+    Math.floor((item.dexBonus ?? 0) / 2) -
+    heavyPenalty
+  );
 }
 
 function itemSpellContrib(item: ItemInstance | null): number {
   if (!item) return 0;
   const heavyPenalty = item.armorWeight === 'heavy' ? 2 : 0;
-  const base =
-    item.weaponType === 'staff'
-      ? (item.spellPowerBonus ?? item.attackBonus ?? 0)
-      : (item.spellPowerBonus ?? 0);
-  return base + Math.floor((item.intBonus ?? 0) / 2) - heavyPenalty;
+  return (
+    weaponPowerContributions(item).spell +
+    Math.floor((item.intBonus ?? 0) / 2) -
+    heavyPenalty
+  );
 }
 
 /** 후보 장비를 현재 장착 장비와 비교해 수치 차이와 특수 효과 요약을 반환합니다. */
@@ -357,8 +408,7 @@ export function compareEquipment(
   candidate: ItemInstance,
   equipped: ItemInstance | null,
 ): EquipmentComparison {
-  const attackDiff =
-    (candidate.attackBonus ?? 0) - (equipped?.attackBonus ?? 0);
+  const attackDiff = primaryWeaponPower(candidate) - primaryWeaponPower(equipped);
   const meleePowerDiff = itemMeleeContrib(candidate) - itemMeleeContrib(equipped);
   const rangedPowerDiff = itemRangedContrib(candidate) - itemRangedContrib(equipped);
   const spellPowerDiff = itemSpellContrib(candidate) - itemSpellContrib(equipped);
@@ -449,9 +499,10 @@ export function getItemBuyPrice(item: ItemInstance): number {
     if (item.defId === 'antidote_herb') return 20;
     return 25;
   }
+  const powers = weaponPowerContributions(item);
   const baseValue =
     60 +
-    (item.attackBonus ?? 0) * 12 +
+    (powers.melee + powers.ranged + powers.spell) * 12 +
     (item.defenseBonus ?? 0) * 15 +
     (item.maxHpBonus ?? 0) * 4 +
     (item.maxManaBonus ?? 0) * 4 +
@@ -494,6 +545,31 @@ function isClassPreferredItem(def: ContentItemDefinition, classId: string): bool
   return false;
 }
 
+/** 주요 보상 정의의 희귀도와 해당 공급 단계로 최종 아이템 인스턴스를 확정합니다. */
+export function createMajorRewardInstance(
+  initialRng: RngState,
+  content: ContentPack,
+  def: ContentItemDefinition,
+  progressionStage: number,
+  instanceId: string,
+  rarity: ItemRarity,
+): { readonly item: ItemInstance; readonly nextRng: RngState } {
+  if (rarity === 'unique') {
+    return {
+      item: createBaseItemInstance(def, instanceId),
+      nextRng: initialRng,
+    };
+  }
+  return rollEquipmentInstance(
+    initialRng,
+    content,
+    def,
+    progressionStage,
+    instanceId,
+    rarity,
+  );
+}
+
 /**
  * 주요 보상 풀에서 시드 결정론적으로 최대 count(2~3)개 후보를 선택합니다.
  * 풀에 현재 직업에 적합한 후보가 있으면 최소 1개를 우선 보장합니다.
@@ -501,44 +577,80 @@ function isClassPreferredItem(def: ContentItemDefinition, classId: string): bool
 export function selectMajorRewardCandidates(params: {
   readonly rng: RngState;
   readonly content: ContentPack;
-  readonly poolIds: readonly string[];
+  readonly poolIds?: readonly string[] | undefined;
+  readonly majorRewardOptions?: readonly MajorRewardOption[] | undefined;
+  readonly progressionStage: number;
   readonly count: number;
   readonly classId: string;
   readonly idPrefix: string;
 }): { readonly choices: ItemInstance[]; readonly nextRng: RngState } {
   let nextRng = params.rng;
-  const defs = params.poolIds
-    .map((id) => params.content.items.get(id))
-    .filter((d): d is ContentItemDefinition => Boolean(d));
-  const uniqueDefs = defs.filter(
-    (d, idx) => defs.findIndex((x) => x.id === d.id) === idx,
+  const candidates: Array<{
+    readonly def: ContentItemDefinition;
+    readonly rarity: ItemRarity;
+  }> = params.majorRewardOptions
+    ? params.majorRewardOptions
+        .flatMap((option) => {
+          const def = params.content.items.get(option.itemId);
+          if (
+            option.minStage > params.progressionStage ||
+            !def ||
+            (!def.isUnique && def.minDepth > params.progressionStage)
+          ) {
+            return [];
+          }
+          return [{ def, rarity: option.rarity }];
+        })
+    : (params.poolIds ?? [])
+        .flatMap((id) => {
+          const def = params.content.items.get(id);
+          if (!def) return [];
+          return [{ def, rarity: def.isUnique ? 'unique' as const : 'common' as const }];
+        });
+  const uniqueCandidates = candidates.filter(
+    (candidate, idx) =>
+      candidates.findIndex((other) => other.def.id === candidate.def.id) === idx,
   );
-  if (uniqueDefs.length === 0) {
+  if (uniqueCandidates.length === 0) {
     return { choices: [], nextRng };
   }
 
-  const chosenDefs: ContentItemDefinition[] = [];
-  const remaining = [...uniqueDefs];
-  const preferred = remaining.filter((d) => isClassPreferredItem(d, params.classId));
+  const chosenCandidates: typeof uniqueCandidates = [];
+  const remaining = [...uniqueCandidates];
+  const preferred = remaining.filter((candidate) =>
+    isClassPreferredItem(candidate.def, params.classId),
+  );
   if (preferred.length > 0 && params.count > 0) {
     const roll = nextInt(nextRng, 0, preferred.length - 1);
     nextRng = roll.next;
     const picked = preferred[roll.value]!;
-    chosenDefs.push(picked);
-    const remIdx = remaining.findIndex((d) => d.id === picked.id);
+    chosenCandidates.push(picked);
+    const remIdx = remaining.findIndex((candidate) => candidate.def.id === picked.def.id);
     if (remIdx !== -1) remaining.splice(remIdx, 1);
   }
 
-  while (chosenDefs.length < params.count && remaining.length > 0) {
+  while (chosenCandidates.length < params.count && remaining.length > 0) {
     const roll = nextInt(nextRng, 0, remaining.length - 1);
     nextRng = roll.next;
-    chosenDefs.push(remaining.splice(roll.value, 1)[0]!);
+    chosenCandidates.push(remaining.splice(roll.value, 1)[0]!);
   }
 
+  const choices = chosenCandidates.map((candidate) => {
+    const instanceId = `${params.idPrefix}-${candidate.def.id}`;
+    const reward = createMajorRewardInstance(
+      nextRng,
+      params.content,
+      candidate.def,
+      params.progressionStage,
+      instanceId,
+      candidate.rarity,
+    );
+    nextRng = reward.nextRng;
+    return reward.item;
+  });
+
   return {
-    choices: chosenDefs.map((d) =>
-      createBaseItemInstance(d, `${params.idPrefix}-${d.id}`),
-    ),
+    choices,
     nextRng,
   };
 }

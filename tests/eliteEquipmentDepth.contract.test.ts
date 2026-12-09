@@ -54,16 +54,49 @@ describe('정예 장비 진행 단계 계약', () => {
       { type: 'use_skill', skillId: 'cleave_strike', target: elite.pos },
       content,
     );
+    const repeated = stepGame(
+      state,
+      { type: 'use_skill', skillId: 'cleave_strike', target: elite.pos },
+      content,
+    );
 
     expect(result.ok).toBe(true);
+    expect(repeated).toEqual(result);
     if (!result.ok) return;
     const drop = getCurrentFloorState(result.state).groundItems.find(
       (groundItem) => groundItem.item.id === 'elite-drop-repro-elite',
     );
     expect(drop).toBeDefined();
     if (!drop) return;
-    expect(content.items.get(drop.item.defId)?.minDepth).toBeLessThanOrEqual(
-      floor.depth,
+    const def = content.items.get(drop.item.defId);
+    expect(def?.isUnique).not.toBe(true);
+    expect(def?.minDepth).toBeLessThanOrEqual(floor.equipmentStage ?? floor.depth);
+    expect(['magic', 'rare']).toContain(drop.item.rarity);
+  });
+
+  it('일반 바닥과 상점 장비는 비고유 기본 정의만 현재 공급 단계까지 제공한다', () => {
+    const content = getNodeContentPack();
+    const run = createNewRun(
+      'standard-gear-stage-1',
+      content,
+      undefined,
+      'deep_campaign',
+      'warrior',
     );
+
+    for (const floor of run.floors) {
+      const stage = floor.equipmentStage ?? floor.depth;
+      const supplied = [
+        ...floor.groundItems.map((groundItem) => groundItem.item),
+        ...(floor.shop?.stock
+          .filter((stock) => stock.item.kind === 'weapon' || stock.item.kind === 'armor')
+          .map((stock) => stock.item) ?? []),
+      ];
+      for (const item of supplied) {
+        const def = content.items.get(item.defId);
+        expect(def?.isUnique).not.toBe(true);
+        expect(def?.minDepth).toBeLessThanOrEqual(stage);
+      }
+    }
   });
 });

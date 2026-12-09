@@ -78,6 +78,13 @@ export const SkillDefinitionSchema = z.object({
   effects: z.array(SkillEffectSchema).min(1),
 });
 
+/** Explicit rarity and first progression stage for a major reward candidate. */
+export const MajorRewardOptionSchema = z.object({
+  itemId: z.string().min(1),
+  rarity: z.enum(['common', 'magic', 'rare', 'unique']),
+  minStage: z.number().int().min(1),
+});
+
 export const EnemyDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -102,6 +109,7 @@ export const EnemyDefinitionSchema = z.object({
   telegraphDamage: z.number().int().min(1).optional(),
   telegraphRadius: z.number().int().min(0).max(3).optional(),
   bossRewardIds: z.array(z.string().min(1)).optional(),
+  majorRewardOptions: z.array(MajorRewardOptionSchema).min(1).optional(),
 });
 
 export const AffixDefinitionSchema = z.object({
@@ -184,6 +192,7 @@ export const EncounterChoiceSchema = z.object({
   inflictStatusDuration: z.number().int().min(1).optional(),
   grantItemIds: z.array(z.string().min(1)).optional(),
   rewardPoolIds: z.array(z.string().min(1)).optional(),
+  majorRewardOptions: z.array(MajorRewardOptionSchema).min(1).optional(),
   rewardCount: z.number().int().min(1).max(3).default(3),
   spawnEnemyIds: z.array(z.string().min(1)).optional(),
   setEnhancedChallenge: z.boolean().optional(),
@@ -339,6 +348,7 @@ export type StatusDefinition = z.infer<typeof StatusDefinitionSchema>;
 export type SkillEffect = z.infer<typeof SkillEffectSchema>;
 export type SkillDefinition = z.infer<typeof SkillDefinitionSchema>;
 export type EnemyDefinition = z.infer<typeof EnemyDefinitionSchema>;
+export type MajorRewardOption = z.infer<typeof MajorRewardOptionSchema>;
 export type ContentItemDefinition = z.infer<typeof ItemDefinitionSchema>;
 export type AffixDefinition = z.infer<typeof AffixDefinitionSchema>;
 export type EncounterChoiceDefinition = z.infer<typeof EncounterChoiceSchema>;
@@ -381,6 +391,89 @@ export class ContentValidationError extends Error {
     this.name = 'ContentValidationError';
     this.sourceFile = sourceFile;
     this.fieldPath = fieldPath;
+  }
+}
+
+function validateMajorRewardOptions(
+  sourceFile: string,
+  fieldPath: string,
+  options: readonly MajorRewardOption[],
+  items: ReadonlyMap<string, ContentItemDefinition>,
+  affixes: ReadonlyMap<string, AffixDefinition>,
+): void {
+  const seenItemIds = new Set<string>();
+  for (let i = 0; i < options.length; i += 1) {
+    const option = options[i]!;
+    const item = items.get(option.itemId);
+    const optionPath = `${fieldPath}[${i}]`;
+    if (!item) {
+      throw new ContentValidationError(
+        sourceFile,
+        `${optionPath}.itemId`,
+        `존재하지 않는 주요 보상 아이템 참조입니다: "${option.itemId}"`,
+      );
+    }
+    if (seenItemIds.has(option.itemId)) {
+      throw new ContentValidationError(
+        sourceFile,
+        `${optionPath}.itemId`,
+        `주요 보상 풀에 중복 아이템이 있습니다: "${option.itemId}"`,
+      );
+    }
+    seenItemIds.add(option.itemId);
+    if (item.kind === 'consumable') {
+      throw new ContentValidationError(
+        sourceFile,
+        `${optionPath}.itemId`,
+        '주요 장비 보상에는 무기 또는 방어구를 지정해야 합니다.',
+      );
+    }
+    const equipmentKind = item.kind === 'weapon' ? 'weapon' : 'armor';
+
+    const isUnique = Boolean(item.isUnique);
+    if ((option.rarity === 'unique') !== isUnique) {
+      throw new ContentValidationError(
+        sourceFile,
+        `${optionPath}.rarity`,
+        `아이템 "${option.itemId}"의 고유 여부와 희귀도가 일치하지 않습니다.`,
+      );
+    }
+    if (!isUnique && option.minStage < item.minDepth) {
+      throw new ContentValidationError(
+        sourceFile,
+        `${optionPath}.minStage`,
+        `일반 장비의 보상 단계는 기본 정의 minDepth(${item.minDepth})보다 낮을 수 없습니다.`,
+      );
+    }
+    if (option.rarity === 'magic' || option.rarity === 'rare') {
+      const eligibleAffixes = [...affixes.values()].filter(
+        (affix) =>
+          affix.minDepth <= option.minStage &&
+          affix.appliesTo.includes(equipmentKind) &&
+          (!affix.weaponTypes ||
+            (item.weaponType && affix.weaponTypes.includes(item.weaponType))),
+      );
+      const prefixes = eligibleAffixes.filter((affix) => affix.slot === 'prefix');
+      const suffixes = eligibleAffixes.filter((affix) => affix.slot === 'suffix');
+      const hasRarePair = prefixes.every((prefix) =>
+        suffixes.some(
+          (suffix) =>
+            !prefix.exclusiveGroup ||
+            suffix.exclusiveGroup !== prefix.exclusiveGroup,
+        ),
+      );
+      if (
+        (option.rarity === 'magic' && eligibleAffixes.length === 0) ||
+        (option.rarity === 'rare' &&
+          (prefixes.length === 0 || suffixes.length === 0 || !hasRarePair))
+      ) {
+        throw new ContentValidationError(
+          sourceFile,
+          `${optionPath}.rarity`,
+          `희귀도 "${option.rarity}"를 실제 생성할 단계별 affix 풀이 없습니다 (${option.itemId}, stage ${option.minStage}).`,
+        );
+      }
+    }
   }
 }
 
@@ -559,6 +652,22 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
         );
       }
     }
+    if (enemy.bossRewardIds && enemy.majorRewardOptions) {
+      throw new ContentValidationError(
+        'enemies.yaml',
+        `enemies[${i}].majorRewardOptions`,
+        'legacy bossRewardIds와 majorRewardOptions를 함께 지정할 수 없습니다.',
+      );
+    }
+    if (enemy.majorRewardOptions) {
+      validateMajorRewardOptions(
+        'enemies.yaml',
+        `enemies[${i}].majorRewardOptions`,
+        enemy.majorRewardOptions,
+        items,
+        affixes,
+      );
+    }
   }
 
   for (let i = 0; i < (itemsDoc.affixes ?? []).length; i += 1) {
@@ -637,6 +746,22 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
             `존재하지 않는 아이템 참조입니다: "${itemId}"`,
           );
         }
+      }
+      if (ch.rewardPoolIds && ch.majorRewardOptions) {
+        throw new ContentValidationError(
+          'scenarios.yaml',
+          `encounters[${i}].choices[${j}].majorRewardOptions`,
+          'legacy rewardPoolIds와 majorRewardOptions를 함께 지정할 수 없습니다.',
+        );
+      }
+      if (ch.majorRewardOptions) {
+        validateMajorRewardOptions(
+          'scenarios.yaml',
+          `encounters[${i}].choices[${j}].majorRewardOptions`,
+          ch.majorRewardOptions,
+          items,
+          affixes,
+        );
       }
       for (const enemyId of ch.spawnEnemyIds ?? []) {
         if (!enemies.has(enemyId)) {

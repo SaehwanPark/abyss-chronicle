@@ -21,6 +21,7 @@ describe('일곱 성채 D0 거점·대표 성채·인장 관문 계약 (#82)', (
     expect(inBoneA.ok).toBe(true);
     if (!inBoneA.ok) throw new Error(inBoneA.message);
     expect(inBoneA.state.citadelStages?.d0_bone).toBe(1);
+    expect(inBoneA.state.floors[1]!.equipmentStage).toBe(1);
 
     // 미완 상태로 거점 귀환
     const backFromBone = inBoneA.state.floors[1]!.portals!.find((p) => p.targetNodeId === 'd0_hub')!;
@@ -38,6 +39,7 @@ describe('일곱 성채 D0 거점·대표 성채·인장 관문 계약 (#82)', (
     expect(reenterBone.ok).toBe(true);
     if (!reenterBone.ok) throw new Error(reenterBone.message);
     expect(reenterBone.state.citadelStages?.d0_bone).toBe(1);
+    expect(reenterBone.state.floors[1]!.equipmentStage).toBe(1);
 
     // 2. 순서 B: 강철의 성채 먼저 진입 -> citadelStages['d0_steel'] === 1
     const sessionB = new GameSession('d0-order-b', pack, undefined, SEVEN_CITADELS_D0_SCENARIO_ID, 'pyromancer');
