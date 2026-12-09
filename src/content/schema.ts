@@ -180,16 +180,43 @@ export const EncounterChoiceSchema = z.object({
   inflictStatusId: z.string().min(1).optional(),
   inflictStatusDuration: z.number().int().min(1).optional(),
   grantItemIds: z.array(z.string().min(1)).optional(),
+  spawnEnemyIds: z.array(z.string().min(1)).optional(),
   xpReward: z.number().int().min(0),
 });
 
-export const EncounterDefinitionSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  description: z.string().min(1),
-  targetFloor: z.number().int().min(1),
-  choices: z.array(EncounterChoiceSchema).min(1),
-});
+export const EncounterDefinitionSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    description: z.string().min(1),
+    targetFloor: z.number().int().min(1).optional(),
+    floorRange: z
+      .tuple([z.number().int().min(1), z.number().int().min(1)])
+      .optional(),
+    zoneIds: z.array(z.string().min(1)).optional(),
+    weight: z.number().positive().default(1),
+    maxOccurrences: z.number().int().min(1).optional(),
+    roomRole: z.enum(['any', 'alcove', 'open', 'side']).optional(),
+    riskHint: z.string().min(1).optional(),
+    rewardCategory: z.string().min(1).optional(),
+    choices: z.array(EncounterChoiceSchema).min(1),
+  })
+  .superRefine((enc, ctx) => {
+    if (enc.targetFloor === undefined && enc.floorRange === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'targetFloor 또는 floorRange 중 하나는 필수입니다.',
+        path: ['targetFloor'],
+      });
+    }
+    if (enc.floorRange && enc.floorRange[0] > enc.floorRange[1]) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'floorRange의 시작 층이 끝 층보다 클 수 없습니다.',
+        path: ['floorRange'],
+      });
+    }
+  });
 
 export const ScenarioZoneSchema = z.object({
   id: z.string().min(1),
@@ -208,6 +235,8 @@ export const ScenarioZoneSchema = z.object({
   bossFloor: z.number().int().min(1).optional(),
   bossEnemyId: z.string().min(1).optional(),
   gateSealedUntilBossDefeated: z.boolean().optional(),
+  shopPlacement: z.enum(['second_floor', 'seeded_non_boss', 'none']).optional(),
+  encounterBudget: z.number().int().min(0).max(5).optional(),
 });
 
 export const ScenarioDefinitionSchema = z.object({
@@ -539,6 +568,15 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
             'scenarios.yaml',
             `encounters[${i}].choices[${j}].grantItemIds`,
             `존재하지 않는 아이템 참조입니다: "${itemId}"`,
+          );
+        }
+      }
+      for (const enemyId of ch.spawnEnemyIds ?? []) {
+        if (!enemies.has(enemyId)) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `encounters[${i}].choices[${j}].spawnEnemyIds`,
+            `존재하지 않는 적 참조입니다: "${enemyId}"`,
           );
         }
       }

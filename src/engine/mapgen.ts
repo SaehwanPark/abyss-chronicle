@@ -142,6 +142,9 @@ export interface FloorGenProfile {
   readonly hazardBudget?: number | undefined;
   readonly enemyPool?: readonly string[] | undefined;
   readonly placeShop?: boolean | undefined;
+  readonly zoneId?: string | undefined;
+  readonly encounterBudget?: number | undefined;
+  readonly encounterCounts?: ReadonlyMap<string, number> | undefined;
 }
 
 export class MapGenerationError extends Error {
@@ -635,35 +638,105 @@ function generateFloorAttempt(
     }
   }
 
-  // 선택적 조우 배치
+  // 선택적 조우 배치 (고정 targetFloor 호환 + 구간/가중치/최대 횟수/역할 기반 가변 배치)
   const encounters: FloorEncounter[] = [];
-  const floorEncDefs = encounterIds
+  const eligibleEncDefs = encounterIds
     .map((id) => content.encounters.get(id))
-    .filter((e): e is NonNullable<typeof e> => Boolean(e && e.targetFloor === depth));
+    .filter((e): e is NonNullable<typeof e> => {
+      if (!e) return false;
+      const matchesFloor =
+        e.targetFloor !== undefined
+          ? e.targetFloor === depth
+          : e.floorRange !== undefined &&
+            depth >= e.floorRange[0] &&
+            depth <= e.floorRange[1];
+      if (!matchesFloor) return false;
+      if (e.zoneIds && profile?.zoneId && !e.zoneIds.includes(profile.zoneId)) {
+        return false;
+      }
+      if (
+        e.maxOccurrences !== undefined &&
+        (profile?.encounterCounts?.get(e.id) ?? 0) >= e.maxOccurrences
+      ) {
+        return false;
+      }
+      return true;
+    });
 
-  for (let idx = 0; idx < floorEncDefs.length; idx += 1) {
-    const def = floorEncDefs[idx]!;
-    const room = rooms[(idx + 1) % rooms.length] ?? startRoom;
-    const pos: Coord = {
-      x: room.x + 2,
-      y: room.y + 1,
-    };
-    if (
-      sameCoord(pos, startPos) ||
-      sameCoord(pos, targetPos) ||
-      (relicPos && sameCoord(pos, relicPos))
-    ) {
-      continue;
+  let selectedEncDefs = eligibleEncDefs;
+  if (profile?.encounterBudget !== undefined) {
+    const fixedDefs = eligibleEncDefs.filter((e) => e.targetFloor === depth);
+    const poolDefs = eligibleEncDefs.filter((e) => e.targetFloor !== depth);
+    const chosen: typeof eligibleEncDefs = [...fixedDefs.slice(0, profile.encounterBudget)];
+    const remainingPool = [...poolDefs];
+    while (chosen.length < profile.encounterBudget && remainingPool.length > 0) {
+      const totalWeight = remainingPool.reduce((sum, d) => sum + d.weight, 0);
+      const roll = nextInt(rng, 0, Math.max(0, Math.round(totalWeight * 1000) - 1));
+      rng = roll.next;
+      let acc = 0;
+      let pickedIdx = remainingPool.length - 1;
+      for (let i = 0; i < remainingPool.length; i += 1) {
+        acc += Math.round(remainingPool[i]!.weight * 1000);
+        if (roll.value < acc) {
+          pickedIdx = i;
+          break;
+        }
+      }
+      chosen.push(remainingPool.splice(pickedIdx, 1)[0]!);
     }
-    const row = tiles[pos.y];
-    if (row && row[pos.x] !== 'wall') {
+    selectedEncDefs = chosen;
+  }
+
+  const isFreeEncounterTile = (c: Coord): boolean => {
+    const row = tiles[c.y];
+    if (!row || row[c.x] !== 'floor') return false;
+    if (sameCoord(c, startPos) || sameCoord(c, targetPos)) return false;
+    if (relicPos && sameCoord(c, relicPos)) return false;
+    if (encounters.some((e) => sameCoord(e.pos, c))) return false;
+    return true;
+  };
+
+  for (let idx = 0; idx < selectedEncDefs.length; idx += 1) {
+    const def = selectedEncDefs[idx]!;
+    const nonStartRooms = rooms.filter((r) => r !== startRoom);
+    const candidateRooms =
+      def.roomRole === 'open'
+        ? [...(nonStartRooms.length > 0 ? nonStartRooms : rooms)].sort(
+            (a, b) => b.w * b.h - a.w * a.h,
+          )
+        : def.roomRole === 'alcove' || def.roomRole === 'side'
+          ? [...(nonStartRooms.length > 0 ? nonStartRooms : rooms)].reverse()
+          : [rooms[(idx + 1) % rooms.length] ?? startRoom, ...rooms];
+
+    let placedPos: Coord | null = null;
+    for (const room of candidateRooms) {
+      const preferred: Coord = { x: room.x + 2, y: room.y + 1 };
+      if (isFreeEncounterTile(preferred)) {
+        placedPos = preferred;
+        break;
+      }
+      for (let ry = room.y + 1; ry < room.y + room.h - 1 && !placedPos; ry += 1) {
+        for (let rx = room.x + 1; rx < room.x + room.w - 1; rx += 1) {
+          const candidate: Coord = { x: rx, y: ry };
+          if (isFreeEncounterTile(candidate)) {
+            placedPos = candidate;
+            break;
+          }
+        }
+      }
+      if (placedPos) break;
+    }
+
+    if (placedPos) {
       encounters.push({
         id: `f${depth}-enc-${def.id}`,
         defId: def.id,
         name: def.name,
         description: def.description,
-        pos,
+        pos: placedPos,
         resolved: false,
+        riskHint: def.riskHint,
+        rewardCategory: def.rewardCategory,
       });
     }
   }

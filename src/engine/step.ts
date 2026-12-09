@@ -388,6 +388,26 @@ export function createNewRun(
 
   let rng = createRng(seed);
   const floors: FloorState[] = [];
+  const encounterCounts = new Map<string, number>();
+
+  const zoneShopFloor = new Map<string, number | null>();
+  for (const z of scenario?.zones ?? []) {
+    if (z.shopPlacement === 'none') {
+      zoneShopFloor.set(z.id, null);
+    } else if (z.shopPlacement === 'seeded_non_boss') {
+      const candidates: number[] = [];
+      for (let d = z.floorRange[0]; d <= z.floorRange[1]; d += 1) {
+        if (d !== z.bossFloor) candidates.push(d);
+      }
+      if (candidates.length === 0) {
+        zoneShopFloor.set(z.id, null);
+      } else {
+        const picked = pick(rng, candidates);
+        rng = picked.next;
+        zoneShopFloor.set(z.id, picked.value);
+      }
+    }
+  }
 
   for (let depth = 1; depth <= totalFloors; depth += 1) {
     const zone = scenario?.zones?.find(
@@ -402,7 +422,9 @@ export function createNewRun(
         ? scenario?.bossEnemyId
         : undefined;
     const placeShop = zone
-      ? depth === zone.floorRange[0] + 1
+      ? zoneShopFloor.has(zone.id)
+        ? zoneShopFloor.get(zone.id) === depth
+        : depth === zone.floorRange[0] + 1
       : depth === 2 && totalFloors >= 2;
     const profile = zone
       ? {
@@ -412,6 +434,9 @@ export function createNewRun(
           hazardBudget: zone.hazardBudget,
           enemyPool: zone.enemyPool,
           placeShop,
+          zoneId: zone.id,
+          encounterBudget: zone.encounterBudget,
+          encounterCounts,
         }
       : placeShop
         ? { placeShop: true }
@@ -429,6 +454,12 @@ export function createNewRun(
       profile,
     );
     rng = generated.nextRng;
+    for (const placedEnc of generated.encounters) {
+      encounterCounts.set(
+        placedEnc.defId,
+        (encounterCounts.get(placedEnc.defId) ?? 0) + 1,
+      );
+    }
     const initialEnemyBudget = generated.enemies.filter(
       (e) => !e.isBoss && !e.isSummoned,
     ).length;
@@ -1799,22 +1830,111 @@ export function stepGame(
       for (const itemId of choice.grantItemIds ?? []) {
         const itemDef = content.items.get(itemId);
         if (itemDef && !isInventoryFull(state, player)) {
-          const newItem: ItemInstance = {
-            id: `enc-${enc.id}-${itemId}-${state.turn}`,
-            defId: itemDef.id,
-            name: itemDef.name,
-            kind: itemDef.kind,
-            healAmount: itemDef.healAmount,
-            manaAmount: itemDef.manaAmount,
-            cleansesStatuses: itemDef.cleansesStatuses,
-            attackBonus: itemDef.attackBonus,
-            defenseBonus: itemDef.defenseBonus,
-            description: itemDef.description,
-          };
+          const newItem = createBaseItemInstance(
+            itemDef,
+            `enc-${enc.id}-${itemId}-${state.turn}`,
+          );
           player = {
             ...player,
             inventory: [...player.inventory, newItem],
           };
+        }
+      }
+      if (choice.spawnEnemyIds && choice.spawnEnemyIds.length > 0) {
+        const candidateTiles: Coord[] = [];
+        for (let r = 1; r <= 4; r += 1) {
+          for (let dy = -r; dy <= r; dy += 1) {
+            for (let dx = -r; dx <= r; dx += 1) {
+              if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+              const cx = player.pos.x + dx;
+              const cy = player.pos.y + dy;
+              const tile = floor.map.tiles[cy]?.[cx];
+              if (!tile || tile === 'wall' || tile === 'stairs_down' || tile === 'stairs_up' || tile === 'stairs_exit') {
+                continue;
+              }
+              const pos = { x: cx, y: cy };
+              if (
+                sameCoord(pos, player.pos) ||
+                (floor.shop && sameCoord(pos, floor.shop.pos)) ||
+                enemies.some((e) => sameCoord(e.pos, pos))
+              ) {
+                continue;
+              }
+              candidateTiles.push(pos);
+            }
+          }
+        }
+        // 퇴로 보존: 플레이어 인접 타일 중 최소 1개는 비워둠
+        const adjacentWalkable = (
+          [
+            { x: 0, y: -1 },
+            { x: 1, y: -1 },
+            { x: 1, y: 0 },
+            { x: 1, y: 1 },
+            { x: 0, y: 1 },
+            { x: -1, y: 1 },
+            { x: -1, y: 0 },
+            { x: -1, y: -1 },
+          ] as const
+        )
+          .map((delta) => ({ x: player.pos.x + delta.x, y: player.pos.y + delta.y }))
+          .filter((c) => {
+            const t = floor.map.tiles[c.y]?.[c.x];
+            return (
+              t !== undefined &&
+              t !== 'wall' &&
+              !enemies.some((e) => sameCoord(e.pos, c))
+            );
+          },
+        );
+        const reservedExit = adjacentWalkable[0];
+
+        let spawnIdx = 0;
+        for (const enemyDefId of choice.spawnEnemyIds) {
+          const enemyDef = content.enemies.get(enemyDefId);
+          if (!enemyDef) continue;
+          const pos = candidateTiles.find(
+            (c) =>
+              (!reservedExit ||
+                !sameCoord(c, reservedExit) ||
+                adjacentWalkable.length > 1) &&
+              !enemies.some((e) => sameCoord(e.pos, c)),
+          );
+          if (!pos) break;
+          enemies = [
+            ...enemies,
+            {
+              id: `enc-spawn-${enc.id}-${state.turn}-${spawnIdx}`,
+              kind: enemyDef.id as ActorKind,
+              name: enemyDef.name,
+              pos,
+              hp: enemyDef.maxHp,
+              maxHp: enemyDef.maxHp,
+              stamina: 10,
+              maxStamina: 10,
+              mana: 10,
+              maxMana: 10,
+              attack: enemyDef.attack,
+              defense: enemyDef.defense,
+              fovRadius: enemyDef.fovRadius,
+              level: Math.max(1, floor.depth),
+              xp: 0,
+              nextLevelXp: 0,
+              xpValue: enemyDef.xpValue,
+              tier: 'minion',
+              rangedRange: enemyDef.rangedRange,
+              rangedDamage: enemyDef.rangedDamage,
+              inflictStatusId: enemyDef.inflictStatusId,
+              inflictDuration: enemyDef.inflictDuration,
+              skills: [],
+              cooldowns: {},
+              statuses: [],
+              inventory: [],
+              equippedWeapon: null,
+              equippedArmor: null,
+            },
+          ];
+          spawnIdx += 1;
         }
       }
       if (choice.xpReward > 0) {

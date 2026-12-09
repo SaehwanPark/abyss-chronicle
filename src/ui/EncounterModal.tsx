@@ -57,6 +57,13 @@ export function EncounterModal({
         <p className="muted" style={{ marginTop: 0 }}>
           {enc.description}
         </p>
+        {(enc.rewardCategory || enc.riskHint) && (
+          <div className="muted" style={{ fontSize: '0.88rem', marginBottom: '0.75rem' }}>
+            {enc.rewardCategory && <span>보상: {enc.rewardCategory}</span>}
+            {enc.rewardCategory && enc.riskHint && <span> · </span>}
+            {enc.riskHint && <span>위험: {enc.riskHint}</span>}
+          </div>
+        )}
         <ul
           className="modal-item-list"
           role="listbox"
