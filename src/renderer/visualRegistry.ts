@@ -123,6 +123,13 @@ const ENEMY_TEXTURE_KEYS: Record<string, TextureKey> = {
   cultist: 'enemy_cultist',
   obsidian_knight: 'enemy_shield_bearer',
   abyss_fiend: 'enemy_abyss_warden',
+  ga_gold_raider: 'enemy_orc',
+  ga_vault_sentry: 'enemy_shield_bearer',
+  ga_mine_guardian: 'enemy_shield_bearer',
+  ga_caravan_raider_chief: 'enemy_orc',
+  ga_vault_keeper: 'enemy_necromancer',
+  ga_royal_sentinel: 'enemy_abyss_warden',
+  ga_treasure_king: 'enemy_abyss_warden',
 };
 
 const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
@@ -164,6 +171,14 @@ const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
   warden_aegis: 'item_chain_mail',
   obsidian_crossbow: 'item_crossbow',
   abyssal_focus_staff: 'item_staff',
+  ga_sun_staff: 'item_staff',
+  ga_mana_cycle_staff: 'item_staff',
+  ga_storm_longbow: 'item_bow',
+  ga_giant_axe: 'item_battle_axe',
+  ga_midas_dagger: 'item_rusty_dagger',
+  ga_immortal_plate: 'item_chain_mail',
+  ga_merchant_cloak: 'item_leather_armor',
+  ga_arcane_vestment: 'item_robe',
 };
 
 const ITEM_KIND_FALLBACK: Record<ItemKind, TextureKey> = {
