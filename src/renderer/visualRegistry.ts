@@ -130,6 +130,13 @@ const ENEMY_TEXTURE_KEYS: Record<string, TextureKey> = {
   ga_vault_keeper: 'enemy_necromancer',
   ga_royal_sentinel: 'enemy_abyss_warden',
   ga_treasure_king: 'enemy_abyss_warden',
+  fk_kings_hound_beast: 'enemy_wraith',
+  fk_mine_overseer: 'enemy_orc',
+  fk_tomb_warden: 'enemy_necromancer',
+  fk_gate_champion: 'enemy_shield_bearer',
+  fk_cathedral_archon: 'enemy_cultist',
+  fk_garden_warden: 'enemy_fungal_queen',
+  fk_fallen_king: 'enemy_abyss_warden',
 };
 
 const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
@@ -179,6 +186,12 @@ const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
   ga_immortal_plate: 'item_chain_mail',
   ga_merchant_cloak: 'item_leather_armor',
   ga_arcane_vestment: 'item_robe',
+  fk_royal_greatsword: 'item_iron_sword',
+  fk_silver_longbow: 'item_bow',
+  fk_cathedral_scepter: 'item_staff',
+  fk_royal_guard_mail: 'item_chain_mail',
+  fk_garden_cloak: 'item_leather_armor',
+  fk_kings_vestment: 'item_robe',
 };
 
 const ITEM_KIND_FALLBACK: Record<ItemKind, TextureKey> = {

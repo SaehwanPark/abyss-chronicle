@@ -217,6 +217,329 @@ scenarios:
         gateSealedUntilBossDefeated: true
         shopPlacement: seeded_non_boss
         encounterBudget: 1
+  - id: forgotten_kingdom
+    name: "잊힌 왕국: 갈림길의 성채"
+    description: "서로 다른 지역을 탐험하며 분기·합류·비밀 곁길을 거쳐 타락한 왕의 성채에 도달하는 탐색 중심 캠페인입니다."
+    totalFloors: 14
+    relicRequired: false
+    relicFloor: 14
+    relicName: "타락한 왕의 인장"
+    xpMultiplier: 1.05
+    goldMultiplier: 1.1
+    encounterIds:
+      - fk_kings_hound
+      - fk_abandoned_armory
+      - fk_safe_camp
+      - fk_sunken_altar
+      - fk_secret_vault_chest
+    graph:
+      startNodeId: fk_entrance
+      nodes:
+        - id: fk_entrance
+          name: "왕국 입구"
+          biome: crypt
+          depthLevel: 1
+          mapWidth: 36
+          mapHeight: 26
+          targetRooms: 8
+          enemyBudget: 8
+          enemyPool: [goblin, goblin_archer, skeleton]
+          encounterIds: [fk_abandoned_armory]
+          encounterBudget: 1
+          placeShop: true
+          themeHint: "갈림길 관문"
+          riskHint: "낮음"
+          rewardHint: "상점·기본 보급"
+        - id: fk_mine_1
+          name: "버려진 광산 상층"
+          biome: crypt
+          depthLevel: 2
+          mapWidth: 42
+          mapHeight: 30
+          targetRooms: 9
+          enemyBudget: 12
+          enemyPool: [goblin, goblin_archer, orc]
+          encounterIds: [fk_abandoned_armory, fk_kings_hound]
+          encounterBudget: 1
+          themeHint: "넓은 갱도와 군집"
+          riskHint: "중간 (군집)"
+          rewardHint: "금화·무기"
+        - id: fk_mine_2
+          name: "버려진 광산 심층"
+          biome: crypt
+          depthLevel: 4
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 10
+          enemyBudget: 14
+          enemyPool: [goblin_archer, orc, shield_bearer]
+          bossEnemyId: fk_mine_overseer
+          gateSealedUntilBossDefeated: true
+          themeHint: "광산 감독관의 굴"
+          riskHint: "감독관 보스"
+          rewardHint: "고유 무기 후보"
+        - id: fk_crypt_1
+          name: "왕실 묘지 외곽"
+          biome: crypt
+          depthLevel: 2
+          mapWidth: 42
+          mapHeight: 30
+          targetRooms: 9
+          enemyBudget: 11
+          enemyPool: [skeleton, wraith, shield_bearer]
+          encounterIds: [fk_safe_camp, fk_kings_hound]
+          encounterBudget: 1
+          themeHint: "길목과 언데드"
+          riskHint: "중간 (언데드)"
+          rewardHint: "성물·방어구"
+        - id: fk_crypt_2
+          name: "왕실 묘지 내실"
+          biome: crypt
+          depthLevel: 4
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 10
+          enemyBudget: 13
+          enemyPool: [skeleton, wraith, necromancer]
+          bossEnemyId: fk_tomb_warden
+          gateSealedUntilBossDefeated: true
+          themeHint: "묘지기의 성소"
+          riskHint: "묘지기 보스"
+          rewardHint: "성물·고유 장비"
+        - id: fk_lake
+          name: "지하 호수"
+          biome: fungal_cavern
+          depthLevel: 6
+          mapWidth: 46
+          mapHeight: 34
+          targetRooms: 10
+          enemyBudget: 15
+          enemyPool: [spider, cave_archer, slime]
+          encounterIds: [fk_safe_camp]
+          encounterBudget: 1
+          placeShop: true
+          themeHint: "물가와 우회로"
+          riskHint: "원거리·독성"
+          rewardHint: "보급·침수 사원 곁길"
+        - id: fk_city
+          name: "잊힌 도시"
+          biome: crypt
+          depthLevel: 6
+          mapWidth: 48
+          mapHeight: 34
+          targetRooms: 11
+          enemyBudget: 16
+          enemyPool: [orc, shield_bearer, skeleton_mage]
+          encounterIds: [fk_abandoned_armory, fk_safe_camp]
+          encounterBudget: 1
+          placeShop: true
+          themeHint: "폐허 도시의 중심"
+          riskHint: "혼합 병력"
+          rewardHint: "상점·비밀 금고 곁길"
+        - id: fk_barracks
+          name: "옛 병영"
+          biome: crypt
+          depthLevel: 6
+          mapWidth: 46
+          mapHeight: 34
+          targetRooms: 10
+          enemyBudget: 16
+          enemyPool: [shield_bearer, goblin_archer, orc]
+          encounterIds: [fk_abandoned_armory]
+          encounterBudget: 1
+          placeShop: true
+          themeHint: "사격 진지와 호위"
+          riskHint: "방패병·궁수 조합"
+          rewardHint: "무기·갑옷"
+        - id: fk_sunken_temple
+          name: "침수된 사원 (곁길)"
+          biome: fungal_cavern
+          depthLevel: 8
+          mapWidth: 38
+          mapHeight: 28
+          targetRooms: 8
+          enemyBudget: 12
+          enemyPool: [spider, poison_mushroom, spore_beast]
+          encounterIds: [fk_sunken_altar]
+          encounterBudget: 1
+          themeHint: "비밀 수몰 사원"
+          riskHint: "독성 수호자 (왕복 가능)"
+          rewardHint: "사원 고유 장비"
+        - id: fk_secret_vault
+          name: "비밀 금고 (곁길)"
+          biome: obsidian_sanctum
+          depthLevel: 8
+          mapWidth: 38
+          mapHeight: 28
+          targetRooms: 8
+          enemyBudget: 12
+          enemyPool: [obsidian_knight, skeleton_mage]
+          encounterIds: [fk_secret_vault_chest]
+          encounterBudget: 1
+          themeHint: "왕국의 숨겨진 보고"
+          riskHint: "정예 수호병 (왕복 가능)"
+          rewardHint: "왕실 고유 장비"
+        - id: fk_royal_gate
+          name: "왕도의 관문"
+          biome: obsidian_sanctum
+          depthLevel: 9
+          mapWidth: 46
+          mapHeight: 34
+          targetRooms: 10
+          enemyBudget: 14
+          enemyPool: [orc, obsidian_knight, skeleton_mage]
+          bossEnemyId: fk_gate_champion
+          gateSealedUntilBossDefeated: true
+          placeShop: true
+          themeHint: "왕도로 향하는 합류 관문"
+          riskHint: "관문 수호기사"
+          rewardHint: "최종 분기 개방"
+        - id: fk_crimson_cathedral
+          name: "붉은 대성당"
+          biome: obsidian_sanctum
+          depthLevel: 11
+          mapWidth: 48
+          mapHeight: 36
+          targetRooms: 11
+          enemyBudget: 18
+          enemyPool: [cultist, fire_elemental, skeleton_mage]
+          encounterIds: [fk_safe_camp]
+          encounterBudget: 1
+          bossEnemyId: fk_cathedral_archon
+          gateSealedUntilBossDefeated: true
+          themeHint: "소환과 화염 성소"
+          riskHint: "대성당 주교"
+          rewardHint: "마법 고유 장비"
+        - id: fk_royal_gardens
+          name: "왕가의 정원"
+          biome: fungal_cavern
+          depthLevel: 11
+          mapWidth: 48
+          mapHeight: 36
+          targetRooms: 11
+          enemyBudget: 18
+          enemyPool: [spore_beast, cave_archer, poison_mushroom]
+          encounterIds: [fk_safe_camp]
+          encounterBudget: 1
+          bossEnemyId: fk_garden_warden
+          gateSealedUntilBossDefeated: true
+          themeHint: "개방 공간과 독성 정원"
+          riskHint: "정원 감시자"
+          rewardHint: "생존·사격 장비"
+        - id: fk_kings_citadel
+          name: "왕의 성채"
+          biome: obsidian_sanctum
+          depthLevel: 14
+          mapWidth: 50
+          mapHeight: 38
+          targetRooms: 12
+          enemyBudget: 20
+          enemyPool: [obsidian_knight, abyss_fiend, skeleton_mage]
+          bossEnemyId: fk_fallen_king
+          gateSealedUntilBossDefeated: true
+          isExit: true
+          themeHint: "타락한 왕의 옥좌"
+          riskHint: "최종 보스: 타락한 왕"
+          rewardHint: "완결된 승리"
+      edges:
+        - id: fk_e_ent_mine
+          fromNodeId: fk_entrance
+          toNodeId: fk_mine_1
+          label: "버려진 광산으로 (금화/무기)"
+          bidirectional: false
+          oneWayWarning: "광산으로 내려가면 입구로 되돌아올 수 없습니다."
+        - id: fk_e_ent_crypt
+          fromNodeId: fk_entrance
+          toNodeId: fk_crypt_1
+          label: "왕실 묘지로 (성물/고유 장비)"
+          bidirectional: false
+          oneWayWarning: "묘지로 내려가면 입구로 되돌아올 수 없습니다."
+        - id: fk_e_mine_1_2
+          fromNodeId: fk_mine_1
+          toNodeId: fk_mine_2
+          label: "광산 심층으로"
+          bidirectional: true
+        - id: fk_e_crypt_1_2
+          fromNodeId: fk_crypt_1
+          toNodeId: fk_crypt_2
+          label: "묘지 내실로"
+          bidirectional: true
+        - id: fk_e_mine_lake
+          fromNodeId: fk_mine_2
+          toNodeId: fk_lake
+          label: "지하 호수로 (보급/사원 곁길)"
+          bidirectional: false
+          oneWayWarning: "호수로 이동하면 광산으로 돌아올 수 없습니다."
+        - id: fk_e_mine_city
+          fromNodeId: fk_mine_2
+          toNodeId: fk_city
+          label: "잊힌 도시로 (상점/비밀 금고)"
+          bidirectional: false
+          oneWayWarning: "도시로 이동하면 광산으로 돌아올 수 없습니다."
+        - id: fk_e_crypt_city
+          fromNodeId: fk_crypt_2
+          toNodeId: fk_city
+          label: "잊힌 도시로 (상점/비밀 금고)"
+          bidirectional: false
+          oneWayWarning: "도시로 이동하면 묘지로 돌아올 수 없습니다."
+        - id: fk_e_crypt_barracks
+          fromNodeId: fk_crypt_2
+          toNodeId: fk_barracks
+          label: "옛 병영으로 (무기/갑옷)"
+          bidirectional: false
+          oneWayWarning: "병영으로 이동하면 묘지로 돌아올 수 없습니다."
+        - id: fk_e_lake_temple
+          fromNodeId: fk_lake
+          toNodeId: fk_sunken_temple
+          label: "침수된 사원 곁길 (왕복 가능)"
+          bidirectional: true
+        - id: fk_e_city_vault
+          fromNodeId: fk_city
+          toNodeId: fk_secret_vault
+          label: "비밀 금고 곁길 (왕복 가능)"
+          bidirectional: true
+        - id: fk_e_lake_gate
+          fromNodeId: fk_lake
+          toNodeId: fk_royal_gate
+          label: "왕도의 관문으로 합류"
+          bidirectional: false
+          oneWayWarning: "왕도의 관문으로 나아가면 호수로 돌아올 수 없습니다."
+        - id: fk_e_city_gate
+          fromNodeId: fk_city
+          toNodeId: fk_royal_gate
+          label: "왕도의 관문으로 합류"
+          bidirectional: false
+          oneWayWarning: "왕도의 관문으로 나아가면 도시로 돌아올 수 없습니다."
+        - id: fk_e_barracks_gate
+          fromNodeId: fk_barracks
+          toNodeId: fk_royal_gate
+          label: "왕도의 관문으로 합류"
+          bidirectional: false
+          oneWayWarning: "왕도의 관문으로 나아가면 병영으로 돌아올 수 없습니다."
+        - id: fk_e_gate_cathedral
+          fromNodeId: fk_royal_gate
+          toNodeId: fk_crimson_cathedral
+          label: "붉은 대성당으로 (마법 장비)"
+          bidirectional: false
+          oneWayWarning: "대성당으로 진입하면 관문으로 돌아올 수 없습니다."
+        - id: fk_e_gate_gardens
+          fromNodeId: fk_royal_gate
+          toNodeId: fk_royal_gardens
+          label: "왕가의 정원으로 (생존/영약)"
+          bidirectional: false
+          oneWayWarning: "정원으로 진입하면 관문으로 돌아올 수 없습니다."
+        - id: fk_e_cathedral_citadel
+          fromNodeId: fk_crimson_cathedral
+          toNodeId: fk_kings_citadel
+          label: "왕의 성채로"
+          bidirectional: false
+          oneWayWarning: "왕의 성채로 진입하면 대성당으로 돌아올 수 없습니다."
+        - id: fk_e_gardens_citadel
+          fromNodeId: fk_royal_gardens
+          toNodeId: fk_kings_citadel
+          label: "왕의 성채로"
+          bidirectional: false
+          oneWayWarning: "왕의 성채로 진입하면 정원으로 돌아올 수 없습니다."
 
 encounters:
   - id: blood_shrine
@@ -546,6 +869,139 @@ encounters:
         xpReward: 30
       - id: ignore
         label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  # 잊힌 왕국 전용 조우
+  - id: fk_kings_hound
+    name: "왕의 사냥개 흔적"
+    description: "왕실 문장이 새겨진 뼈와 발자국이 이어져 있습니다. 추적하면 강력한 사냥개와 유물을 마주할 수 있습니다."
+    floorRange: [2, 10]
+    weight: 0.7
+    maxOccurrences: 1
+    roomRole: alcove
+    riskHint: "왕의 사냥개 출현 (후퇴 가능)"
+    rewardCategory: "왕실 고유 장비 후보"
+    choices:
+      - id: confront_hound
+        label: "흔적을 추적한다 (왕의 사냥개 출현, 고유 장비 후보)"
+        hpCost: 0
+        staminaCost: 0
+        spawnEnemyIds:
+          - fk_kings_hound_beast
+        rewardPoolIds:
+          - fk_royal_greatsword
+          - fk_silver_longbow
+          - fk_cathedral_scepter
+          - fk_garden_cloak
+        rewardCount: 3
+        xpReward: 40
+      - id: ignore
+        label: "조용히 물러난다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: fk_abandoned_armory
+    name: "버려진 무기고"
+    description: "왕국군의 옛 무기고입니다. 쓸 만한 장비가 남아 있습니다."
+    floorRange: [1, 12]
+    weight: 2
+    maxOccurrences: 2
+    roomRole: any
+    rewardCategory: "직업 적합 무기/갑옷"
+    choices:
+      - id: search_armory
+        label: "무기고를 수색한다 (3후보 중 1선택)"
+        hpCost: 0
+        staminaCost: 0
+        rewardPoolIds:
+          - iron_sword
+          - hunting_bow
+          - apprentice_staff
+          - chain_mail
+          - composite_bow
+          - oak_staff
+        rewardCount: 3
+        xpReward: 15
+      - id: ignore
+        label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: fk_safe_camp
+    name: "안전한 야영지"
+    description: "오래된 순찰대의 야영지입니다. 남은 보급품을 챙길 수 있습니다."
+    floorRange: [1, 14]
+    weight: 2
+    maxOccurrences: 3
+    roomRole: open
+    rewardCategory: "회복 보급품"
+    choices:
+      - id: rest_camp
+        label: "보급품을 챙긴다 (상급 치유 + 마나 물약)"
+        hpCost: 0
+        staminaCost: 0
+        grantItemIds:
+          - greater_healing_potion
+          - mana_potion
+        xpReward: 15
+      - id: ignore
+        label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: fk_sunken_altar
+    name: "침수된 사원의 제단"
+    description: "물속에 잠긴 고대 제단에서 왕실의 유물이 빛나고 있습니다."
+    floorRange: [1, 20]
+    zoneIds: [fk_sunken_temple]
+    weight: 3
+    maxOccurrences: 1
+    rewardCategory: "고유 장비 후보"
+    choices:
+      - id: claim_temple
+        label: "유물을 회수한다 (3후보 중 1선택)"
+        hpCost: 0
+        staminaCost: 0
+        rewardPoolIds:
+          - fk_cathedral_scepter
+          - fk_garden_cloak
+          - fk_silver_longbow
+          - fk_royal_guard_mail
+        rewardCount: 3
+        xpReward: 35
+      - id: ignore
+        label: "물러난다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: fk_secret_vault_chest
+    name: "왕국 비밀 금고"
+    description: "왕실 수호자들만이 알던 비밀 금고입니다."
+    floorRange: [1, 20]
+    zoneIds: [fk_secret_vault]
+    weight: 3
+    maxOccurrences: 1
+    rewardCategory: "왕실 고유 장비"
+    choices:
+      - id: open_secret_vault
+        label: "금고를 연다 (3후보 중 1선택)"
+        hpCost: 0
+        staminaCost: 0
+        rewardPoolIds:
+          - fk_royal_greatsword
+          - fk_royal_guard_mail
+          - fk_kings_vestment
+          - fk_silver_longbow
+        rewardCount: 3
+        xpReward: 40
+      - id: ignore
+        label: "물러난다"
         hpCost: 0
         staminaCost: 0
         xpReward: 0

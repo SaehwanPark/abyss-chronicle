@@ -434,3 +434,142 @@ enemies:
       - ga_sun_staff
       - ga_storm_longbow
       - ga_giant_axe
+
+  # 잊힌 왕국 전용 적 및 보스
+  - id: fk_kings_hound_beast
+    name: 왕의 사냥개
+    maxHp: 38
+    attack: 8
+    defense: 2
+    fovRadius: 9
+    xpValue: 55
+    minDepth: 99
+    rangedRange: 0
+    rangedDamage: 0
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 11
+    telegraphRadius: 0
+  - id: fk_mine_overseer
+    name: 폐광 감독관
+    maxHp: 54
+    attack: 8
+    defense: 3
+    fovRadius: 8
+    xpValue: 110
+    minDepth: 99
+    rangedRange: 0
+    rangedDamage: 0
+    isBoss: true
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 11
+    telegraphRadius: 1
+    bossRewardIds:
+      - fk_royal_greatsword
+      - fk_silver_longbow
+      - fk_garden_cloak
+  - id: fk_tomb_warden
+    name: 왕실 묘지기
+    maxHp: 56
+    attack: 7
+    defense: 3
+    fovRadius: 8
+    xpValue: 115
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 5
+    isBoss: true
+    role: summoner
+    summonEnemyId: skeleton
+    telegraphCooldown: 3
+    telegraphDamage: 11
+    telegraphRadius: 1
+    bossRewardIds:
+      - fk_cathedral_scepter
+      - fk_royal_guard_mail
+      - fk_kings_vestment
+  - id: fk_gate_champion
+    name: 관문 수호기사
+    maxHp: 74
+    attack: 9
+    defense: 4
+    fovRadius: 8
+    xpValue: 145
+    minDepth: 99
+    rangedRange: 0
+    rangedDamage: 0
+    isBoss: true
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 13
+    telegraphRadius: 1
+    bossRewardIds:
+      - fk_royal_greatsword
+      - fk_silver_longbow
+      - fk_royal_guard_mail
+  - id: fk_cathedral_archon
+    name: 붉은 대성당 주교
+    maxHp: 82
+    attack: 9
+    defense: 3
+    fovRadius: 8
+    xpValue: 165
+    minDepth: 99
+    rangedRange: 5
+    rangedDamage: 7
+    inflictStatusId: burning
+    inflictDuration: 2
+    isBoss: true
+    role: summoner
+    summonEnemyId: cultist
+    telegraphCooldown: 3
+    telegraphDamage: 14
+    telegraphRadius: 2
+    bossRewardIds:
+      - fk_cathedral_scepter
+      - fk_kings_vestment
+      - fk_silver_longbow
+  - id: fk_garden_warden
+    name: 왕가의 정원 감시자
+    maxHp: 86
+    attack: 10
+    defense: 4
+    fovRadius: 8
+    xpValue: 165
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 6
+    inflictStatusId: poisoned
+    inflictDuration: 3
+    isBoss: true
+    role: area_control
+    telegraphCooldown: 3
+    telegraphDamage: 14
+    telegraphRadius: 2
+    bossRewardIds:
+      - fk_garden_cloak
+      - fk_silver_longbow
+      - fk_royal_greatsword
+  - id: fk_fallen_king
+    name: 타락한 왕
+    maxHp: 112
+    attack: 11
+    defense: 5
+    fovRadius: 8
+    xpValue: 240
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 7
+    inflictStatusId: burning
+    inflictDuration: 2
+    isBoss: true
+    role: area_control
+    summonEnemyId: obsidian_knight
+    telegraphCooldown: 3
+    telegraphDamage: 16
+    telegraphRadius: 2
+    bossRewardIds:
+      - fk_royal_greatsword
+      - fk_silver_longbow
+      - fk_cathedral_scepter
