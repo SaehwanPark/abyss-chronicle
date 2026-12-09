@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
+import { itemPerformanceSignature, type ItemInstance } from '../engine/index.ts';
 import { ItemPresentation } from './ItemPresentation.tsx';
 
 interface BossRewardModalProps {
@@ -27,6 +28,11 @@ export function BossRewardModal({
   const previewByItemId = new Map(
     observation.equipmentPreviews.map((preview) => [preview.itemId, preview]),
   );
+  const ownedEquipment = [
+    observation.player.equippedWeapon,
+    observation.player.equippedArmor,
+    ...observation.player.inventory,
+  ].filter((item): item is ItemInstance => item !== null && item.kind !== 'consumable');
 
   return (
     <div
@@ -57,6 +63,9 @@ export function BossRewardModal({
 
         <ul className="modal-item-list">
           {reward.choices.map((item) => {
+            const alreadyOwned = item.kind !== 'consumable' && ownedEquipment.some(
+              (owned) => itemPerformanceSignature(owned) === itemPerformanceSignature(item),
+            );
             return (
               <li key={item.id} className="modal-item-row">
                 <div className="modal-item-main" style={{ justifyContent: 'space-between' }}>
@@ -74,6 +83,9 @@ export function BossRewardModal({
                   classId={observation.classId}
                   preview={previewByItemId.get(item.id)}
                 />
+                {alreadyOwned && (
+                  <small className="muted">이미 보유한 장비와 같은 효과·옵션입니다.</small>
+                )}
               </li>
             );
           })}

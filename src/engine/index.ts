@@ -12,6 +12,7 @@ export {
   createBaseItemInstance,
   getItemBuyPrice,
   getItemSellPrice,
+  itemPerformanceSignature,
   recordEquipmentAcquisition,
   RARITY_LABELS,
   recordMajorRewardDecline,

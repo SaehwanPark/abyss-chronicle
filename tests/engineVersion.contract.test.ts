@@ -13,7 +13,7 @@ describe('runtime version contract', () => {
       'warrior',
     );
 
-    expect(ENGINE_VERSION).toBe('1.8.0');
+    expect(ENGINE_VERSION).toBe('1.8.1');
     expect(run.version).toBe(ENGINE_VERSION);
   });
 });
