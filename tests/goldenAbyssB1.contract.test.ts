@@ -79,7 +79,7 @@ describe('캠페인 B1: 황금의 심연 5구역 20층 완결 계약 (#79)', () 
     expect(escaped.state.status).toBe('victory');
 
     const rec = buildRunRecord(escaped.state, pack, '2026-12-09T00:00:00Z');
-    expect(rec?.rankingGroup).toBe('golden_abyss:combat-v2');
+    expect(rec?.rankingGroup).toBe('golden_abyss:combat-v2:rewards-v1');
     expect(rec?.outcome).toBe('victory');
   });
 });

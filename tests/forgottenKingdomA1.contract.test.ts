@@ -102,7 +102,7 @@ describe('캠페인 A1: 잊힌 왕국 전체 지역 그래프·특수 사건·�
     expect(escaped.state.status).toBe('victory');
 
     const rec = buildRunRecord(escaped.state, pack, '2026-12-09T00:00:00Z');
-    expect(rec?.rankingGroup).toBe('forgotten_kingdom:combat-v2');
+    expect(rec?.rankingGroup).toBe('forgotten_kingdom:combat-v2:rewards-v1');
   });
 
   it('5직업 모두 forgotten_kingdom 시작 및 관찰이 정상 동작한다', () => {

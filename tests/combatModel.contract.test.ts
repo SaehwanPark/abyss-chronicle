@@ -250,7 +250,7 @@ describe('전투 모델·능력치·기본 사격 계약 (#59 Slice A)', () => {
       deathCause: { kind: 'unknown' },
     };
     const record = buildRunRecord(finished, content, '2026-12-08T00:00:00Z');
-    expect(record?.rankingGroup).toBe('crypt_relic:combat-v2');
+    expect(record?.rankingGroup).toBe('crypt_relic:combat-v2:rewards-v1');
   });
 
   it('세션 관찰·UI KeyT 사격 타겟팅·장비 비교가 일관되게 동작한다', () => {

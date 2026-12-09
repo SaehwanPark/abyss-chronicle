@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createEmptyMajorRewardHistory } from './loot.ts';
 import { SAVE_SCHEMA_VERSION } from './step.ts';
 import type { GameState } from './types.ts';
 
@@ -42,6 +43,31 @@ const ItemInstanceSchema = z.object({
   shootPierceCount: z.number().optional(),
   aoeRadiusBonus: z.number().optional(),
   description: z.string(),
+});
+
+const PendingBossRewardSchema = z.object({
+  bossId: z.string(),
+  bossName: z.string(),
+  choices: z.array(ItemInstanceSchema),
+});
+
+const MajorRewardHistorySchema = z.object({
+  acquired: z
+    .array(
+      z.object({
+        defId: z.string(),
+        signature: z.string().max(2048),
+        isUnique: z.boolean(),
+      }),
+    )
+    .max(64),
+  presentedSignatures: z.array(z.string().max(2048)).max(64),
+  declinedSignatures: z.array(z.string().max(2048)).max(64),
+});
+
+const QueuedMajorRewardSchema = z.object({
+  reward: PendingBossRewardSchema,
+  requiredEnemyIds: z.array(z.string()).optional(),
 });
 
 const StatusSourceSchema = z.discriminatedUnion('kind', [
@@ -308,13 +334,9 @@ const SaveStateSchema = z.object({
   deathCause: DeathCauseSchema.optional(),
   observedBoss: ObservedBossSchema.optional(),
   unlimitedInventory: z.boolean().optional(),
-  pendingBossReward: z
-    .object({
-      bossId: z.string(),
-      bossName: z.string(),
-      choices: z.array(ItemInstanceSchema),
-    })
-    .optional(),
+  pendingBossReward: PendingBossRewardSchema.optional(),
+  pendingMajorRewards: z.array(QueuedMajorRewardSchema).max(64).optional(),
+  rewardHistory: MajorRewardHistorySchema.optional(),
   floors: z.array(FloorStateSchema).min(1),
   player: ActorSchema,
   visible: z.array(z.array(z.boolean())),
@@ -366,6 +388,9 @@ export function deserializeSave(raw: string): LoadSaveResult {
 
   return {
     ok: true,
-    state: parsed.data as unknown as GameState,
+    state: {
+      ...parsed.data,
+      rewardHistory: parsed.data.rewardHistory ?? createEmptyMajorRewardHistory(),
+    } as unknown as GameState,
   };
 }

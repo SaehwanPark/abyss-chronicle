@@ -8,9 +8,11 @@ import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
 import { createRng, nextFloat, nextInt, pick, type RngState } from './rng.ts';
 import {
-  createMajorRewardInstance,
   createBaseItemInstance,
+  createEmptyMajorRewardHistory,
   getItemSellPrice,
+  recordMajorRewardClaim,
+  recordMajorRewardOffer,
   rollEquipmentInstance,
   selectMajorRewardCandidates,
 } from './loot.ts';
@@ -49,8 +51,10 @@ import type {
   GameStepResult,
   GroundItem,
   ItemInstance,
+  MajorRewardHistory,
   ObservedBossSnapshot,
   PendingBossReward,
+  QueuedMajorReward,
 } from './types.ts';
 import {
   chebyshevDistance,
@@ -59,11 +63,90 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.5.0';
+export const ENGINE_VERSION = '1.6.0';
 export const SAVE_SCHEMA_VERSION = 6;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
 const ELITE_RARE_DROP_CHANCE = 0.35;
+
+interface PendingMajorRewardState {
+  readonly current: PendingBossReward | undefined;
+  readonly queued: readonly QueuedMajorReward[];
+}
+
+function pendingMajorRewardsFromState(state: GameState): PendingMajorRewardState {
+  return {
+    current: state.pendingBossReward,
+    queued: state.pendingMajorRewards ?? [],
+  };
+}
+
+function pendingMajorRewardFields(
+  pending: PendingMajorRewardState,
+): Pick<GameState, 'pendingBossReward' | 'pendingMajorRewards'> {
+  return {
+    pendingBossReward: pending.current,
+    pendingMajorRewards: pending.queued.length > 0 ? pending.queued : undefined,
+  };
+}
+
+function enqueueMajorReward(
+  pending: PendingMajorRewardState,
+  reward: PendingBossReward,
+  requiredEnemyIds: readonly string[] = [],
+): PendingMajorRewardState {
+  if (!pending.current && requiredEnemyIds.length === 0) {
+    return { ...pending, current: reward };
+  }
+  return {
+    ...pending,
+    queued: [
+      ...pending.queued,
+      {
+        reward,
+        ...(requiredEnemyIds.length > 0 ? { requiredEnemyIds } : {}),
+      },
+    ],
+  };
+}
+
+function promoteAvailableMajorReward(
+  pending: PendingMajorRewardState,
+  allEnemies: readonly Actor[],
+  rewardHistory: MajorRewardHistory,
+  turnEvents: GameEvent[],
+): {
+  readonly pending: PendingMajorRewardState;
+  readonly rewardHistory: MajorRewardHistory;
+} {
+  if (pending.current) return { pending, rewardHistory };
+  const index = pending.queued.findIndex((entry) =>
+    (entry.requiredEnemyIds ?? []).every(
+      (enemyId) =>
+        !allEnemies.some((enemy) => enemy.id === enemyId && enemy.hp > 0),
+    ),
+  );
+  if (index === -1) return { pending, rewardHistory };
+
+  const [next] = pending.queued.slice(index, index + 1);
+  if (!next) return { pending, rewardHistory };
+  turnEvents.push({
+    type: 'boss_reward_offered',
+    bossId: next.reward.bossId,
+    bossName: next.reward.bossName,
+  });
+  return {
+    pending: {
+      current: next.reward,
+      queued: [...pending.queued.slice(0, index), ...pending.queued.slice(index + 1)],
+    },
+    rewardHistory: recordMajorRewardOffer(rewardHistory, next.reward),
+  };
+}
+
+function rewardHistoryFromState(state: GameState): MajorRewardHistory {
+  return state.rewardHistory ?? createEmptyMajorRewardHistory();
+}
 
 function isInventoryFull(state: GameState, player: Actor): boolean {
   return !state.unlimitedInventory && player.inventory.length >= MAX_INVENTORY_SIZE;
@@ -75,67 +158,56 @@ function isBossActor(actor: Actor): boolean {
 
 function handleEnemyDefeated(
   dead: Actor,
+  player: Actor,
+  classId: string,
   content: ContentPack,
   groundItems: GroundItem[],
   equipmentStage: number,
   rng: RngState,
-  pendingBossReward: PendingBossReward | undefined,
+  pendingRewards: PendingMajorRewardState,
+  rewardHistory: MajorRewardHistory,
   turnEvents: GameEvent[],
 ): {
   readonly rng: RngState;
-  readonly pendingBossReward: PendingBossReward | undefined;
+  readonly pendingRewards: PendingMajorRewardState;
+  readonly rewardHistory: MajorRewardHistory;
 } {
   let nextRng = rng;
-  let nextReward = pendingBossReward;
+  let nextPendingRewards = pendingRewards;
+  let nextRewardHistory = rewardHistory;
 
-  if (isBossActor(dead) && !nextReward) {
+  if (isBossActor(dead)) {
     const def = content.enemies.get(dead.kind);
-    const choices: ItemInstance[] = [];
-    const rewardOptions = def?.majorRewardOptions
-      ? def.majorRewardOptions.flatMap((option) => {
-          const itemDef = content.items.get(option.itemId);
-          if (
-            option.minStage > equipmentStage ||
-            !itemDef ||
-            (!itemDef.isUnique && itemDef.minDepth > equipmentStage)
-          ) {
-            return [];
-          }
-          return [{ def: itemDef, rarity: option.rarity }];
-        })
-      : (def?.bossRewardIds ?? []).flatMap((itemId) => {
-          const itemDef = content.items.get(itemId);
-          if (!itemDef) return [];
-          return [
-            {
-              def: itemDef,
-              rarity: itemDef.isUnique ? 'unique' as const : 'common' as const,
-            },
-          ];
-        });
-    for (const option of rewardOptions.slice(0, 3)) {
-      const reward = createMajorRewardInstance(
-        nextRng,
-        content,
-        option.def,
-        equipmentStage,
-        `boss-reward-${dead.id}-${option.def.id}`,
-        option.rarity,
-      );
-      nextRng = reward.nextRng;
-      choices.push(reward.item);
-    }
-    if (choices.length > 0) {
-      nextReward = {
+    const selection = selectMajorRewardCandidates({
+      rng: nextRng,
+      content,
+      poolIds: def?.bossRewardIds,
+      majorRewardOptions: def?.majorRewardOptions,
+      progressionStage: equipmentStage,
+      count: 3,
+      classId,
+      idPrefix: `boss-reward-${dead.id}`,
+      player,
+      rewardHistory,
+      source: 'boss',
+    });
+    nextRng = selection.nextRng;
+    if (selection.choices.length > 0) {
+      const reward: PendingBossReward = {
         bossId: dead.id,
         bossName: dead.name,
-        choices,
+        choices: selection.choices,
       };
-      turnEvents.push({
-        type: 'boss_reward_offered',
-        bossId: dead.id,
-        bossName: dead.name,
-      });
+      const hadCurrent = nextPendingRewards.current !== undefined;
+      nextPendingRewards = enqueueMajorReward(nextPendingRewards, reward);
+      if (!hadCurrent && nextPendingRewards.current) {
+        nextRewardHistory = recordMajorRewardOffer(nextRewardHistory, reward);
+        turnEvents.push({
+          type: 'boss_reward_offered',
+          bossId: dead.id,
+          bossName: dead.name,
+        });
+      }
     }
   } else if (dead.eliteTrait && !dead.isSummoned && !dead.isRespawned) {
     const gearDefs = [...content.items.values()].filter(
@@ -164,7 +236,11 @@ function handleEnemyDefeated(
     }
   }
 
-  return { rng: nextRng, pendingBossReward: nextReward };
+  return {
+    rng: nextRng,
+    pendingRewards: nextPendingRewards,
+    rewardHistory: nextRewardHistory,
+  };
 }
 
 function appendDefeatedBoss(
@@ -184,7 +260,8 @@ function resolvePlayerEnemyKill(ctx: {
   groundItems: GroundItem[];
   rng: RngState;
   defeatedBossIds: readonly string[];
-  pendingBossReward: PendingBossReward | undefined;
+  pendingRewards: PendingMajorRewardState;
+  rewardHistory: MajorRewardHistory;
   content: ContentPack;
   classId: string;
   equipmentStage: number;
@@ -195,7 +272,8 @@ function resolvePlayerEnemyKill(ctx: {
   readonly enemies: Actor[];
   readonly rng: RngState;
   readonly defeatedBossIds: readonly string[];
-  readonly pendingBossReward: PendingBossReward | undefined;
+  readonly pendingRewards: PendingMajorRewardState;
+  readonly rewardHistory: MajorRewardHistory;
 } {
   const { dead, content, groundItems, classId, turnEvents } = ctx;
   turnEvents.push({
@@ -207,11 +285,14 @@ function resolvePlayerEnemyKill(ctx: {
   const defeatedBossIds = appendDefeatedBoss(ctx.defeatedBossIds, dead);
   const dropRes = handleEnemyDefeated(
     dead,
+    ctx.player,
+    ctx.classId,
     content,
     groundItems,
     ctx.equipmentStage,
     ctx.rng,
-    ctx.pendingBossReward,
+    ctx.pendingRewards,
+    ctx.rewardHistory,
     turnEvents,
   );
   const scenario = ctx.scenarioId ? content.scenarios.get(ctx.scenarioId) : undefined;
@@ -230,7 +311,8 @@ function resolvePlayerEnemyKill(ctx: {
     enemies,
     rng: dropRes.rng,
     defeatedBossIds,
-    pendingBossReward: dropRes.pendingBossReward,
+    pendingRewards: dropRes.pendingRewards,
+    rewardHistory: dropRes.rewardHistory,
   };
 }
 
@@ -859,6 +941,7 @@ export function createNewRun(
     currentFloor: 1,
     maxFloorReached: 1,
     defeatedBossIds: [],
+    rewardHistory: createEmptyMajorRewardHistory(),
     collectedSeals: scenario?.graph ? [] : undefined,
     citadelStages: scenario?.graph ? {} : undefined,
     visitedNodeIds: scenario?.graph ? [scenario.graph.startNodeId] : undefined,
@@ -882,7 +965,8 @@ function runEnemyTurns(
   rng: RngState;
   status: GameState['status'];
   defeatedBossIds: readonly string[];
-  pendingBossReward: PendingBossReward | undefined;
+  pendingRewards: PendingMajorRewardState;
+  rewardHistory: MajorRewardHistory;
   deathCause?: DeathCause | undefined;
   observedBoss?: ObservedBossSnapshot | undefined;
 } {
@@ -893,7 +977,8 @@ function runEnemyTurns(
   let rng = state.rng;
   let status: GameState['status'] = state.status;
   let defeatedBossIds = state.defeatedBossIds;
-  let pendingBossReward = state.pendingBossReward;
+  let pendingRewards = pendingMajorRewardsFromState(state);
+  let rewardHistory = rewardHistoryFromState(state);
   let deathCause: DeathCause | undefined;
 
   const baseEnemyCount = enemies.length;
@@ -929,15 +1014,19 @@ function runEnemyTurns(
       defeatedBossIds = appendDefeatedBoss(defeatedBossIds, enemy);
       const dropRes = handleEnemyDefeated(
         enemy,
+        player,
+        state.classId,
         content,
         groundItems,
         getEquipmentStage(floor),
         rng,
-        pendingBossReward,
+        pendingRewards,
+        rewardHistory,
         turnEvents,
       );
       rng = dropRes.rng;
-      pendingBossReward = dropRes.pendingBossReward;
+      pendingRewards = dropRes.pendingRewards;
+      rewardHistory = dropRes.rewardHistory;
       player = applyEquipmentOnKill(player);
       player = awardGold(player, enemy, turnEvents);
       player = awardXp(player, enemy.xpValue ?? 10, turnEvents, content, state.classId);
@@ -1341,15 +1430,19 @@ function runEnemyTurns(
         defeatedBossIds = appendDefeatedBoss(defeatedBossIds, movedEnemy);
         const dropRes = handleEnemyDefeated(
           movedEnemy,
+          player,
+          state.classId,
           content,
           groundItems,
           getEquipmentStage(floor),
           rng,
-          pendingBossReward,
+          pendingRewards,
+          rewardHistory,
           turnEvents,
         );
         rng = dropRes.rng;
-        pendingBossReward = dropRes.pendingBossReward;
+        pendingRewards = dropRes.pendingRewards;
+        rewardHistory = dropRes.rewardHistory;
         player = applyEquipmentOnKill(player);
         player = awardGold(player, movedEnemy, turnEvents);
         player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents, content, state.classId);
@@ -1371,7 +1464,8 @@ function runEnemyTurns(
     rng,
     status,
     defeatedBossIds,
-    pendingBossReward,
+    pendingRewards,
+    rewardHistory,
     deathCause,
     observedBoss,
   };
@@ -1737,18 +1831,31 @@ export function stepGame(
       itemId: chosen.id,
       itemName: chosen.name,
     };
+    const turnEvents: GameEvent[] = [claimEvent];
+    const claimedHistory = recordMajorRewardClaim(
+      rewardHistoryFromState(state),
+      reward,
+      chosen,
+    );
+    const promotion = promoteAvailableMajorReward(
+      { current: undefined, queued: state.pendingMajorRewards ?? [] },
+      state.floors.flatMap((floor) => floor.enemies),
+      claimedHistory,
+      turnEvents,
+    );
     return {
       ok: true,
       state: {
         ...state,
-        pendingBossReward: undefined,
+        ...pendingMajorRewardFields(promotion.pending),
+        rewardHistory: promotion.rewardHistory,
         player: {
           ...state.player,
           inventory: [...state.player.inventory, chosen],
         },
-        eventLog: [...state.eventLog, claimEvent],
+        eventLog: [...state.eventLog, ...turnEvents],
       },
-      events: [claimEvent],
+      events: turnEvents,
     };
   }
 
@@ -1884,7 +1991,8 @@ export function stepGame(
   let relicCollected = state.relicCollected;
   let relicPos = floor.relicPos;
   let defeatedBossIds = state.defeatedBossIds;
-  let pendingBossReward = state.pendingBossReward;
+  let pendingRewards = pendingMajorRewardsFromState(state);
+  let rewardHistory = rewardHistoryFromState(state);
   let enhancedFinalChallenge = state.enhancedFinalChallenge;
   let deathCause: DeathCause | undefined;
 
@@ -2235,6 +2343,7 @@ export function stepGame(
           };
         }
       }
+      const spawnedEnemyIds: string[] = [];
       if (choice.spawnEnemyIds && choice.spawnEnemyIds.length > 0) {
         const candidateTiles: Coord[] = [];
         for (let r = 1; r <= 4; r += 1) {
@@ -2296,10 +2405,11 @@ export function stepGame(
               !enemies.some((e) => sameCoord(e.pos, c)),
           );
           if (!pos) break;
+          const enemyInstanceId = `enc-spawn-${enc.id}-${state.turn}-${spawnIdx}`;
           enemies = [
             ...enemies,
             {
-              id: `enc-spawn-${enc.id}-${state.turn}-${spawnIdx}`,
+              id: enemyInstanceId,
               kind: enemyDef.id as ActorKind,
               name: enemyDef.name,
               pos,
@@ -2329,11 +2439,11 @@ export function stepGame(
               equippedArmor: null,
             },
           ];
+          spawnedEnemyIds.push(enemyInstanceId);
           spawnIdx += 1;
         }
       }
       if (
-        !pendingBossReward &&
         ((choice.rewardPoolIds?.length ?? 0) > 0 ||
           (choice.majorRewardOptions?.length ?? 0) > 0)
       ) {
@@ -2346,19 +2456,31 @@ export function stepGame(
           count: choice.rewardCount ?? 3,
           classId: state.classId,
           idPrefix: `enc-reward-${enc.id}-${state.turn}`,
+          player,
+          rewardHistory,
+          source: 'encounter',
         });
         rng = rewardSelection.nextRng;
         if (rewardSelection.choices.length > 0) {
-          pendingBossReward = {
+          const reward: PendingBossReward = {
             bossId: enc.id,
             bossName: enc.name,
             choices: rewardSelection.choices,
           };
-          turnEvents.push({
-            type: 'boss_reward_offered',
-            bossId: enc.id,
-            bossName: enc.name,
-          });
+          const hadCurrent = pendingRewards.current !== undefined;
+          pendingRewards = enqueueMajorReward(
+            pendingRewards,
+            reward,
+            spawnedEnemyIds,
+          );
+          if (!hadCurrent && pendingRewards.current) {
+            rewardHistory = recordMajorRewardOffer(rewardHistory, reward);
+            turnEvents.push({
+              type: 'boss_reward_offered',
+              bossId: enc.id,
+              bossName: enc.name,
+            });
+          }
         }
       }
       if (choice.setEnhancedChallenge) {
@@ -2673,7 +2795,8 @@ export function stepGame(
           groundItems,
           rng,
           defeatedBossIds,
-          pendingBossReward,
+          pendingRewards,
+          rewardHistory,
           content,
           classId: state.classId,
           equipmentStage: getEquipmentStage(floor),
@@ -2684,7 +2807,8 @@ export function stepGame(
         enemies = killRes.enemies;
         rng = killRes.rng;
         defeatedBossIds = killRes.defeatedBossIds;
-        pendingBossReward = killRes.pendingBossReward;
+        pendingRewards = killRes.pendingRewards;
+        rewardHistory = killRes.rewardHistory;
       }
     }
   } else if (action.type === 'shoot') {
@@ -2751,7 +2875,8 @@ export function stepGame(
           groundItems,
           rng,
           defeatedBossIds,
-          pendingBossReward,
+          pendingRewards,
+          rewardHistory,
           content,
           classId: state.classId,
           equipmentStage: getEquipmentStage(floor),
@@ -2762,7 +2887,8 @@ export function stepGame(
         enemies = killRes.enemies;
         rng = killRes.rng;
         defeatedBossIds = killRes.defeatedBossIds;
-        pendingBossReward = killRes.pendingBossReward;
+        pendingRewards = killRes.pendingRewards;
+        rewardHistory = killRes.rewardHistory;
       } else {
         const hitRes = applyEquippedWeaponOnHit(player, enemies[enemyIdx]!, rng, turnEvents);
         enemies[enemyIdx] = hitRes.target;
@@ -2805,7 +2931,8 @@ export function stepGame(
           groundItems,
           rng,
           defeatedBossIds,
-          pendingBossReward,
+          pendingRewards,
+          rewardHistory,
           content,
           classId: state.classId,
           equipmentStage: getEquipmentStage(floor),
@@ -2816,7 +2943,8 @@ export function stepGame(
         enemies = killRes.enemies;
         rng = killRes.rng;
         defeatedBossIds = killRes.defeatedBossIds;
-        pendingBossReward = killRes.pendingBossReward;
+        pendingRewards = killRes.pendingRewards;
+        rewardHistory = killRes.rewardHistory;
       } else {
         const hitRes = applyEquippedWeaponOnHit(player, enemies[targetIndex]!, rng, turnEvents);
         enemies[targetIndex] = hitRes.target;
@@ -2848,7 +2976,8 @@ export function stepGame(
               groundItems,
               rng,
               defeatedBossIds,
-              pendingBossReward,
+              pendingRewards,
+              rewardHistory,
               content,
               classId: state.classId,
               equipmentStage: getEquipmentStage(floor),
@@ -2859,7 +2988,8 @@ export function stepGame(
             enemies = killRes.enemies;
             rng = killRes.rng;
             defeatedBossIds = killRes.defeatedBossIds;
-            pendingBossReward = killRes.pendingBossReward;
+            pendingRewards = killRes.pendingRewards;
+            rewardHistory = killRes.rewardHistory;
             break;
           }
           const bonusHitRes = applyEquippedWeaponOnHit(
@@ -2934,6 +3064,8 @@ export function stepGame(
         turn: nextTurn,
         status: 'defeat',
         defeatedBossIds,
+        ...pendingMajorRewardFields(pendingRewards),
+        rewardHistory,
         deathCause: deathCause ?? { kind: 'unknown' },
         observedBoss,
         player,
@@ -2962,7 +3094,8 @@ export function stepGame(
     turn: nextTurn,
     relicCollected,
     defeatedBossIds,
-    pendingBossReward,
+    ...pendingMajorRewardFields(pendingRewards),
+    rewardHistory,
     player,
     visible,
     floors: replaceCurrentFloor(state, updatedFloor),
@@ -2985,6 +3118,13 @@ export function stepGame(
   );
 
   const finalFloor: FloorState = respawned.floor;
+  const finalFloors = replaceCurrentFloor(intermediateState, finalFloor);
+  const promotion = promoteAvailableMajorReward(
+    enemyOutcome.pendingRewards,
+    finalFloors.flatMap((currentFloor) => currentFloor.enemies),
+    enemyOutcome.rewardHistory,
+    turnEvents,
+  );
   let nextCollectedSeals = state.collectedSeals;
   if (
     finalFloor.grantsSealId &&
@@ -3008,10 +3148,11 @@ export function stepGame(
     defeatedBossIds: enemyOutcome.defeatedBossIds,
     collectedSeals: nextCollectedSeals,
     enhancedFinalChallenge,
-    pendingBossReward: enemyOutcome.pendingBossReward,
+    ...pendingMajorRewardFields(promotion.pending),
+    rewardHistory: promotion.rewardHistory,
     deathCause: enemyOutcome.deathCause,
     observedBoss: enemyOutcome.observedBoss,
-    floors: replaceCurrentFloor(intermediateState, finalFloor),
+    floors: finalFloors,
     eventLog: [...state.eventLog, ...turnEvents],
   };
 

@@ -243,6 +243,25 @@ export interface PendingBossReward {
   readonly choices: readonly ItemInstance[];
 }
 
+export interface MajorRewardHistoryEntry {
+  readonly defId: string;
+  readonly signature: string;
+  readonly isUnique: boolean;
+}
+
+/** 런에서 직접 획득했거나 선택하지 않고 지나친 주요 보상만 기록합니다. */
+export interface MajorRewardHistory {
+  readonly acquired: readonly MajorRewardHistoryEntry[];
+  readonly presentedSignatures: readonly string[];
+  readonly declinedSignatures: readonly string[];
+}
+
+/** 아직 표시할 수 없거나 앞선 보상 뒤에 대기 중인 확정 후보입니다. */
+export interface QueuedMajorReward {
+  readonly reward: PendingBossReward;
+  readonly requiredEnemyIds?: readonly string[] | undefined;
+}
+
 export interface PendingSkillChoice {
   readonly level: number;
   readonly choices: readonly string[];
@@ -645,6 +664,8 @@ export interface GameState {
   readonly deathCause?: DeathCause | undefined;
   readonly observedBoss?: ObservedBossSnapshot | undefined;
   readonly pendingBossReward?: PendingBossReward | undefined;
+  readonly pendingMajorRewards?: readonly QueuedMajorReward[] | undefined;
+  readonly rewardHistory?: MajorRewardHistory | undefined;
   readonly unlimitedInventory?: boolean | undefined;
   readonly floors: readonly FloorState[];
   readonly player: Actor;
