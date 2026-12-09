@@ -256,6 +256,16 @@ function extractMilestones(state: GameState): readonly string[] {
   return milestones;
 }
 
+/** 비플레이어의 이동 좌표는 가시 액터 관찰을 통해서만 공개한다. */
+export function isPlayerTrailEvent(event: GameEvent): boolean {
+  return event.type !== 'moved' || event.actorId === 'player';
+}
+
+/** 비교 규칙이 같은 실행만 한 순위표에 넣습니다. */
+export function getRunRankingGroup(run: Pick<GameState, 'scenarioId' | 'reforgeEnabled'>): string {
+  return `${run.scenarioId}:combat-v2:rewards-v2${run.reforgeEnabled ? ':forge-v1' : ''}`;
+}
+
 /** 종료된 게임 상태에서 탐험 기록을 생성합니다. 진행 중인 런이면 null을 반환합니다. */
 export function buildRunRecord(
   state: GameState,
@@ -286,7 +296,7 @@ export function buildRunRecord(
   return {
     schemaVersion: HISTORY_SCHEMA_VERSION,
     runId: state.runId,
-    rankingGroup: `${state.scenarioId}:combat-v2:rewards-v2${state.reforgeEnabled ? ':forge-v1' : ''}`,
+    rankingGroup: getRunRankingGroup(state),
     scenarioId: state.scenarioId,
     scenarioName: state.scenarioName,
     classId: state.classId,
@@ -307,7 +317,7 @@ export function buildRunRecord(
     finalWeapon: summarizeEquipment(state.player.equippedWeapon),
     finalArmor: summarizeEquipment(state.player.equippedArmor),
     finalSkills,
-    recentEvents: state.eventLog.slice(-15),
+    recentEvents: state.eventLog.slice(-15).filter(isPlayerTrailEvent),
     milestones: extractMilestones(state),
     collectedSealsCount: state.collectedSeals ? sealCount : undefined,
     visitedNodesCount: state.visitedNodeIds?.length,

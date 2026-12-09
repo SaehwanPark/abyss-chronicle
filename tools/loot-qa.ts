@@ -608,6 +608,7 @@ function l0ContentDeltas(runs: readonly QaRun[]) {
 
 function runQaBatch(): void {
   const args = process.argv.slice(2);
+  let seedTag = 'qa-p';
   let evaluationSeeds = 3;
   let holdoutSeeds = 2;
   let maxSteps = 3500;
@@ -617,7 +618,9 @@ function runQaBatch(): void {
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    if (arg === '--evaluation-seeds' && args[index + 1]) {
+    if (arg === '--seed-tag' && args[index + 1]) {
+      seedTag = args[++index]!;
+    } else if (arg === '--evaluation-seeds' && args[index + 1]) {
       evaluationSeeds = Math.max(0, Number(args[++index]) || 0);
     } else if (arg === '--holdout-seeds' && args[index + 1]) {
       holdoutSeeds = Math.max(0, Number(args[++index]) || 0);
@@ -637,11 +640,11 @@ function runQaBatch(): void {
   const seeds: Readonly<Record<Split, readonly string[]>> = {
     evaluation: Array.from(
       { length: evaluationSeeds },
-      (_, index) => `qa-p-eval-${index + 1}`,
+      (_, index) => `${seedTag}-eval-${index + 1}`,
     ),
     holdout: Array.from(
       { length: holdoutSeeds },
-      (_, index) => `qa-p-holdout-${index + 1}`,
+      (_, index) => `${seedTag}-holdout-${index + 1}`,
     ),
   };
   const allRuns: QaRun[] = [];

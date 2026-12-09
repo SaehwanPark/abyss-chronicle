@@ -3,6 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { GameActionSchema, GameSession } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
+import { isPlayerTrailEvent } from '../src/engine/index.ts';
 
 const sessions = new Map<string, GameSession>();
 let nextSessionCounter = 1;
@@ -203,7 +204,7 @@ export function createGulmasilMcpServer(): McpServer {
               {
                 ok: res.ok,
                 ...(res.ok
-                  ? { events: res.events }
+                  ? { events: res.events.filter(isPlayerTrailEvent) }
                   : { reason: res.reason, message: res.message }),
                 observation: compactObservation(res.observation),
               },
@@ -235,7 +236,7 @@ export function createGulmasilMcpServer(): McpServer {
         content: [
           {
             type: 'text',
-            text: JSON.stringify(session.getEvents(cursor), null, 2),
+            text: JSON.stringify(session.getPlayerEvents(cursor), null, 2),
           },
         ],
       };

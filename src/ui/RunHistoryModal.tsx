@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
 import {
   formatDeathCause,
-  getTopTenForGroup,
   type RunHistoryStore,
   type RunRecord,
 } from '../engine/index.ts';
 import { formatPlayerEvent } from './messageLog.ts';
+import type { RunHistoryView } from './runHistoryView.ts';
 
 interface RunHistoryModalProps {
   readonly observation: PlayerObservation;
   readonly historyStore: RunHistoryStore;
   readonly historyError: string | null;
+  readonly view: RunHistoryView;
+  readonly onSelectRankingGroup: (group: string) => void;
   readonly selectedRunId?: string | undefined;
   readonly showDetail: boolean;
   readonly onSelectRunId: (runId: string) => void;
@@ -31,6 +33,8 @@ export function RunHistoryModal({
   observation,
   historyStore,
   historyError,
+  view,
+  onSelectRankingGroup,
   selectedRunId,
   showDetail,
   onSelectRunId,
@@ -48,38 +52,10 @@ export function RunHistoryModal({
     modalCardRef.current?.focus();
   }, []);
 
-  const rankingGroup = `${observation.scenarioId}:combat-v2:rewards-v2`;
-  const topTen = useMemo(
-    () => getTopTenForGroup(historyStore.records, rankingGroup),
-    [historyStore.records, rankingGroup],
-  );
-
-  const abandonedRuns = useMemo(
-    () =>
-      historyStore.records
-        .filter((r) => r.rankingGroup === rankingGroup && r.outcome === 'abandoned')
-        .slice(-5)
-        .reverse(),
-    [historyStore.records, rankingGroup],
-  );
-
-  const currentSummary = observation.runSummary;
+  const { rankingGroup, groups, topTen, abandonedRuns, currentSummary, selectableRuns } = view;
   const currentInTopTen = Boolean(
-    currentSummary && topTen.some((r) => r.runId === currentSummary.runId),
+    currentSummary && topTen.some((record) => record.runId === currentSummary.runId),
   );
-
-  const selectableRuns = useMemo(() => {
-    const list: RunRecord[] = [...topTen];
-    if (currentSummary && !list.some((r) => r.runId === currentSummary.runId)) {
-      list.unshift(currentSummary);
-    }
-    for (const ab of abandonedRuns) {
-      if (!list.some((r) => r.runId === ab.runId)) {
-        list.push(ab);
-      }
-    }
-    return list;
-  }, [topTen, currentSummary, abandonedRuns]);
 
   const activeRecord =
     selectableRuns.find((r) => r.runId === selectedRunId) ??
@@ -274,6 +250,20 @@ export function RunHistoryModal({
           </div>
         ) : (
           <div className="history-list-section">
+            {groups.length > 1 && (
+              <div className="history-group-picker" role="group" aria-label="순위 규칙">
+                {groups.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={id === rankingGroup}
+                    onClick={() => onSelectRankingGroup(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {topTen.length === 0 ? (
               <p className="muted" style={{ margin: '12px 0' }}>
                 아직 기록된 완료/사망 탐험이 없습니다.

@@ -861,6 +861,18 @@ button.highlight-btn {
   overflow-y: auto;
 }
 
+.history-group-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.history-group-picker button[aria-pressed="true"] {
+  font-weight: 700;
+  border-color: currentColor;
+}
+
 .history-table {
   width: 100%;
   border-collapse: collapse;

@@ -32,6 +32,7 @@ export type InteractionMode =
   | { readonly kind: 'menu' }
   | {
       readonly kind: 'run_history';
+      readonly rankingGroup?: string | undefined;
       readonly selectedRunId?: string | undefined;
       readonly showDetail?: boolean | undefined;
     }

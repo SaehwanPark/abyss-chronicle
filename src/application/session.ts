@@ -29,6 +29,7 @@ import {
   hasLineOfSight,
   inBounds,
   isEquipmentItemInstance,
+  isPlayerTrailEvent,
   MAX_INVENTORY_SIZE,
   offsetCoord,
   previewEquipmentChange,
@@ -820,7 +821,7 @@ export function projectObservation(
     encounterChoicesHere,
     onExit,
     onStairs,
-    recentEvents: state.eventLog.slice(-recentEventLimit),
+    recentEvents: state.eventLog.slice(-recentEventLimit).filter(isPlayerTrailEvent),
     legalActions,
   };
 }
@@ -991,6 +992,15 @@ export class GameSession {
     return {
       events: this.state.eventLog.slice(safeCursor),
       nextCursor: this.state.eventLog.length,
+    };
+  }
+
+  /** 커서는 공개 이벤트만 세므로 시야 밖 좌표나 이동 횟수를 전송하지 않는다. */
+  public getPlayerEvents(cursor = 0): ReturnType<GameSession['getEvents']> {
+    const events = this.state.eventLog.filter(isPlayerTrailEvent);
+    return {
+      events: events.slice(Math.max(0, Math.min(cursor, events.length))),
+      nextCursor: events.length,
     };
   }
 
