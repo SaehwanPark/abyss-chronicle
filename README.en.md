@@ -2,7 +2,9 @@
 
 A browser-native, open-source dungeon-crawling roguelike RPG with traditional tactical depth, modern controls, and data-driven content.
 
-[한국어 README](README.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md) · [Content authoring](docs/CONTENT_AUTHORING.md) · [Asset provenance](docs/ASSET_PROVENANCE.md)
+[한국어 README](README.md) · [Play Online (GitHub Pages)](https://saehwanpark.github.io/gulmasil/) · [Releases](https://github.com/SaehwanPark/gulmasil/releases) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md) · [Content authoring](docs/CONTENT_AUTHORING.md) · [Asset provenance](docs/ASSET_PROVENANCE.md)
+
+**Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
 **Status: v1.4.0 (3-Campaign Expansion & Non-Linear Core Integration).** Features verified DCSS 32×32 CC0 tileset (52 PNGs), default 12-floor `deep_campaign` and short scenarios, plus three independent unlocked-from-start campaigns (**Golden Abyss** `golden_abyss` 20F, **Forgotten Kingdom** `forgotten_kingdom` 14-node branching/merging graph, **Seven Citadels** `seven_citadels` 17-node 4-of-7 seal conquest). Includes 5 classes, bow shoot (`T`), AoE targeting, encounter major reward candidates & unique gear effects, dungeon shops, run history (`combat-v2` with conquest tiers), and headless CLI/MCP/playtest tooling.
 
