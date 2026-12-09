@@ -78,6 +78,32 @@ describe('전리품 개편 L5: 재련 조각 경제 계약', () => {
     expect(result.state.reforgeShards).toBe(4);
   });
 
+  it('상점에 판 장비는 골드만 주고 같은 아이템을 다시 분해할 수 없다', () => {
+    const base = createNewRun('forge-sell-or-salvage', content, undefined, 'golden_abyss', 'warrior');
+    const floorIndex = base.floors.findIndex((floor) => floor.shop);
+    const floor = base.floors[floorIndex];
+    const armorDef = content.items.get('leather_armor');
+    if (!floor?.shop || !armorDef) throw new Error('테스트용 상점 또는 장비가 없습니다.');
+    const item = createBaseItemInstance(armorDef, 'sold-instead-of-salvaged');
+    const state = {
+      ...base,
+      currentFloor: floorIndex + 1,
+      visible: base.visible.map((row) => row.map(() => false)),
+      player: { ...base.player, pos: floor.shop.pos, inventory: [item] },
+    };
+
+    const sold = stepGame(state, { type: 'sell_item', itemId: item.id }, content);
+    expect(sold.ok).toBe(true);
+    if (!sold.ok) return;
+    expect(sold.state.reforgeShards).toBe(0);
+    expect(sold.state.player.inventory).toEqual([]);
+
+    const salvage = stepGame(sold.state, { type: 'salvage_item', itemId: item.id }, content);
+    expect(salvage.ok).toBe(false);
+    if (!salvage.ok) expect(salvage.reason).toBe('item_not_found');
+    expect(sold.state.reforgeShards).toBe(0);
+  });
+
   it.each([
     ['common', 1],
     ['magic', 2],
