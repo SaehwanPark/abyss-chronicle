@@ -55,6 +55,7 @@ import {
   type GameStatus,
   type GroundItem,
   type ItemInstance,
+  type MajorRewardRepeatWeighting,
   type ObservedBossSnapshot,
   type PendingBossReward,
   type RunRecord,
@@ -921,7 +922,9 @@ export function didPlayerTakeDamage(events: readonly GameEvent[]): boolean {
 export class GameSession {
   private state: GameState;
   private readonly content: ContentPack;
+  private readonly majorRewardRepeatWeighting: MajorRewardRepeatWeighting;
 
+  /** `majorRewardRepeatWeighting`은 QA 배치 토글이며 제품/MCP 입력은 기본값을 사용합니다. */
   constructor(
     seed: string,
     content: ContentPack,
@@ -930,8 +933,10 @@ export class GameSession {
     classId = 'warrior',
     runIdOverride?: string,
     unlimitedInventory = false,
+    majorRewardRepeatWeighting: MajorRewardRepeatWeighting = 'normal',
   ) {
     this.content = content;
+    this.majorRewardRepeatWeighting = majorRewardRepeatWeighting;
     this.state = createNewRun(
       seed,
       content,
@@ -1000,7 +1005,12 @@ export class GameSession {
       };
     }
 
-    const result = stepGame(this.state, parsed.data, this.content);
+    const result = stepGame(
+      this.state,
+      parsed.data,
+      this.content,
+      this.majorRewardRepeatWeighting,
+    );
     if (!result.ok) {
       return {
         ...result,

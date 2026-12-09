@@ -17,6 +17,7 @@ import {
   recordMajorRewardOffer,
   rollEquipmentInstance,
   selectMajorRewardCandidates,
+  type MajorRewardRepeatWeighting,
 } from './loot.ts';
 import { getReforgeShardValue, getRewardShardAlternative } from './forge.ts';
 import {
@@ -170,6 +171,7 @@ function handleEnemyDefeated(
   rng: RngState,
   pendingRewards: PendingMajorRewardState,
   rewardHistory: MajorRewardHistory,
+  repeatWeighting: MajorRewardRepeatWeighting,
   turnEvents: GameEvent[],
 ): {
   readonly rng: RngState;
@@ -194,6 +196,7 @@ function handleEnemyDefeated(
       player,
       rewardHistory,
       source: 'boss',
+      repeatWeighting,
     });
     nextRng = selection.nextRng;
     if (selection.choices.length > 0) {
@@ -274,6 +277,7 @@ function resolvePlayerEnemyKill(ctx: {
   equipmentStage: number;
   scenarioId?: string | undefined;
   reforgeEnabled: boolean;
+  repeatWeighting: MajorRewardRepeatWeighting;
   turnEvents: GameEvent[];
 }): {
   readonly player: Actor;
@@ -302,6 +306,7 @@ function resolvePlayerEnemyKill(ctx: {
     ctx.rng,
     ctx.pendingRewards,
     ctx.rewardHistory,
+    ctx.repeatWeighting,
     turnEvents,
   );
   const scenario = ctx.scenarioId ? content.scenarios.get(ctx.scenarioId) : undefined;
@@ -1166,6 +1171,7 @@ function runEnemyTurns(
   state: GameState,
   content: ContentPack,
   turnEvents: GameEvent[],
+  repeatWeighting: MajorRewardRepeatWeighting,
 ): {
   player: Actor;
   enemies: Actor[];
@@ -1231,6 +1237,7 @@ function runEnemyTurns(
         rng,
         pendingRewards,
         rewardHistory,
+        repeatWeighting,
         turnEvents,
       );
       rng = dropRes.rng;
@@ -1648,6 +1655,7 @@ function runEnemyTurns(
           rng,
           pendingRewards,
           rewardHistory,
+          repeatWeighting,
           turnEvents,
         );
         rng = dropRes.rng;
@@ -1893,13 +1901,15 @@ function transitionFloor(
 }
 
 /**
- * 순수 상태 전이 함수: stepGame(state, action, content) -> { ok: true, state, events } | GameRejection
+ * 순수 상태 전이 함수: stepGame(state, action, content, repeatWeighting) -> 결과.
  * 잘못된 입력(거부)은 턴이나 RNG 상태를 절대 변경하지 않습니다.
+ * `repeatWeighting`은 배치 실험에서만 바꾸며 기본 게임 계약은 `normal`입니다.
  */
 export function stepGame(
   state: GameState,
   action: GameAction,
   content: ContentPack,
+  repeatWeighting: MajorRewardRepeatWeighting = 'normal',
 ): GameStepResult {
   if (state.status !== 'playing') {
     return reject('game_over', '게임이 이미 종료되었습니다.');
@@ -2673,6 +2683,7 @@ export function stepGame(
           player,
           rewardHistory,
           source: 'encounter',
+          repeatWeighting,
         });
         rng = rewardSelection.nextRng;
         if (rewardSelection.choices.length > 0) {
@@ -3019,6 +3030,7 @@ export function stepGame(
           equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
           reforgeEnabled: Boolean(state.reforgeEnabled),
+          repeatWeighting,
           turnEvents,
         });
         player = killRes.player;
@@ -3100,6 +3112,7 @@ export function stepGame(
           equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
           reforgeEnabled: Boolean(state.reforgeEnabled),
+          repeatWeighting,
           turnEvents,
         });
         player = killRes.player;
@@ -3157,6 +3170,7 @@ export function stepGame(
           equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
           reforgeEnabled: Boolean(state.reforgeEnabled),
+          repeatWeighting,
           turnEvents,
         });
         player = killRes.player;
@@ -3203,6 +3217,7 @@ export function stepGame(
               equipmentStage: getEquipmentStage(floor),
               scenarioId: state.scenarioId,
               reforgeEnabled: Boolean(state.reforgeEnabled),
+              repeatWeighting,
               turnEvents,
             });
             player = killRes.player;
@@ -3322,7 +3337,12 @@ export function stepGame(
     floors: replaceCurrentFloor(state, updatedFloor),
   };
 
-  const enemyOutcome = runEnemyTurns(intermediateState, content, turnEvents);
+  const enemyOutcome = runEnemyTurns(
+    intermediateState,
+    content,
+    turnEvents,
+    repeatWeighting,
+  );
 
   const respawned = maybeRespawnMinions(
     {

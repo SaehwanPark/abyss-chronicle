@@ -26,6 +26,7 @@ export const RARITY_LABELS: Record<ItemRarity, string> = {
 export const MAX_MAJOR_REWARD_HISTORY_ENTRIES = 64;
 
 export type MajorRewardSource = 'floor' | 'elite' | 'chest' | 'encounter' | 'quest' | 'boss';
+export type MajorRewardRepeatWeighting = 'normal' | 'uniform';
 
 const SOURCE_REPEAT_STRENGTH: Record<MajorRewardSource, number> = {
   floor: 0.35,
@@ -752,8 +753,16 @@ export function getMajorRewardCandidateWeight(params: {
   readonly content: ContentPack;
   readonly rewardHistory: MajorRewardHistory;
   readonly source: MajorRewardSource;
+  readonly repeatWeighting?: MajorRewardRepeatWeighting | undefined;
 }): number {
-  const { candidate, player, content, rewardHistory, source } = params;
+  const {
+    candidate,
+    player,
+    content,
+    rewardHistory,
+    source,
+    repeatWeighting = 'normal',
+  } = params;
   const signature = itemPerformanceSignature(candidate);
   const owned = [
     player.equippedWeapon,
@@ -776,23 +785,38 @@ export function getMajorRewardCandidateWeight(params: {
         (item.rarity === 'unique' || content.items.get(item.defId)?.isUnique === true),
     );
 
-  let baseWeight = 1;
-  if (sameUniqueWasAcquired || sameUniqueIsOwned) {
-    baseWeight = 0.05;
-  } else if (owned.some((item) => itemPerformanceSignature(item) === signature)) {
-    baseWeight = 0.1;
-  } else if (
+  const sameSignatureIsOwned = owned.some(
+    (item) => itemPerformanceSignature(item) === signature,
+  );
+  const isStrictlyInferiorToOwned =
     isEquipmentItemInstance(candidate) &&
     owned.some(
       (item) =>
         isEquipmentItemInstance(item) &&
         isStrictlyInferiorEquipment(candidate, item, player, content),
-    )
-  ) {
+    );
+  const wasDeclined = rewardHistory.declinedSignatures.includes(signature);
+  const wasPresented = rewardHistory.presentedSignatures.includes(signature);
+  const isRepeat =
+    sameUniqueWasAcquired ||
+    sameUniqueIsOwned ||
+    sameSignatureIsOwned ||
+    isStrictlyInferiorToOwned ||
+    wasDeclined ||
+    wasPresented;
+
+  if (repeatWeighting === 'uniform') {
+    return Math.pow(isRepeat ? 1 : candidateIsUnique ? 1.5 : 1, SOURCE_REPEAT_STRENGTH[source]);
+  }
+
+  let baseWeight = 1;
+  if (sameUniqueWasAcquired || sameUniqueIsOwned) {
+    baseWeight = 0.05;
+  } else if (sameSignatureIsOwned) {
+    baseWeight = 0.1;
+  } else if (isStrictlyInferiorToOwned) {
     baseWeight = 0.25;
-  } else if (rewardHistory.declinedSignatures.includes(signature)) {
-    baseWeight = 0.6;
-  } else if (rewardHistory.presentedSignatures.includes(signature)) {
+  } else if (wasDeclined || wasPresented) {
     baseWeight = 0.6;
   } else if (candidateIsUnique) {
     baseWeight = 1.5;
@@ -867,6 +891,7 @@ export function selectMajorRewardCandidates(params: {
   readonly player: Actor;
   readonly rewardHistory: MajorRewardHistory;
   readonly source: MajorRewardSource;
+  readonly repeatWeighting?: MajorRewardRepeatWeighting | undefined;
 }): { readonly choices: ItemInstance[]; readonly nextRng: RngState } {
   let nextRng = params.rng;
   const candidates: Array<{
@@ -929,6 +954,7 @@ export function selectMajorRewardCandidates(params: {
         content: params.content,
         rewardHistory: params.rewardHistory,
         source: params.source,
+        repeatWeighting: params.repeatWeighting,
       }),
     ]),
   );

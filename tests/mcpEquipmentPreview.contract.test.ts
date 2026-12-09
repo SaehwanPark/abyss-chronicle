@@ -6,6 +6,12 @@ import { createGulmasilMcpServer } from '../tools/mcp-server.ts';
 
 const ItemSchema = z.object({ id: z.string() });
 const EquipmentPreviewObservationSchema = z.object({
+  currentNodeId: z.string().nullable(),
+  visiblePortals: z.array(z.object({ id: z.string() })),
+  reforgeEnabled: z.boolean(),
+  reforgeShards: z.number().nullable(),
+  visibleForge: z.object({ id: z.string() }).nullable(),
+  forgeHere: z.object({ id: z.string() }).nullable(),
   equipmentPreviews: z.array(z.object({ itemId: z.string() })),
   player: z.object({ inventory: z.array(ItemSchema) }),
   visibleGroundItems: z.array(z.object({ item: ItemSchema })),
@@ -72,6 +78,27 @@ describe('MCP equipment preview observation', () => {
           visibleCandidateIds.has(preview.itemId),
         ),
       ).toBe(true);
+      expect(observation).toMatchObject({
+        currentNodeId: null, visiblePortals: [], reforgeEnabled: false,
+        reforgeShards: null, visibleForge: null, forgeHere: null,
+      });
+
+      const hubResult = McpToolResultSchema.parse(await client.callTool({
+        name: 'new_run',
+        arguments: { seed: 'mcp-route-contract', scenarioId: 'seven_citadels' },
+      }));
+      const hubText = hubResult.content[0]?.text;
+      if (!hubText) throw new Error('성채 거점 관찰이 누락되었습니다.');
+      const hubPayload = JSON.parse(hubText);
+      const { observation: hub } = z.object({
+        observation: EquipmentPreviewObservationSchema,
+      }).parse(hubPayload);
+      expect(hub.currentNodeId).toBe('sc_hub');
+      expect(hub.reforgeShards).toBe(0);
+      expect(hub.visiblePortals).toContainEqual({ id: 'sc_hub-portal-1-sc_steel_1' });
+      expect(hub.forgeHere).toBeNull();
+      expect(hubPayload.observation).not.toHaveProperty('rewardHistory');
+      expect(hubPayload.observation).not.toHaveProperty('pendingMajorRewards');
     } finally {
       await Promise.all([client.close(), server.close()]);
     }
