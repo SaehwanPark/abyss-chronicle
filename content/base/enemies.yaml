@@ -350,10 +350,10 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 10
     telegraphRadius: 1
-    bossRewardIds:
-      - ga_giant_axe
-      - ga_storm_longbow
-      - ga_mana_cycle_staff
+    majorRewardOptions:
+      - { itemId: ga_giant_axe, rarity: unique, minStage: 4 }
+      - { itemId: ga_storm_longbow, rarity: unique, minStage: 4 }
+      - { itemId: apprentice_staff, rarity: rare, minStage: 1 }
   - id: ga_caravan_raider_chief
     name: 약탈단 두목
     maxHp: 62
@@ -369,10 +369,13 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 11
     telegraphRadius: 1
-    bossRewardIds:
-      - ga_midas_dagger
-      - ga_merchant_cloak
-      - ga_mana_cycle_staff
+    majorRewardOptions:
+      - { itemId: ga_midas_dagger, rarity: unique, minStage: 8 }
+      - { itemId: ga_merchant_cloak, rarity: unique, minStage: 8 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
   - id: ga_vault_keeper
     name: 미궁 금고지기
     maxHp: 78
@@ -389,10 +392,14 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 12
     telegraphRadius: 1
-    bossRewardIds:
-      - ga_sun_staff
-      - ga_storm_longbow
-      - ga_immortal_plate
+    majorRewardOptions:
+      - { itemId: ga_sun_staff, rarity: unique, minStage: 12 }
+      - { itemId: ga_immortal_plate, rarity: unique, minStage: 12 }
+      - { itemId: ga_arcane_vestment, rarity: unique, minStage: 12 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: ga_royal_sentinel
     name: 왕실 수호자
     maxHp: 94
@@ -408,10 +415,15 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 14
     telegraphRadius: 2
-    bossRewardIds:
-      - ga_giant_axe
-      - ga_immortal_plate
-      - ga_arcane_vestment
+    majorRewardOptions:
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
   - id: ga_treasure_king
     name: 심연의 보물왕
     maxHp: 115
@@ -430,10 +442,6 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 16
     telegraphRadius: 2
-    bossRewardIds:
-      - ga_sun_staff
-      - ga_storm_longbow
-      - ga_giant_axe
 
   # 잊힌 왕국 전용 적 및 보스
   - id: fk_kings_hound_beast
@@ -465,10 +473,13 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 11
     telegraphRadius: 1
-    bossRewardIds:
-      - fk_royal_greatsword
-      - fk_silver_longbow
-      - fk_garden_cloak
+    majorRewardOptions:
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: hunting_bow, rarity: rare, minStage: 1 }
+      - { itemId: apprentice_robe, rarity: rare, minStage: 1 }
+      - { itemId: iron_sword, rarity: rare, minStage: 2 }
   - id: fk_tomb_warden
     name: 왕실 묘지기
     maxHp: 56
@@ -485,10 +496,13 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 11
     telegraphRadius: 1
-    bossRewardIds:
-      - fk_cathedral_scepter
-      - fk_royal_guard_mail
-      - fk_kings_vestment
+    majorRewardOptions:
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: chain_mail, rarity: rare, minStage: 2 }
+      - { itemId: apprentice_robe, rarity: rare, minStage: 1 }
+      - { itemId: rusty_dagger, rarity: rare, minStage: 1 }
   - id: fk_gate_champion
     name: 관문 수호기사
     maxHp: 74
@@ -504,10 +518,14 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 13
     telegraphRadius: 1
-    bossRewardIds:
-      - fk_royal_greatsword
-      - fk_silver_longbow
-      - fk_royal_guard_mail
+    majorRewardOptions:
+      - { itemId: fk_silver_longbow, rarity: unique, minStage: 9 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
   - id: fk_cathedral_archon
     name: 붉은 대성당 주교
     maxHp: 82
@@ -526,10 +544,15 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 14
     telegraphRadius: 2
-    bossRewardIds:
-      - fk_cathedral_scepter
-      - fk_kings_vestment
-      - fk_silver_longbow
+    majorRewardOptions:
+      - { itemId: fk_cathedral_scepter, rarity: unique, minStage: 11 }
+      - { itemId: fk_kings_vestment, rarity: unique, minStage: 11 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
   - id: fk_garden_warden
     name: 왕가의 정원 감시자
     maxHp: 86
@@ -547,10 +570,14 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 14
     telegraphRadius: 2
-    bossRewardIds:
-      - fk_garden_cloak
-      - fk_silver_longbow
-      - fk_royal_greatsword
+    majorRewardOptions:
+      - { itemId: fk_garden_cloak, rarity: unique, minStage: 11 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
   - id: fk_fallen_king
     name: 타락한 왕
     maxHp: 112
@@ -569,10 +596,6 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 16
     telegraphRadius: 2
-    bossRewardIds:
-      - fk_royal_greatsword
-      - fk_silver_longbow
-      - fk_cathedral_scepter
 
   # 마왕의 일곱 성채: 7군주 및 마왕
   - id: sc_lord_bone
@@ -591,10 +614,27 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 10
     telegraphRadius: 1
-    bossRewardIds:
-      - sc_bone_scythe
-      - sc_storm_bow
-      - sc_wraith_lantern
+    majorRewardOptions:
+      - { itemId: sc_bone_scythe, rarity: unique, minStage: 1 }
+      - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+      - { itemId: short_sword, rarity: common, minStage: 1 }
+      - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+      - { itemId: leather_armor, rarity: magic, minStage: 1 }
+      - { itemId: iron_sword, rarity: rare, minStage: 2 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: chain_mail, rarity: rare, minStage: 2 }
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_lord_steel
     name: 강철 군주
     maxHp: 68
@@ -610,10 +650,27 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 12
     telegraphRadius: 1
-    bossRewardIds:
-      - sc_steel_aegis
-      - sc_golden_halberd
-      - sc_storm_bow
+    majorRewardOptions:
+      - { itemId: sc_steel_aegis, rarity: unique, minStage: 1 }
+      - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+      - { itemId: short_sword, rarity: common, minStage: 1 }
+      - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+      - { itemId: leather_armor, rarity: magic, minStage: 1 }
+      - { itemId: iron_sword, rarity: rare, minStage: 2 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: chain_mail, rarity: rare, minStage: 2 }
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_lord_storm
     name: 폭풍 기사
     maxHp: 60
@@ -629,10 +686,27 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 12
     telegraphRadius: 1
-    bossRewardIds:
-      - sc_storm_bow
-      - sc_viper_cloak
-      - sc_golden_halberd
+    majorRewardOptions:
+      - { itemId: sc_storm_bow, rarity: unique, minStage: 1 }
+      - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+      - { itemId: short_sword, rarity: common, minStage: 1 }
+      - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+      - { itemId: leather_armor, rarity: magic, minStage: 1 }
+      - { itemId: iron_sword, rarity: rare, minStage: 2 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: chain_mail, rarity: rare, minStage: 2 }
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_lord_viper
     name: 독사 여왕
     maxHp: 64
@@ -650,10 +724,27 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 11
     telegraphRadius: 2
-    bossRewardIds:
-      - sc_viper_cloak
-      - sc_storm_bow
-      - sc_wraith_lantern
+    majorRewardOptions:
+      - { itemId: sc_viper_cloak, rarity: unique, minStage: 1 }
+      - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+      - { itemId: short_sword, rarity: common, minStage: 1 }
+      - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+      - { itemId: leather_armor, rarity: magic, minStage: 1 }
+      - { itemId: iron_sword, rarity: rare, minStage: 2 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: chain_mail, rarity: rare, minStage: 2 }
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_lord_flame
     name: 화염 대공
     maxHp: 70
@@ -671,10 +762,27 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 13
     telegraphRadius: 2
-    bossRewardIds:
-      - sc_flame_staff
-      - sc_steel_aegis
-      - sc_storm_bow
+    majorRewardOptions:
+      - { itemId: sc_flame_staff, rarity: unique, minStage: 1 }
+      - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+      - { itemId: short_sword, rarity: common, minStage: 1 }
+      - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+      - { itemId: leather_armor, rarity: magic, minStage: 1 }
+      - { itemId: iron_sword, rarity: rare, minStage: 2 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: chain_mail, rarity: rare, minStage: 2 }
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_lord_wraith
     name: 망령왕
     maxHp: 62
@@ -691,10 +799,27 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 11
     telegraphRadius: 1
-    bossRewardIds:
-      - sc_wraith_lantern
-      - sc_viper_cloak
-      - sc_bone_scythe
+    majorRewardOptions:
+      - { itemId: sc_wraith_lantern, rarity: unique, minStage: 1 }
+      - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+      - { itemId: short_sword, rarity: common, minStage: 1 }
+      - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+      - { itemId: leather_armor, rarity: magic, minStage: 1 }
+      - { itemId: iron_sword, rarity: rare, minStage: 2 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: chain_mail, rarity: rare, minStage: 2 }
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_lord_gold
     name: 황금 거인
     maxHp: 82
@@ -710,10 +835,27 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 14
     telegraphRadius: 1
-    bossRewardIds:
-      - sc_golden_halberd
-      - sc_steel_aegis
-      - sc_flame_staff
+    majorRewardOptions:
+      - { itemId: sc_golden_halberd, rarity: unique, minStage: 1 }
+      - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+      - { itemId: short_sword, rarity: common, minStage: 1 }
+      - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+      - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+      - { itemId: leather_armor, rarity: magic, minStage: 1 }
+      - { itemId: iron_sword, rarity: rare, minStage: 2 }
+      - { itemId: oak_staff, rarity: rare, minStage: 2 }
+      - { itemId: chain_mail, rarity: rare, minStage: 2 }
+      - { itemId: steel_spear, rarity: rare, minStage: 4 }
+      - { itemId: composite_bow, rarity: rare, minStage: 4 }
+      - { itemId: battle_axe, rarity: rare, minStage: 5 }
+      - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+      - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+      - { itemId: plate_armor, rarity: rare, minStage: 5 }
+      - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+      - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+      - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+      - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_demon_king
     name: 심연의 마왕
     maxHp: 124
@@ -732,7 +874,3 @@ enemies:
     telegraphCooldown: 3
     telegraphDamage: 17
     telegraphRadius: 2
-    bossRewardIds:
-      - sc_golden_halberd
-      - sc_storm_bow
-      - sc_flame_staff

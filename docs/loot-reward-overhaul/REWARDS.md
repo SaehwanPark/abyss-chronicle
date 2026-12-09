@@ -43,6 +43,70 @@
 
 콘텐츠 저작 결과로 보상원×단계×직업 표(아이템 ID, 출처, 역할, 효과, 일반 대안, 활용 가능 구간)를 남긴다. 수량 목표보다 반복되는 동일 역할과 공급 공백을 줄이는 데 집중.
 
+### L4 캠페인 보상 공급표 (PR #118)
+
+단계는 황금의 심연의 층, 잊힌 왕국 그래프 노드의 `depthLevel`, 일곱 성채 진입 시 저장되는 `citadelStage`다. 표의 후보 ID는 `majorRewardOptions`에 저작된 아이템이며 각 후보에 희귀도와 첫 공급 단계가 있다. 선택기는 단계에 도달한 후보만 만든 뒤 가능한 경우 첫 후보를 직업 선호 장비로 확정한다. 아래의 다섯 직업은 전사·레인저·화염술사·도적·성기사를 뜻한다. 세 최종 보스는 승리로 캠페인이 끝나 이후 장비를 시험할 전투가 없으므로 전리품 장비 후보를 주지 않는다.
+
+| 캠페인·보상 출처 | 공급 단계 | 고유 후보 ID | 같은 선택지의 일반/희귀 역할 후보 ID | 첫 공급 직업 선택지 |
+| --- | ---: | --- | --- | --- |
+| 황금 · `ga_mine_guardian` | 4 | `ga_giant_axe`, `ga_storm_longbow` | `apprentice_staff` 및 단계별 일반/희귀 풀 | 다섯 직업 모두: 근접, 활, 지팡이 |
+| 황금 · `ga_caravan_raider_chief` | 8 | `ga_midas_dagger`, `ga_merchant_cloak` | `battle_axe`, `composite_bow`, `scholar_robe`, `ranger_cloak` | 다섯 직업 모두: 단검/근접, 활/경갑, 로브 |
+| 황금 · `ga_vault_keeper` | 12 | `ga_sun_staff`, `ga_immortal_plate`, `ga_arcane_vestment` | `obsidian_blade`, `heavy_crossbow`, `crimson_staff`, `obsidian_plate` | 다섯 직업 모두: 근접, 활, 지팡이, 방어구 |
+| 황금 · `ga_royal_sentinel` | 16 | — | `battle_axe`, `composite_bow`, `scholar_robe`, `ranger_cloak`, `plate_armor`, `crimson_staff`, `heavy_crossbow`, `obsidian_blade` | 다섯 직업 모두: 근접, 활, 지팡이/로브, 경갑/중갑 |
+| 황금 · `ga_treasure_king` | 20 | 장비 후보 없음 | 승리 종료 후 후속 전투 없음 | 해당 없음 |
+| 황금 · `ga_lucky_vault` | 1–4 | — | `rusty_dagger`, `short_sword`, `hunting_bow`, `apprentice_staff`, `apprentice_robe`, `leather_armor`, 이후 `iron_sword`, `oak_staff` | 다섯 직업 모두: 단검/근접, 활, 지팡이/로브, 경갑 |
+| 황금 · `ga_twin_chest` | 5–16 | — | `composite_bow`, `battle_axe`, `scholar_robe`, `ranger_cloak`, `plate_armor`, `crimson_staff`, `heavy_crossbow`, `obsidian_blade`, `obsidian_plate` | 다섯 직업 모두: 근접, 활, 지팡이/로브, 경갑/중갑 |
+| 황금 · `ga_greed_altar` | 6–18 | `ga_mana_cycle_staff` (6) | `composite_bow`, `battle_axe`, `scholar_robe`, `ranger_cloak`, `plate_armor`, `crimson_staff`, `heavy_crossbow`, `obsidian_blade`, `obsidian_plate` | 다섯 직업 모두: 근접, 활, 지팡이/로브, 경갑/중갑 |
+| 황금 · `ga_cursed_royal_treasure` | 11–19 | — | `obsidian_blade`, `heavy_crossbow`, `crimson_staff`, `obsidian_plate`, `battle_axe`, `scholar_robe` | 다섯 직업 모두: 근접, 활, 지팡이/로브, 경갑/중갑 |
+| 잊힌 왕국 · `fk_mine_overseer` | 4 | — | `steel_spear`, `composite_bow`, `oak_staff`, `hunting_bow`, `apprentice_robe`, `iron_sword` | 다섯 직업 모두: 근접, 활, 지팡이/로브 |
+| 잊힌 왕국 · `fk_tomb_warden` | 4 | — | `steel_spear`, `composite_bow`, `oak_staff`, `chain_mail`, `apprentice_robe`, `rusty_dagger` | 다섯 직업 모두: 근접/단검, 활, 지팡이/로브, 방어구 |
+| 잊힌 왕국 · `fk_gate_champion` | 9 | `fk_silver_longbow` | `obsidian_blade`, `heavy_crossbow`, `crimson_staff`, `obsidian_plate`, `ranger_cloak`, `battle_axe` | 다섯 직업 모두: 근접, 활, 지팡이, 경갑/중갑 |
+| 잊힌 왕국 · `fk_cathedral_archon` | 11 | `fk_cathedral_scepter`, `fk_kings_vestment` | `crimson_staff`, `heavy_crossbow`, `obsidian_blade`, `plate_armor`, `ranger_cloak`, `battle_axe` | 다섯 직업 모두: 근접, 활, 지팡이, 경갑/중갑 |
+| 잊힌 왕국 · `fk_garden_warden` | 11 | `fk_garden_cloak` | `heavy_crossbow`, `crimson_staff`, `obsidian_blade`, `obsidian_plate`, `scholar_robe`, `composite_bow` | 다섯 직업 모두: 근접, 활, 지팡이/로브, 경갑/중갑 |
+| 잊힌 왕국 · `fk_fallen_king` | 14 | 장비 후보 없음 | 승리 종료 후 후속 전투 없음 | 해당 없음 |
+| 잊힌 왕국 · `fk_kings_hound` | 2–10 | `fk_royal_greatsword` (2) | `rusty_dagger`, `short_sword`, `hunting_bow`, `apprentice_staff`, `apprentice_robe`, `leather_armor`, 이후 `iron_sword`, `oak_staff`, `chain_mail` | 다섯 직업 모두: 단검/근접, 활, 지팡이/로브, 경갑 |
+| 잊힌 왕국 · `fk_abandoned_armory` | 1–12 | — | `rusty_dagger`, `short_sword`, `hunting_bow`, `apprentice_staff`, `apprentice_robe`, `leather_armor`; 2–8단계 장비를 순차 추가 | 다섯 직업 모두: 단검/근접, 활, 지팡이/로브, 경갑/중갑 |
+| 잊힌 왕국 · `fk_sunken_altar` | 8 | — | `battle_axe`, `scholar_robe`, `ranger_cloak`, `crimson_staff`, `heavy_crossbow`, `obsidian_blade`, `obsidian_plate` | 다섯 직업 모두: 근접, 활, 지팡이/로브, 경갑/중갑 |
+| 잊힌 왕국 · `fk_secret_vault_chest` | 8 | `fk_royal_guard_mail` (8) | `battle_axe`, `scholar_robe`, `ranger_cloak`, `crimson_staff`, `heavy_crossbow`, `obsidian_blade`, `obsidian_plate` | 다섯 직업 모두: 근접, 활, 지팡이/로브, 경갑/중갑 |
+| 성채 · `sc_lord_bone` | 1–8 | `sc_bone_scythe` | 공통 초기 `rusty_dagger`, `short_sword`, `hunting_bow`, `apprentice_staff`, `apprentice_robe`, `leather_armor`; 2–8단계 희귀 후보 순차 추가 | 1단계부터 다섯 직업 모두 공급; 이후 성채 단계 후보 추가 |
+| 성채 · `sc_lord_steel` | 1–8 | `sc_steel_aegis` | 같은 초기 후보와 2–8단계 희귀 후보 | 1단계부터 다섯 직업 모두 공급; 이후 성채 단계 후보 추가 |
+| 성채 · `sc_lord_storm` | 1–8 | `sc_storm_bow` | 같은 초기 후보와 2–8단계 희귀 후보 | 1단계부터 다섯 직업 모두 공급; 이후 성채 단계 후보 추가 |
+| 성채 · `sc_lord_viper` | 1–8 | `sc_viper_cloak` | 같은 초기 후보와 2–8단계 희귀 후보 | 1단계부터 다섯 직업 모두 공급; 이후 성채 단계 후보 추가 |
+| 성채 · `sc_lord_flame` | 1–8 | `sc_flame_staff` | 같은 초기 후보와 2–8단계 희귀 후보 | 1단계부터 다섯 직업 모두 공급; 이후 성채 단계 후보 추가 |
+| 성채 · `sc_lord_wraith` | 1–8 | `sc_wraith_lantern` | 같은 초기 후보와 2–8단계 희귀 후보 | 1단계부터 다섯 직업 모두 공급; 이후 성채 단계 후보 추가 |
+| 성채 · `sc_lord_gold` | 1–8 | `sc_golden_halberd` | 같은 초기 후보와 2–8단계 희귀 후보 | 1단계부터 다섯 직업 모두 공급; 이후 성채 단계 후보 추가 |
+| 성채 · `sc_demon_king` | 10 | 장비 후보 없음 | 승리 종료 후 후속 전투 없음 | 해당 없음 |
+
+고유 장비의 수치는 정의와 같은 `items.yaml` 원본이며, 공급 단계는 해당 전용 주요 출처가 처음 보상 후보를 여는 시점이다. 실제 선택 여부와 장착은 플레이어의 직업·장비·이력에 따라 달라진다.
+
+| 아이템 ID | 첫 공급 | 기본 수치 | 전용 효과 | 활용 기회 |
+| --- | --- | --- | --- | --- |
+| `ga_giant_axe` | 황금 4 | 근접 +6, STR +2 | 기본 근접 공격 추가 타격 +1 | 근접 기본 공격을 반복하는 정예·보스전 |
+| `ga_storm_longbow` | 황금 4 | 사거리 6, 원거리 +6, DEX +2 | 기본 사격 관통 +1 | 한 줄에 적이 선 군집전 |
+| `ga_mana_cycle_staff` | 황금 6 | 주문 +5, 최대 MP +4 | 처치 시 MP +4 | 탐욕 제단을 지난 뒤 여러 적을 처치하며 주문을 이어 가는 방 |
+| `ga_midas_dagger` | 황금 8 | 근접 +5, DEX +2 | 적중 시 65% 확률로 3턴 중독 | 빠른 단일 공격을 이어 가는 적·보스전 |
+| `ga_merchant_cloak` | 황금 8 | 방어 +4, 최대 STA +4 | 화염·독 저항 +2 | 두 속성 공격이 있는 구역과 소모 자원 관리 |
+| `ga_sun_staff` | 황금 12 | 주문 +6, INT +2 | 광역 스킬 반경 +1 | 다수 적에게 광역 기술을 쓰는 후반 방 |
+| `ga_immortal_plate` | 황금 12 | 방어 +6, 최대 HP +12 | 처치 시 HP +4 | 중갑을 감당할 수 있는 전방 교전·다수전 |
+| `ga_arcane_vestment` | 황금 12 | 방어 +3, 주문 +4, 최대 MP +6 | — | 중갑 페널티 없이 주문과 자원을 늘리는 후반전 |
+| `fk_royal_greatsword` | 왕국 2 | 근접 +6, STR +2, 최대 HP +8 | — | 사냥개 조우 직후 광산 보스와 이후 분기의 근접 유지력 강화 |
+| `fk_royal_guard_mail` | 왕국 8 | 방어 +6, 최대 HP +10 | 화염 저항 +2(중갑) | 비밀 금고를 연 뒤 대성당·정원 구역의 전방 방어와 화염 대비 |
+| `fk_silver_longbow` | 왕국 9 | 사거리 7, 원거리 +6, DEX +2 | 다른 두 폭풍 활보다 긴 사거리, 관통 없음 | 관문 이후 시야 밖 안전한 사격 각을 만들 때 |
+| `fk_cathedral_scepter` | 왕국 11 | 주문 +6, INT +2 | 처치 시 MP +3 | 대성당 이후 주문 자원 회복이 유효한 방 |
+| `fk_garden_cloak` | 왕국 11 | 방어 +4, 최대 STA +4 | 독 저항 +3 | 독성 정원·근접 기동 전투 |
+| `fk_kings_vestment` | 왕국 11 | 방어 +4, 주문 +4 | 처치 시 HP +3 | 최종 왕 이전 대성당·정원·왕궁 구역의 주문·처치 회복 교전 |
+| `sc_bone_scythe` | 성채 1–7 | 근접 +6 | 기본 근접 추가 타격 +1, 처치 시 HP +3 | 군주 순서와 관계없이 첫 성채 보스 이후, 다수전 |
+| `sc_steel_aegis` | 성채 1–7 | 방어 +7, 최대 HP +14 | 중갑 | 첫 성채 보스 이후 버티기와 근접 교환 |
+| `sc_storm_bow` | 성채 1–7 | 사거리 6, 원거리 +6, DEX +2 | 적중 시 20% 확률로 1턴 기절 | 원거리 견제와 위험 공격의 한 턴 지연 |
+| `sc_viper_cloak` | 성채 1–7 | 방어 +4, 최대 STA +5 | 독 저항 +4, 화염 저항 +2 | 독사·화염 군주 구역을 먼저 고른 경로 |
+| `sc_flame_staff` | 성채 1–7 | 주문 +6 | 광역 반경 +1, 화염 저항 +3 | 화염·광역 주문을 쓰는 구역 |
+| `sc_wraith_lantern` | 성채 1–7 | 주문 +5 | 처치 시 MP +4·HP +3 | 소환 무리와 잦은 처치 회복 기회 |
+| `sc_golden_halberd` | 성채 1–7 | 근접 +7, STR +2, DEX +2 | — | 군주 순서와 관계없이 첫 성채 보스 이후 근접·민첩 혼합 빌드 |
+
+장비를 주는 각 공급원은 해당 실제 단계에서 다섯 직업 각각으로 후보 선택을 실행하는 계약 테스트를 갖는다. 일곱 성채는 첫 진입 순서를 콘텐츠가 고정하지 않으므로 군주별 고유 후보는 1단계부터 접근 가능하고, 일반/희귀 장비는 저장된 `citadelStage`를 따라 2·4·5·6·7·8단계에서 추가된다. 캠페인 고유 아이템 21종은 각각 한 보스 또는 위험 조우의 주요 보상 풀에 한 번만 등장한다. 황금의 심연 보물왕, 잊힌 왕국 타락한 왕, 성채의 마왕은 최종 승리로 런을 끝내므로 전투 후 장비 후보를 생략하고, 세 고유 장비는 승리 이전에 받을 수 있는 보스/위험 조우로 옮겼다.
+
+세 폭풍 활의 분담은 `ga_storm_longbow`의 관통 1회, `fk_silver_longbow`의 사거리 7(관통 없음), `sc_storm_bow`의 사거리 6 및 적중 기절 20%·1턴이다. 마지막 효과는 새 엔진 규칙이 아니라 기존 상태 이상 적용 경로를 사용하며, 실제 발동 이벤트와 장착 프리뷰에 나타나는지 계약 테스트한다.
+
 ## 3. 고유 효과: 한 장비, 한 가지 기억할 정체성
 
 기존 거인 도끼(근접 추가 타격), 폭풍 장궁(관통), 태양 지팡이(광역 반경), 마력 순환 지팡이(처치 MP), 불멸 흉갑(처치 HP) 실사용 검증 후 활용. 동일 수치/효과인 ga_storm_longbow, fk_silver_longbow, sc_storm_bow는 테마·행동 유도·단계로 차별화. 턴당 자원 자연 회복 및 레벨업 완전 회복이 있으므로 단순 MP/처치 회복의 한계효용을 측정한다.
@@ -66,6 +130,7 @@
 - 반복 불이익은 동일 고유 획득/보유 0.05, 현재 소유와 동일 성능 0.1, 현재 소유 장비보다 엄격히 열등 0.25, 이전 제시 후보 0.6, 그 외 1이다. 신규 고유의 1.5 보너스는 반복/열등 판정이 없을 때만 적용한다. 중첩 조건은 가장 강한 불이익 하나만 적용한다. 출처 강도 지수는 바닥 0.35, 정예 0.65, 상자 0.7, 조우 1, 퀘스트 1.1, 보스 1.2이며 기본 가중치의 거듭제곱으로 적용한다.
 - 선택은 후보별 인스턴스와 옵션을 한 번 확정한 뒤 가중 비복원 추출한다. 가능한 경우 첫 후보는 직업 선호 정의에서 고르고, 이후 무기/방어구 역할을 분산한다. 풀이 작거나 대안이 전부 반복이어도 후보를 0 가중치로 제거하지 않아 합법적인 fallback을 유지한다.
 - 현재 장착/가방은 실시간으로 평가하고, 런 이력에는 실제 획득 후보와 제시·미선택 서명을 저장한다. 과거 v6 저장에는 빈 런 이력을 넣으며, 현재 소유 장비는 매 선택 시 읽으므로 과거 획득 이력을 추측하지 않는다. 이력은 범주별 최근 64개로 제한한다.
+- 캠페인 주요 보상 후보를 바꾸는 런 기록은 `:rewards-v2` 그룹으로 분리하고, L3 시기의 `:rewards-v1` 기록은 기존 그룹에 보존한다.
 
 ## 5. 지급 및 수명주기 계약
 

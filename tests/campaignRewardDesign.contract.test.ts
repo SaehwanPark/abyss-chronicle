@@ -6,7 +6,7 @@ import {
 } from '../src/engine/loot.ts';
 import { previewEquipmentChange } from '../src/engine/equipmentPreview.ts';
 import { createRng } from '../src/engine/rng.ts';
-import { createNewRun } from '../src/engine/step.ts';
+import { createNewRun, stepGame } from '../src/engine/step.ts';
 import type { ContentItemDefinition } from '../src/content/schema.ts';
 
 const content = getNodeContentPack();
@@ -33,6 +33,31 @@ const campaignBossIds = [
   'sc_demon_king',
 ] as const;
 
+const campaignRewardBossIds = [
+  'ga_mine_guardian',
+  'ga_caravan_raider_chief',
+  'ga_vault_keeper',
+  'ga_royal_sentinel',
+  'fk_mine_overseer',
+  'fk_tomb_warden',
+  'fk_gate_champion',
+  'fk_cathedral_archon',
+  'fk_garden_warden',
+  'sc_lord_bone',
+  'sc_lord_steel',
+  'sc_lord_storm',
+  'sc_lord_viper',
+  'sc_lord_flame',
+  'sc_lord_wraith',
+  'sc_lord_gold',
+] as const;
+
+const terminalBossIds = [
+  'ga_treasure_king',
+  'fk_fallen_king',
+  'sc_demon_king',
+] as const;
+
 const campaignEncounterIds = [
   'ga_lucky_vault',
   'ga_twin_chest',
@@ -43,6 +68,81 @@ const campaignEncounterIds = [
   'fk_sunken_altar',
   'fk_secret_vault_chest',
 ] as const;
+
+const progressionStages = new Map<string, number>([
+  ['ga_mine_guardian', 4],
+  ['ga_caravan_raider_chief', 8],
+  ['ga_vault_keeper', 12],
+  ['ga_royal_sentinel', 16],
+  ['ga_treasure_king', 20],
+  ['fk_mine_overseer', 4],
+  ['fk_tomb_warden', 4],
+  ['fk_gate_champion', 9],
+  ['fk_cathedral_archon', 11],
+  ['fk_garden_warden', 11],
+  ['fk_fallen_king', 14],
+  ['sc_lord_bone', 1],
+  ['sc_lord_steel', 1],
+  ['sc_lord_storm', 1],
+  ['sc_lord_viper', 1],
+  ['sc_lord_flame', 1],
+  ['sc_lord_wraith', 1],
+  ['sc_lord_gold', 1],
+  ['sc_demon_king', 10],
+  ['ga_lucky_vault', 1],
+  ['ga_twin_chest', 5],
+  ['ga_greed_altar', 6],
+  ['ga_cursed_royal_treasure', 11],
+  ['fk_kings_hound', 2],
+  ['fk_abandoned_armory', 1],
+  ['fk_sunken_altar', 8],
+  ['fk_secret_vault_chest', 8],
+]);
+
+const citadelLords = [
+  'sc_lord_bone',
+  'sc_lord_steel',
+  'sc_lord_storm',
+  'sc_lord_viper',
+  'sc_lord_flame',
+  'sc_lord_wraith',
+  'sc_lord_gold',
+] as const;
+
+const classIds = ['warrior', 'ranger', 'pyromancer', 'rogue', 'paladin'] as const;
+const campaignUniqueIds = [
+  'ga_sun_staff',
+  'ga_mana_cycle_staff',
+  'ga_storm_longbow',
+  'ga_giant_axe',
+  'ga_midas_dagger',
+  'ga_immortal_plate',
+  'ga_merchant_cloak',
+  'ga_arcane_vestment',
+  'fk_royal_greatsword',
+  'fk_silver_longbow',
+  'fk_cathedral_scepter',
+  'fk_royal_guard_mail',
+  'fk_garden_cloak',
+  'fk_kings_vestment',
+  'sc_bone_scythe',
+  'sc_steel_aegis',
+  'sc_storm_bow',
+  'sc_viper_cloak',
+  'sc_flame_staff',
+  'sc_wraith_lantern',
+  'sc_golden_halberd',
+] as const;
+
+function getMajorRewardOptions(sourceId: string) {
+  const enemy = content.enemies.get(sourceId);
+  if (enemy) return enemy.majorRewardOptions ?? [];
+  const encounter = content.encounters.get(sourceId);
+  return (
+    encounter?.choices.find((choice) => choice.majorRewardOptions)
+      ?.majorRewardOptions ?? []
+  );
+}
 
 function isClassPreferred(def: ContentItemDefinition, classId: string): boolean {
   if (def.kind === 'weapon') {
@@ -67,9 +167,15 @@ function isClassPreferred(def: ContentItemDefinition, classId: string): boolean 
 
 describe('캠페인별 주요 보상 저작 계약', () => {
   it('세 독립 캠페인의 보스와 장비 조우는 희귀도·최소 단계를 명시한다', () => {
-    for (const enemyId of campaignBossIds) {
+    for (const enemyId of campaignRewardBossIds) {
       const enemy = content.enemies.get(enemyId);
       expect(enemy?.majorRewardOptions, enemyId).toBeDefined();
+      expect(enemy?.bossRewardIds, enemyId).toBeUndefined();
+    }
+
+    for (const enemyId of terminalBossIds) {
+      const enemy = content.enemies.get(enemyId);
+      expect(enemy?.majorRewardOptions, enemyId).toBeUndefined();
       expect(enemy?.bossRewardIds, enemyId).toBeUndefined();
     }
 
@@ -81,82 +187,128 @@ describe('캠페인별 주요 보상 저작 계약', () => {
       expect(rewardChoice?.majorRewardOptions, encounterId).toBeDefined();
       expect(rewardChoice?.rewardPoolIds, encounterId).toBeUndefined();
     }
+
+    for (const sourceId of [...campaignRewardBossIds, ...campaignEncounterIds]) {
+      const options = getMajorRewardOptions(sourceId);
+      expect(options.length, sourceId).toBeGreaterThanOrEqual(3);
+      for (const option of options) {
+        expect(option.minStage, `${sourceId}/${option.itemId}`).toBeGreaterThan(0);
+        expect(
+          option.rarity === 'unique',
+          `${sourceId}/${option.itemId}`,
+        ).toBe(Boolean(content.items.get(option.itemId)?.isUnique));
+      }
+    }
+
+    for (const itemId of campaignUniqueIds) {
+      const sourceCount = [...campaignBossIds, ...campaignEncounterIds].filter(
+        (sourceId) =>
+          getMajorRewardOptions(sourceId).some((option) => option.itemId === itemId),
+      ).length;
+      expect(sourceCount, itemId).toBe(1);
+    }
+
+    const movedUniqueSources = new Map<string, string>([
+      ['ga_mana_cycle_staff', 'ga_greed_altar'],
+      ['fk_royal_greatsword', 'fk_kings_hound'],
+      ['fk_royal_guard_mail', 'fk_secret_vault_chest'],
+      ['fk_kings_vestment', 'fk_cathedral_archon'],
+    ]);
+    for (const [itemId, expectedSource] of movedUniqueSources) {
+      const sources = [...campaignBossIds, ...campaignEncounterIds].filter(
+        (sourceId) =>
+          getMajorRewardOptions(sourceId).some((option) => option.itemId === itemId),
+      );
+      expect(sources, itemId).toEqual([expectedSource]);
+    }
+
+    const uniqueByLord = new Map([
+      ['sc_lord_bone', 'sc_bone_scythe'],
+      ['sc_lord_steel', 'sc_steel_aegis'],
+      ['sc_lord_storm', 'sc_storm_bow'],
+      ['sc_lord_viper', 'sc_viper_cloak'],
+      ['sc_lord_flame', 'sc_flame_staff'],
+      ['sc_lord_wraith', 'sc_wraith_lantern'],
+      ['sc_lord_gold', 'sc_golden_halberd'],
+    ]);
+    for (const [lordId, itemId] of uniqueByLord) {
+      expect(
+        getMajorRewardOptions(lordId).some(
+          (option) => option.itemId === itemId && option.rarity === 'unique',
+        ),
+        lordId,
+      ).toBe(true);
+    }
   });
 
   it('각 주요 공급 단계에서 다섯 직업 모두 선호 후보와 세 가지 선택지를 받는다', () => {
-    const stages = new Map<string, number>([
-      ['ga_mine_guardian', 4],
-      ['ga_caravan_raider_chief', 8],
-      ['ga_vault_keeper', 12],
-      ['ga_royal_sentinel', 16],
-      ['ga_treasure_king', 20],
-      ['fk_mine_overseer', 4],
-      ['fk_tomb_warden', 4],
-      ['fk_gate_champion', 9],
-      ['fk_cathedral_archon', 11],
-      ['fk_garden_warden', 11],
-      ['fk_fallen_king', 14],
-      ['sc_lord_bone', 1],
-      ['sc_lord_steel', 1],
-      ['sc_lord_storm', 1],
-      ['sc_lord_viper', 1],
-      ['sc_lord_flame', 1],
-      ['sc_lord_wraith', 1],
-      ['sc_lord_gold', 1],
-      ['sc_demon_king', 10],
-    ]);
+    const assertSelection = (
+      sourceId: string,
+      stage: number,
+      classId: (typeof classIds)[number],
+    ) => {
+      const options = getMajorRewardOptions(sourceId);
+      const isBoss = content.enemies.has(sourceId);
+      const player = createNewRun(
+        `campaign-reward-${sourceId}-${classId}`,
+        content,
+        undefined,
+        'deep_campaign',
+        classId,
+      ).player;
+      const selected = selectMajorRewardCandidates({
+        rng: createRng(`campaign-reward-${sourceId}-${classId}`),
+        content,
+        majorRewardOptions: options,
+        progressionStage: stage,
+        count: 3,
+        classId,
+        idPrefix: `campaign-reward-${sourceId}-${classId}`,
+        player,
+        rewardHistory: { acquired: [], presentedSignatures: [], declinedSignatures: [] },
+        source: isBoss ? 'boss' : 'encounter',
+      });
 
-    for (const enemyId of campaignBossIds) {
-      const enemy = content.enemies.get(enemyId);
-      const options = enemy?.majorRewardOptions ?? [];
-      const stage = stages.get(enemyId) ?? 1;
-      for (const classId of [
-        'warrior',
-        'ranger',
-        'pyromancer',
-        'rogue',
-        'paladin',
-      ]) {
-        const player = createNewRun(
-          `campaign-reward-${enemyId}-${classId}`,
-          content,
-          undefined,
-          'deep_campaign',
-          classId,
-        ).player;
-        const selected = selectMajorRewardCandidates({
-          rng: createRng(`campaign-reward-${enemyId}-${classId}`),
-          content,
-          majorRewardOptions: options,
-          progressionStage: stage,
-          count: 3,
-          classId,
-          idPrefix: `campaign-reward-${enemyId}-${classId}`,
-          player,
-          rewardHistory: { acquired: [], presentedSignatures: [], declinedSignatures: [] },
-          source: 'boss',
-        });
+      expect(selected.choices, `${sourceId}/${classId}`).toHaveLength(3);
+      const firstDefinition = content.items.get(selected.choices[0]!.defId);
+      expect(firstDefinition && isClassPreferred(firstDefinition, classId)).toBe(true);
+      expect(new Set(selected.choices.map((item) => item.defId)).size).toBe(3);
+    };
 
-        expect(selected.choices, `${enemyId}/${classId}`).toHaveLength(3);
-        const firstDefinition = content.items.get(selected.choices[0]!.defId);
-        expect(firstDefinition && isClassPreferred(firstDefinition, classId)).toBe(true);
-        expect(new Set(selected.choices.map((item) => item.defId)).size).toBe(3);
+    for (const sourceId of [...campaignRewardBossIds, ...campaignEncounterIds]) {
+      const stage = progressionStages.get(sourceId) ?? 1;
+      for (const classId of classIds) {
+        assertSelection(sourceId, stage, classId);
+      }
+    }
+
+    for (const sourceId of citadelLords) {
+      for (const stage of [4, 7]) {
+        for (const classId of classIds) {
+          assertSelection(sourceId, stage, classId);
+        }
       }
     }
   });
 
-  it('서로 다른 캠페인의 폭풍 활은 각기 다른 전술 역할을 갖고 프리뷰에 드러난다', () => {
+  it('서로 다른 캠페인의 폭풍 활은 역할·프리뷰·실제 전투 효과가 일치한다', () => {
     const gaStormBow = content.items.get('ga_storm_longbow');
     const fkSilverBow = content.items.get('fk_silver_longbow');
     const scStormBow = content.items.get('sc_storm_bow');
 
     expect(gaStormBow?.shootPierceCount).toBe(1);
+    expect(gaStormBow?.description).toContain('관통 +1');
     expect(fkSilverBow?.range).toBe(7);
     expect(fkSilverBow?.shootPierceCount).toBeUndefined();
+    expect(fkSilverBow?.description).toContain('사거리 7');
     expect(scStormBow).toMatchObject({
       onHitStatusId: 'stunned',
       onHitStatusDuration: 1,
     });
+    expect(scStormBow?.onHitStatusChance).toBeGreaterThan(0);
+    expect(scStormBow?.onHitStatusChance).toBeLessThanOrEqual(0.25);
+    expect(scStormBow?.shootPierceCount).toBeUndefined();
+    expect(scStormBow?.description).toContain('20% 확률로 1턴 기절');
 
     const player = createNewRun(
       'campaign-reward-bow-preview',
@@ -165,16 +317,68 @@ describe('캠페인별 주요 보상 저작 계약', () => {
       'golden_abyss',
       'ranger',
     ).player;
-    const preview = previewEquipmentChange(
-      player,
-      createBaseItemInstance(scStormBow!, 'campaign-reward-sc-storm-bow'),
-      content,
-    );
+    const stormBow = {
+      ...createBaseItemInstance(scStormBow!, 'campaign-reward-sc-storm-bow'),
+      kind: 'weapon' as const,
+    };
+    const preview = previewEquipmentChange(player, stormBow, content);
     expect(preview.after.shootRange).toBe(6);
-    expect(preview.after.effects).toContainEqual(
+    const stunPreview = preview.after.effects.find(
+      (effect) => effect.key === 'weapon.onHitStatus',
+    );
+    expect(stunPreview?.value).toContain('20%');
+    expect(stunPreview?.value).toContain('1턴');
+
+    const base = createNewRun(
+      'campaign-reward-bow-hit',
+      content,
+      undefined,
+      'golden_abyss',
+      'ranger',
+    );
+    const floor = base.floors[0]!;
+    const targetPos = { x: base.player.pos.x + 1, y: base.player.pos.y };
+    const target = {
+      ...floor.enemies[0]!,
+      id: 'storm-bow-target',
+      name: '폭풍 활 검증 대상',
+      pos: targetPos,
+      hp: 40,
+      maxHp: 40,
+      defense: 0,
+      statuses: [],
+    };
+    const tiles = floor.map.tiles.map((row, y) =>
+      row.map((tile, x) =>
+        y === targetPos.y && x === targetPos.x ? 'floor' as const : tile,
+      ),
+    );
+    const guaranteedStatusBow = {
+      ...createBaseItemInstance(scStormBow!, 'campaign-reward-guaranteed-stun'),
+      kind: 'weapon' as const,
+      onHitStatusChance: 1,
+    };
+    const combatState = {
+      ...base,
+      floors: [
+        {
+          ...floor,
+          map: { ...floor.map, tiles },
+          enemies: [target],
+        },
+        ...base.floors.slice(1),
+      ],
+      player: { ...base.player, equippedWeapon: guaranteedStatusBow },
+    };
+    const shot = stepGame(combatState, { type: 'shoot', target: targetPos }, content);
+    expect(shot.ok).toBe(true);
+    if (!shot.ok) throw new Error(shot.message);
+    expect(shot.events).toContainEqual(
       expect.objectContaining({
-        key: 'weapon.onHitStatus',
-        value: expect.stringContaining('기절'),
+        type: 'status_applied',
+        targetId: 'storm-bow-target',
+        statusId: 'stunned',
+        duration: 1,
       }),
     );
   });

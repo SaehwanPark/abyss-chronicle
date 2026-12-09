@@ -438,13 +438,12 @@ items:
     name: 은빛 장궁
     kind: weapon
     weaponType: bow
-    range: 6
+    range: 7
     isUnique: true
     rangedPowerBonus: 6
     dexBonus: 2
-    shootPierceCount: 1
     minDepth: 99
-    description: 사거리 6, 원거리 위력 +6, 민첩 +2, 관통 +1.
+    description: 사거리 7, 원거리 위력 +6, 민첩 +2.
   - id: fk_cathedral_scepter
     name: 대성당 홀
     kind: weapon
@@ -514,9 +513,11 @@ items:
     isUnique: true
     rangedPowerBonus: 6
     dexBonus: 2
-    shootPierceCount: 1
+    onHitStatusId: stunned
+    onHitStatusDuration: 1
+    onHitStatusChance: 0.2
     minDepth: 99
-    description: 사거리 6, 원거리 위력 +6, 민첩 +2, 관통 +1.
+    description: 사거리 6, 원거리 위력 +6, 민첩 +2, 적중 시 20% 확률로 1턴 기절.
   - id: sc_viper_cloak
     name: 독사 여왕의 망토
     kind: armor
