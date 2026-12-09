@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PlayerObservation } from '../application/session.ts';
-import type { ItemInstance } from '../engine/index.ts';
+import { getReforgeShardValue, type ItemInstance } from '../engine/index.ts';
 import {
   getInventoryDisplayItems,
   getInventoryShortcutLabel,
@@ -13,6 +13,8 @@ interface InventoryModalProps {
   readonly onSelectItem: (itemId: string) => void;
   readonly onUseOrEquip: (item: ItemInstance) => void;
   readonly onDrop: (item: ItemInstance) => void;
+  readonly salvageConfirmationItemId?: string | null | undefined;
+  readonly onSalvage: (item: ItemInstance) => void;
   readonly onClose: () => void;
 }
 
@@ -22,6 +24,8 @@ export function InventoryModal({
   onSelectItem,
   onUseOrEquip,
   onDrop,
+  salvageConfirmationItemId,
+  onSalvage,
   onClose,
 }: InventoryModalProps) {
   const modalCardRef = useRef<HTMLDivElement | null>(null);
@@ -70,6 +74,11 @@ export function InventoryModal({
         </div>
 
         <div className="equipped-summary">
+          {observation.reforgeEnabled && (
+            <div className="muted" role="status">
+              재련 조각 {observation.reforgeShards ?? 0}개 · 무기/방어구 분해는 0턴
+            </div>
+          )}
           <div>
             <span className="muted">장착 무기:</span>{' '}
             <strong>
@@ -176,6 +185,22 @@ export function InventoryModal({
               >
                 버리기 (Del)
               </button>
+              {observation.reforgeEnabled && activeItem.kind !== 'consumable' && (
+                <button
+                  type="button"
+                  disabled={observation.status !== 'playing'}
+                  aria-label={
+                    salvageConfirmationItemId === activeItem.id
+                      ? `${activeItem.name} 분해 확인`
+                      : `${activeItem.name} 분해, 재련 조각 ${getReforgeShardValue(activeItem)}개`
+                  }
+                  onClick={() => onSalvage(activeItem)}
+                >
+                  {salvageConfirmationItemId === activeItem.id
+                    ? `분해 확인 (+${getReforgeShardValue(activeItem)}조각)`
+                    : `분해 (+${getReforgeShardValue(activeItem)}조각, S)`}
+                </button>
+              )}
             </div>
           </div>
         )}

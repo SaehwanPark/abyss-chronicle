@@ -11,11 +11,14 @@ import {
   createBaseItemInstance,
   createEmptyMajorRewardHistory,
   getItemSellPrice,
+  recordEquipmentAcquisition,
   recordMajorRewardClaim,
+  recordMajorRewardDecline,
   recordMajorRewardOffer,
   rollEquipmentInstance,
   selectMajorRewardCandidates,
 } from './loot.ts';
+import { getReforgeShardValue, getRewardShardAlternative } from './forge.ts';
 import {
   applyEquipmentOnKill,
   applyStatusToActor,
@@ -63,8 +66,8 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.7.0';
-export const SAVE_SCHEMA_VERSION = 6;
+export const ENGINE_VERSION = '1.8.0';
+export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
 const ELITE_RARE_DROP_CHANCE = 0.35;
@@ -160,6 +163,7 @@ function handleEnemyDefeated(
   dead: Actor,
   player: Actor,
   classId: string,
+  reforgeEnabled: boolean,
   content: ContentPack,
   groundItems: GroundItem[],
   equipmentStage: number,
@@ -197,6 +201,9 @@ function handleEnemyDefeated(
         bossId: dead.id,
         bossName: dead.name,
         choices: selection.choices,
+        ...(reforgeEnabled
+          ? { shardAlternative: getRewardShardAlternative(selection.choices) }
+          : {}),
       };
       const hadCurrent = nextPendingRewards.current !== undefined;
       nextPendingRewards = enqueueMajorReward(nextPendingRewards, reward);
@@ -266,6 +273,7 @@ function resolvePlayerEnemyKill(ctx: {
   classId: string;
   equipmentStage: number;
   scenarioId?: string | undefined;
+  reforgeEnabled: boolean;
   turnEvents: GameEvent[];
 }): {
   readonly player: Actor;
@@ -287,6 +295,7 @@ function resolvePlayerEnemyKill(ctx: {
     dead,
     ctx.player,
     ctx.classId,
+    ctx.reforgeEnabled,
     content,
     groundItems,
     ctx.equipmentStage,
@@ -415,6 +424,158 @@ function replaceCurrentFloor(
   );
 }
 
+function resolveReforgeAction(
+  state: GameState,
+  action: GameAction,
+): GameStepResult | null {
+  if (action.type === 'salvage_item') {
+    if (!state.reforgeEnabled) {
+      return reject('invalid_command', '이 캠페인에서는 재련 조각을 사용할 수 없습니다.');
+    }
+    const equipped = [state.player.equippedWeapon, state.player.equippedArmor];
+    if (equipped.some((item) => item?.id === action.itemId)) {
+      return reject('item_not_salvageable', '착용 중인 장비는 먼저 교체해야 분해할 수 있습니다.');
+    }
+    const item = state.player.inventory.find((entry) => entry.id === action.itemId);
+    if (!item) return reject('item_not_found', '가방에서 분해할 아이템을 찾을 수 없습니다.');
+    if (item.kind === 'consumable') {
+      return reject('item_not_salvageable', '무기와 방어구만 분해할 수 있습니다.');
+    }
+    const amount = getReforgeShardValue(item);
+    const totalShards = (state.reforgeShards ?? 0) + amount;
+    const event: GameEvent = {
+      type: 'item_salvaged',
+      itemId: item.id,
+      itemName: item.name,
+      amount,
+      totalShards,
+    };
+    return {
+      ok: true,
+      state: {
+        ...state,
+        reforgeShards: totalShards,
+        player: {
+          ...state.player,
+          inventory: state.player.inventory.filter((entry) => entry.id !== item.id),
+        },
+        eventLog: [...state.eventLog, event],
+      },
+      events: [event],
+    };
+  }
+
+  if (action.type === 'claim_boss_reward_shards') {
+    const reward = state.pendingBossReward;
+    if (!state.reforgeEnabled || !reward?.shardAlternative) {
+      return reject('invalid_command', '조각으로 바꿀 수 있는 보상이 없습니다.');
+    }
+    const amount = reward.shardAlternative;
+    const totalShards = (state.reforgeShards ?? 0) + amount;
+    const event: GameEvent = {
+      type: 'boss_reward_converted',
+      bossId: reward.bossId,
+      bossName: reward.bossName,
+      amount,
+      totalShards,
+    };
+    const turnEvents: GameEvent[] = [event];
+    const declinedHistory = recordMajorRewardDecline(
+      rewardHistoryFromState(state),
+      reward,
+    );
+    const promotion = promoteAvailableMajorReward(
+      { current: undefined, queued: state.pendingMajorRewards ?? [] },
+      state.floors.flatMap((floor) => floor.enemies),
+      declinedHistory,
+      turnEvents,
+    );
+    return {
+      ok: true,
+      state: {
+        ...state,
+        reforgeShards: totalShards,
+        ...pendingMajorRewardFields(promotion.pending),
+        rewardHistory: promotion.rewardHistory,
+        eventLog: [...state.eventLog, ...turnEvents],
+      },
+      events: turnEvents,
+    };
+  }
+
+  if (action.type === 'craft_forge_item') {
+    if (!state.reforgeEnabled) {
+      return reject('invalid_command', '이 캠페인에서는 대장간을 사용할 수 없습니다.');
+    }
+    const floor = getCurrentFloorState(state);
+    const forge = floor.forge;
+    if (!forge || forge.id !== action.forgeId || !sameCoord(state.player.pos, forge.pos)) {
+      return reject('invalid_command', '해당 대장간 위치에서만 제작할 수 있습니다.');
+    }
+    if (forge.remainingUses <= 0) {
+      return reject('invalid_command', '이 대장간의 제작 기회를 모두 사용했습니다.');
+    }
+    const enemyInSight = floor.enemies.some(
+      (enemy) => enemy.hp > 0 && Boolean(state.visible[enemy.pos.y]?.[enemy.pos.x]),
+    );
+    if (enemyInSight) {
+      return reject('cannot_rest_in_danger', '적이 보이는 동안에는 대장간을 사용할 수 없습니다.');
+    }
+    const offer = forge.offers.find((entry) => entry.tier === action.tier);
+    const item = offer?.choices.find((choice) => choice.id === action.itemId);
+    if (!offer || !item) return reject('item_not_found', '선택한 제작 후보를 찾을 수 없습니다.');
+    const currentShards = state.reforgeShards ?? 0;
+    if (currentShards < offer.cost) {
+      return reject(
+        'insufficient_resource',
+        `재련 조각이 부족합니다 (필요: ${offer.cost}, 보유: ${currentShards}).`,
+      );
+    }
+    if (isInventoryFull(state, state.player)) {
+      return reject('inventory_full', '가방이 가득 차서 제작한 장비를 받을 수 없습니다.');
+    }
+    const ownsUnique =
+      item.rarity === 'unique' &&
+      ([
+        ...state.player.inventory,
+        state.player.equippedWeapon,
+        state.player.equippedArmor,
+      ].some((owned) => owned?.defId === item.defId) ||
+        rewardHistoryFromState(state).acquired.some(
+          (entry) => entry.isUnique && entry.defId === item.defId,
+        ));
+    if (ownsUnique) {
+      return reject('invalid_command', '이미 보유한 고유 장비와 같은 후보입니다.');
+    }
+
+    const remainingUses = forge.remainingUses - 1;
+    const updatedForge = { ...forge, remainingUses };
+    const event: GameEvent = {
+      type: 'forge_item_crafted',
+      forgeId: forge.id,
+      tier: action.tier,
+      itemId: item.id,
+      itemName: item.name,
+      cost: offer.cost,
+      remainingUses,
+    };
+    return {
+      ok: true,
+      state: {
+        ...state,
+        reforgeShards: currentShards - offer.cost,
+        rewardHistory: recordEquipmentAcquisition(rewardHistoryFromState(state), item),
+        player: { ...state.player, inventory: [...state.player.inventory, item] },
+        floors: replaceCurrentFloor(state, { ...floor, forge: updatedForge }),
+        eventLog: [...state.eventLog, event],
+      },
+      events: [event],
+    };
+  }
+
+  return null;
+}
+
 function awardGold(
   player: Actor,
   dead: Actor,
@@ -512,9 +673,10 @@ function buildGraphNodeFloor(params: {
   readonly scenario: ScenarioDefinition;
   readonly node: ScenarioNodeDefinition;
   readonly citadelStage?: number | undefined;
+  readonly classId: string;
   readonly encounterCounts?: ReadonlyMap<string, number> | undefined;
 }): FloorState {
-  const { seed, content, scenario, node, citadelStage, encounterCounts } = params;
+  const { seed, content, scenario, node, citadelStage, classId, encounterCounts } = params;
   const stage = citadelStage ?? 1;
   const nodeRng = createRng(`${seed}::node::${node.id}::s${stage}`);
   const generated = generateFloor(
@@ -535,6 +697,9 @@ function buildGraphNodeFloor(params: {
       hazardBudget: node.isHub ? 0 : (node.hazardBudget ?? 1),
       enemyPool: node.enemyPool,
       placeShop: Boolean(node.placeShop),
+      placeForge: Boolean(node.placeForge && scenario.reforgeEnabled),
+      forgeId: node.id,
+      classId,
       zoneId: node.id,
       encounterBudget: node.encounterBudget,
       encounterCounts,
@@ -686,6 +851,7 @@ function buildGraphNodeFloor(params: {
     groundItems: generated.groundItems,
     encounters: generated.encounters,
     shop: generated.shop,
+    forge: generated.forge,
     relicPos: generated.relicPos,
     explored: createEmptyExplored(generated.map.width, generated.map.height),
   };
@@ -714,6 +880,7 @@ export function createNewRun(
   const encounterCounts = new Map<string, number>();
 
   const zoneShopFloor = new Map<string, number | null>();
+  const zoneForgeFloor = new Map<string, number | null>();
   for (const z of scenario?.zones ?? []) {
     if (z.shopPlacement === 'none') {
       zoneShopFloor.set(z.id, null);
@@ -730,6 +897,30 @@ export function createNewRun(
         zoneShopFloor.set(z.id, picked.value);
       }
     }
+    if (z.forgePlacement === 'none') {
+      zoneForgeFloor.set(z.id, null);
+    } else if (z.forgePlacement === 'second_floor') {
+      const candidates: number[] = [];
+      for (let d = z.floorRange[0]; d <= z.floorRange[1]; d += 1) {
+        if (d !== z.bossFloor) candidates.push(d);
+      }
+      const preferred = z.floorRange[0] + 1;
+      zoneForgeFloor.set(
+        z.id,
+        preferred !== z.bossFloor && preferred <= z.floorRange[1]
+          ? preferred
+          : (candidates[0] ?? null),
+      );
+    } else if (z.forgePlacement === 'seeded_non_boss') {
+      const candidates: number[] = [];
+      for (let d = z.floorRange[0]; d <= z.floorRange[1]; d += 1) {
+        if (d !== z.bossFloor) candidates.push(d);
+      }
+      const picked = candidates.length > 0
+        ? pick(createRng(`${seed}::forge-floor::${z.id}`), candidates).value
+        : null;
+      zoneForgeFloor.set(z.id, picked);
+    }
   }
 
   if (scenario?.graph && totalFloorsOverride === undefined) {
@@ -742,6 +933,7 @@ export function createNewRun(
         content,
         scenario,
         node: startNode,
+        classId: classDef?.id ?? 'warrior',
         citadelStage: startNode.citadelId ? 1 : undefined,
       }),
     );
@@ -763,6 +955,11 @@ export function createNewRun(
           ? zoneShopFloor.get(zone.id) === depth
           : depth === zone.floorRange[0] + 1
         : depth === 2 && totalFloors >= 2;
+      const placeForge = Boolean(
+        scenario?.reforgeEnabled &&
+          zone &&
+          zoneForgeFloor.get(zone.id) === depth,
+      );
       const profile = zone
         ? {
             targetRooms: zone.targetRooms,
@@ -771,12 +968,20 @@ export function createNewRun(
             hazardBudget: zone.hazardBudget,
             enemyPool: zone.enemyPool,
             placeShop,
+            placeForge,
+            forgeId: `f${depth}`,
+            classId: classDef?.id ?? 'warrior',
             zoneId: zone.id,
             encounterBudget: zone.encounterBudget,
             encounterCounts,
           }
-        : placeShop
-          ? { placeShop: true }
+        : placeShop || placeForge
+          ? {
+              placeShop,
+              placeForge,
+              forgeId: `f${depth}`,
+              classId: classDef?.id ?? 'warrior',
+            }
           : undefined;
       const generated = generateFloor(
         rng,
@@ -820,6 +1025,7 @@ export function createNewRun(
         groundItems: generated.groundItems,
         encounters: generated.encounters,
         shop: generated.shop,
+        forge: generated.forge,
         relicPos: generated.relicPos,
         explored: createEmptyExplored(
           generated.map.width,
@@ -942,6 +1148,8 @@ export function createNewRun(
     maxFloorReached: 1,
     defeatedBossIds: [],
     rewardHistory: createEmptyMajorRewardHistory(),
+    reforgeEnabled: Boolean(scenario?.reforgeEnabled),
+    reforgeShards: 0,
     collectedSeals: scenario?.graph ? [] : undefined,
     citadelStages: scenario?.graph ? {} : undefined,
     visitedNodeIds: scenario?.graph ? [scenario.graph.startNodeId] : undefined,
@@ -1016,6 +1224,7 @@ function runEnemyTurns(
         enemy,
         player,
         state.classId,
+        Boolean(state.reforgeEnabled),
         content,
         groundItems,
         getEquipmentStage(floor),
@@ -1432,6 +1641,7 @@ function runEnemyTurns(
           movedEnemy,
           player,
           state.classId,
+          Boolean(state.reforgeEnabled),
           content,
           groundItems,
           getEquipmentStage(floor),
@@ -1718,6 +1928,9 @@ export function stepGame(
       events: [abandonEvent],
     };
   }
+
+  const reforgeResult = resolveReforgeAction(state, action);
+  if (reforgeResult) return reforgeResult;
 
   if (action.type === 'buy_item' || action.type === 'sell_item') {
     const floorNow = getCurrentFloorState(state);
@@ -2183,6 +2396,7 @@ export function stepGame(
       content,
       scenario,
       node: targetNode,
+      classId: state.classId,
       citadelStage: lockedStage,
       encounterCounts,
     });
@@ -2466,6 +2680,9 @@ export function stepGame(
             bossId: enc.id,
             bossName: enc.name,
             choices: rewardSelection.choices,
+            ...(state.reforgeEnabled
+              ? { shardAlternative: getRewardShardAlternative(rewardSelection.choices) }
+              : {}),
           };
           const hadCurrent = pendingRewards.current !== undefined;
           pendingRewards = enqueueMajorReward(
@@ -2801,6 +3018,7 @@ export function stepGame(
           classId: state.classId,
           equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
+          reforgeEnabled: Boolean(state.reforgeEnabled),
           turnEvents,
         });
         player = killRes.player;
@@ -2881,6 +3099,7 @@ export function stepGame(
           classId: state.classId,
           equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
+          reforgeEnabled: Boolean(state.reforgeEnabled),
           turnEvents,
         });
         player = killRes.player;
@@ -2937,6 +3156,7 @@ export function stepGame(
           classId: state.classId,
           equipmentStage: getEquipmentStage(floor),
           scenarioId: state.scenarioId,
+          reforgeEnabled: Boolean(state.reforgeEnabled),
           turnEvents,
         });
         player = killRes.player;
@@ -2982,6 +3202,7 @@ export function stepGame(
               classId: state.classId,
               equipmentStage: getEquipmentStage(floor),
               scenarioId: state.scenarioId,
+              reforgeEnabled: Boolean(state.reforgeEnabled),
               turnEvents,
             });
             player = killRes.player;

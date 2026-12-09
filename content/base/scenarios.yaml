@@ -102,6 +102,7 @@ scenarios:
     name: "황금의 심연: 전설의 보고"
     description: "20층 5구역을 돌파하며 매 런 강력한 고유 빌드를 완성하는 탐욕·성장 중심 캠페인입니다."
     totalFloors: 20
+    reforgeEnabled: true
     relicRequired: false
     relicFloor: 20
     relicName: "보물왕의 황금관"
@@ -133,6 +134,7 @@ scenarios:
         bossEnemyId: ga_mine_guardian
         gateSealedUntilBossDefeated: true
         shopPlacement: second_floor
+        forgePlacement: second_floor
         encounterBudget: 1
       - id: ga_merchant_city
         name: "2구역: 상인의 지하 도시"
@@ -174,6 +176,7 @@ scenarios:
         bossEnemyId: ga_vault_keeper
         gateSealedUntilBossDefeated: true
         shopPlacement: seeded_non_boss
+        forgePlacement: seeded_non_boss
         encounterBudget: 1
       - id: ga_kings_vault
         name: "4구역: 왕들의 금고"
@@ -216,11 +219,13 @@ scenarios:
         bossEnemyId: ga_treasure_king
         gateSealedUntilBossDefeated: true
         shopPlacement: seeded_non_boss
+        forgePlacement: seeded_non_boss
         encounterBudget: 1
   - id: forgotten_kingdom
     name: "잊힌 왕국: 갈림길의 성채"
     description: "서로 다른 지역을 탐험하며 분기·합류·비밀 곁길을 거쳐 타락한 왕의 성채에 도달하는 탐색 중심 캠페인입니다."
     totalFloors: 14
+    reforgeEnabled: true
     relicRequired: false
     relicFloor: 14
     relicName: "타락한 왕의 인장"
@@ -333,6 +338,7 @@ scenarios:
           encounterIds: [fk_abandoned_armory, fk_safe_camp]
           encounterBudget: 1
           placeShop: true
+          placeForge: true
           themeHint: "폐허 도시의 중심"
           riskHint: "혼합 병력"
           rewardHint: "상점·비밀 금고 곁길"
@@ -391,6 +397,7 @@ scenarios:
           bossEnemyId: fk_gate_champion
           gateSealedUntilBossDefeated: true
           placeShop: true
+          placeForge: true
           themeHint: "왕도로 향하는 합류 관문"
           riskHint: "관문 수호기사"
           rewardHint: "최종 분기 개방"
@@ -544,6 +551,7 @@ scenarios:
     name: "마왕의 일곱 성채"
     description: "일곱 군주의 성채 중 원하는 네 곳을 정복해 인장을 모아 마왕의 성을 공략하는 계획·정복 중심 캠페인입니다."
     totalFloors: 17
+    reforgeEnabled: true
     relicRequired: false
     relicFloor: 17
     relicName: "마왕의 왕관"
@@ -566,6 +574,7 @@ scenarios:
           targetRooms: 6
           isHub: true
           placeShop: true
+          placeForge: true
           themeHint: "안전 정비 거점"
           riskHint: "안전"
           rewardHint: "상점·7성채 선택"
@@ -808,6 +817,7 @@ scenarios:
           enemyBudget: 15
           enemyPool: [obsidian_knight, abyss_fiend, skeleton_mage]
           placeShop: true
+          placeForge: true
           themeHint: "마왕성의 관문"
           riskHint: "높음 (정예 혼성)"
           rewardHint: "최종 정비"

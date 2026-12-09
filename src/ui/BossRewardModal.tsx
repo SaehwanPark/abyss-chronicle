@@ -5,12 +5,14 @@ import { ItemPresentation } from './ItemPresentation.tsx';
 interface BossRewardModalProps {
   readonly observation: PlayerObservation;
   readonly onClaimReward: (itemId: string) => void;
+  readonly onClaimShards: () => void;
   readonly onClose: () => void;
 }
 
 export function BossRewardModal({
   observation,
   onClaimReward,
+  onClaimShards,
   onClose,
 }: BossRewardModalProps) {
   const modalCardRef = useRef<HTMLDivElement | null>(null);
@@ -76,6 +78,21 @@ export function BossRewardModal({
             );
           })}
         </ul>
+        {observation.reforgeEnabled && reward.shardAlternative !== undefined && (
+          <div className="modal-action-bar">
+            <p>
+              장비를 고르지 않고 재련 조각 {reward.shardAlternative}개를 받을 수 있습니다.
+              가방 공간을 사용하지 않으며, 이 보상은 한 번만 선택할 수 있습니다.
+            </p>
+            <button
+              type="button"
+              disabled={observation.status !== 'playing'}
+              onClick={onClaimShards}
+            >
+              장비 대신 조각 {reward.shardAlternative}개 수령
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

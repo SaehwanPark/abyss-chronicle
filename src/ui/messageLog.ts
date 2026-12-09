@@ -258,6 +258,21 @@ export function formatPlayerEvent(
         tone: 'reward',
         text: `고유 보상 [${event.itemName}]을(를) 획득했습니다!`,
       };
+    case 'boss_reward_converted':
+      return {
+        tone: 'reward',
+        text: `보상 대신 재련 조각 ${event.amount}개를 받았습니다 (보유: ${event.totalShards}개).`,
+      };
+    case 'item_salvaged':
+      return {
+        tone: 'reward',
+        text: `[${event.itemName}]을(를) 분해해 재련 조각 ${event.amount}개를 얻었습니다 (보유: ${event.totalShards}개).`,
+      };
+    case 'forge_item_crafted':
+      return {
+        tone: 'reward',
+        text: `[${event.itemName}]을(를) ${event.cost}조각에 제작했습니다 (남은 제작 ${event.remainingUses}회).`,
+      };
     case 'gold_gained':
       return {
         tone: 'reward',

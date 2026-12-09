@@ -4,8 +4,9 @@ import {
   getItemBuyPrice,
   rollEquipmentInstance,
 } from './loot.ts';
+import { createFloorForge } from './forge.ts';
 import type { RngState } from './rng.ts';
-import { nextInt, pick } from './rng.ts';
+import { createRng, nextInt, pick } from './rng.ts';
 import type {
   Actor,
   ActorKind,
@@ -13,6 +14,7 @@ import type {
   DungeonMap,
   EliteTrait,
   FloorEncounter,
+  FloorForge,
   FloorShop,
   GroundItem,
   ShopStockEntry,
@@ -130,6 +132,7 @@ export interface GeneratedFloor {
   readonly groundItems: readonly GroundItem[];
   readonly encounters: readonly FloorEncounter[];
   readonly shop?: FloorShop | undefined;
+  readonly forge?: FloorForge | undefined;
   readonly relicPos?: Coord | undefined;
   readonly bossActorId?: string | undefined;
   readonly nextRng: RngState;
@@ -143,6 +146,9 @@ export interface FloorGenProfile {
   readonly hazardBudget?: number | undefined;
   readonly enemyPool?: readonly string[] | undefined;
   readonly placeShop?: boolean | undefined;
+  readonly placeForge?: boolean | undefined;
+  readonly forgeId?: string | undefined;
+  readonly classId?: string | undefined;
   readonly zoneId?: string | undefined;
   readonly encounterBudget?: number | undefined;
   readonly encounterCounts?: ReadonlyMap<string, number> | undefined;
@@ -200,6 +206,7 @@ export function generateFloor(
       placeRelic,
       bossEnemyId,
       Boolean(profile?.isGraphNode),
+      Boolean(profile?.placeForge),
     );
     if (!validationError) {
       return candidate;
@@ -216,6 +223,7 @@ function validateGeneratedFloor(
   placeRelic: boolean,
   bossEnemyId?: string,
   isGraphNode = false,
+  placeForge = false,
 ): string | null {
   const reachable = computeReachableDistances(
     floor.map.tiles,
@@ -246,6 +254,20 @@ function validateGeneratedFloor(
   }
   if (floor.shop && !reachable.has(`${floor.shop.pos.x},${floor.shop.pos.y}`)) {
     return '상점 위치에 도달할 수 없습니다.';
+  }
+  const forge = floor.forge;
+  if (placeForge && !forge) return '요청된 대장간을 배치할 수 없습니다.';
+  if (forge) {
+    const forgeKey = `${forge.pos.x},${forge.pos.y}`;
+    if (!reachable.has(forgeKey)) return '대장간 위치에 도달할 수 없습니다.';
+    if (
+      floor.enemies.some((enemy) => sameCoord(enemy.pos, forge.pos)) ||
+      floor.encounters.some((encounter) => sameCoord(encounter.pos, forge.pos)) ||
+      (floor.shop && sameCoord(floor.shop.pos, forge.pos)) ||
+      floor.map.tiles[forge.pos.y]?.[forge.pos.x] !== 'floor'
+    ) {
+      return '대장간 위치가 다른 장소와 겹칩니다.';
+    }
   }
   if (bossEnemyId && !floor.bossActorId) {
     return `보스(${bossEnemyId})를 배치할 수 없습니다.`;
@@ -336,6 +358,11 @@ function generateFloorAttempt(
 
   const startRoom = rooms[0]!;
   const startPos = startRoom.center;
+  const serviceRoomIndex =
+    profile?.placeShop || profile?.placeForge
+      ? Math.min(2, rooms.length - 1)
+      : -1;
+  const serviceRoom = serviceRoomIndex >= 0 ? rooms[serviceRoomIndex] : undefined;
 
   let stairsUpPos: Coord | undefined;
   if (!profile?.isGraphNode && depth > 1) {
@@ -399,8 +426,8 @@ function generateFloorAttempt(
   ) {
     const room = rooms[i];
     if (!room) continue;
-    // 상점 배치 방(index 2)은 비전투 안전 공간으로 비워둔다
-    if (profile?.placeShop && i === 2) continue;
+    // 상점과 대장간을 위한 서비스 방은 전투에서 비워둔다.
+    if (i === serviceRoomIndex) continue;
 
     const roomTiles: Coord[] = [];
     for (let y = room.y + 1; y < room.y + room.h - 1; y += 1) {
@@ -523,6 +550,7 @@ function generateFloorAttempt(
   for (let i = 1; i < rooms.length && i <= maxHazards; i += 1) {
     const room = rooms[i];
     if (!room) continue;
+    if (i === serviceRoomIndex) continue;
     const hx = room.x + room.w - 2;
     const hy = room.y + 1;
     const pos = { x: hx, y: hy };
@@ -713,6 +741,15 @@ function generateFloorAttempt(
     if (sameCoord(c, startPos) || sameCoord(c, targetPos)) return false;
     if (relicPos && sameCoord(c, relicPos)) return false;
     if (encounters.some((e) => sameCoord(e.pos, c))) return false;
+    if (
+      serviceRoom &&
+      c.x > serviceRoom.x &&
+      c.x < serviceRoom.x + serviceRoom.w - 1 &&
+      c.y > serviceRoom.y &&
+      c.y < serviceRoom.y + serviceRoom.h - 1
+    ) {
+      return false;
+    }
     return true;
   };
 
@@ -764,7 +801,7 @@ function generateFloorAttempt(
   // 던전 내 안전 상점 배치 (요청 시)
   let shop: FloorShop | undefined;
   if (profile?.placeShop) {
-    const shopRoom = rooms[Math.min(2, rooms.length - 1)] ?? startRoom;
+    const shopRoom = serviceRoom ?? startRoom;
     const candidates: Coord[] = [
       { x: shopRoom.x + 1, y: shopRoom.y + 1 },
       { x: shopRoom.x + shopRoom.w - 2, y: shopRoom.y + 1 },
@@ -836,6 +873,40 @@ function generateFloorAttempt(
     }
   }
 
+  let forge: FloorForge | undefined;
+  if (profile?.placeForge && serviceRoom) {
+    const forgeId = profile.forgeId ?? `f${depth}`;
+    const candidates: Coord[] = [
+      { x: serviceRoom.x + 1, y: serviceRoom.y + 1 },
+      { x: serviceRoom.x + serviceRoom.w - 2, y: serviceRoom.y + 1 },
+      { x: serviceRoom.x + 1, y: serviceRoom.y + serviceRoom.h - 2 },
+      serviceRoom.center,
+    ].filter(
+      (c) =>
+        tiles[c.y]?.[c.x] === 'floor' &&
+        !sameCoord(c, startPos) &&
+        !sameCoord(c, targetPos) &&
+        !(relicPos && sameCoord(c, relicPos)) &&
+        (!shop || !sameCoord(c, shop.pos)) &&
+        !enemies.some((enemy) => sameCoord(enemy.pos, c)) &&
+        !encounters.some((encounter) => sameCoord(encounter.pos, c)),
+    );
+    if (candidates.length > 0) {
+      const pos = pick(
+        createRng(`${initialRng.seed}::${initialRng.state}::forge-pos::${forgeId}`),
+        candidates,
+      ).value;
+      forge = createFloorForge(
+        `${initialRng.seed}::${initialRng.state}`,
+        forgeId,
+        pos,
+        equipmentStage,
+        profile.classId ?? 'warrior',
+        content,
+      );
+    }
+  }
+
   return {
     map: {
       width,
@@ -850,6 +921,7 @@ function generateFloorAttempt(
     groundItems,
     encounters,
     shop,
+    forge,
     relicPos,
     bossActorId,
     nextRng: rng,

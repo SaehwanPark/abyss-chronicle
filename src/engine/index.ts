@@ -12,10 +12,17 @@ export {
   createBaseItemInstance,
   getItemBuyPrice,
   getItemSellPrice,
+  recordEquipmentAcquisition,
   RARITY_LABELS,
+  recordMajorRewardDecline,
   rollEquipmentInstance,
   type EquipmentComparison,
 } from './loot.ts';
+export {
+  createFloorForge,
+  getReforgeShardValue,
+  getRewardShardAlternative,
+} from './forge.ts';
 export {
   generateFloor,
   MapGenerationError,
@@ -107,10 +114,13 @@ export {
   type DungeonMap,
   type EliteTrait,
   type FloorEncounter,
+  type FloorForge,
   type FloorPortal,
   type FloorShop,
   type FloorState,
   type GameAction,
+  type ForgeTier,
+  type ForgeTierOffer,
   type GameEvent,
   type GameRejection,
   type GameState,

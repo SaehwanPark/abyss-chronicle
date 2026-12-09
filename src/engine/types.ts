@@ -241,6 +241,7 @@ export interface PendingBossReward {
   readonly bossId: string;
   readonly bossName: string;
   readonly choices: readonly ItemInstance[];
+  readonly shardAlternative?: number | undefined;
 }
 
 export interface MajorRewardHistoryEntry {
@@ -344,6 +345,23 @@ export interface FloorPortal {
   readonly rewardHint?: string | undefined;
 }
 
+export type ForgeTier = 'magic' | 'rare' | 'unique';
+
+export interface ForgeTierOffer {
+  readonly tier: ForgeTier;
+  readonly cost: number;
+  readonly choices: readonly ItemInstance[];
+}
+
+/** A fixed, run-local forge service. Its offers never reroll on visit or load. */
+export interface FloorForge {
+  readonly id: string;
+  readonly pos: Coord;
+  readonly stage: number;
+  readonly remainingUses: number;
+  readonly offers: readonly ForgeTierOffer[];
+}
+
 /** 층별 상태 */
 export interface FloorState {
   readonly depth: number;
@@ -369,6 +387,7 @@ export interface FloorState {
   readonly groundItems: readonly GroundItem[];
   readonly encounters: readonly FloorEncounter[];
   readonly shop?: FloorShop | undefined;
+  readonly forge?: FloorForge | undefined;
   readonly relicPos?: Coord | undefined;
   readonly explored: readonly (readonly boolean[])[];
 }
@@ -548,6 +567,29 @@ export type GameEvent =
       readonly itemId: string;
       readonly itemName: string;
     }
+  | {
+      readonly type: 'boss_reward_converted';
+      readonly bossId: string;
+      readonly bossName: string;
+      readonly amount: number;
+      readonly totalShards: number;
+    }
+  | {
+      readonly type: 'item_salvaged';
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly amount: number;
+      readonly totalShards: number;
+    }
+  | {
+      readonly type: 'forge_item_crafted';
+      readonly forgeId: string;
+      readonly tier: ForgeTier;
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly cost: number;
+      readonly remainingUses: number;
+    }
   | { readonly type: 'gold_gained'; readonly amount: number; readonly totalGold: number }
   | {
       readonly type: 'item_bought';
@@ -575,6 +617,7 @@ export type GameAction =
   | { readonly type: 'use_item'; readonly itemId: string }
   | { readonly type: 'equip_item'; readonly itemId: string }
   | { readonly type: 'drop_item'; readonly itemId: string }
+  | { readonly type: 'salvage_item'; readonly itemId: string }
   | {
       readonly type: 'use_skill';
       readonly skillId: string;
@@ -591,6 +634,13 @@ export type GameAction =
       readonly slotIndex: number;
     }
   | { readonly type: 'claim_boss_reward'; readonly itemId: string }
+  | { readonly type: 'claim_boss_reward_shards' }
+  | {
+      readonly type: 'craft_forge_item';
+      readonly forgeId: string;
+      readonly tier: ForgeTier;
+      readonly itemId: string;
+    }
   | { readonly type: 'buy_item'; readonly itemId: string }
   | { readonly type: 'sell_item'; readonly itemId: string }
   | { readonly type: 'set_rules'; readonly unlimitedInventory: boolean }
@@ -611,6 +661,7 @@ export type RejectionReason =
   | 'no_item_here'
   | 'inventory_full'
   | 'item_not_found'
+  | 'item_not_salvageable'
   | 'item_not_usable'
   | 'item_not_equippable'
   | 'cannot_rest_in_danger'
@@ -666,6 +717,8 @@ export interface GameState {
   readonly pendingBossReward?: PendingBossReward | undefined;
   readonly pendingMajorRewards?: readonly QueuedMajorReward[] | undefined;
   readonly rewardHistory?: MajorRewardHistory | undefined;
+  readonly reforgeEnabled?: boolean | undefined;
+  readonly reforgeShards?: number | undefined;
   readonly unlimitedInventory?: boolean | undefined;
   readonly floors: readonly FloorState[];
   readonly player: Actor;
