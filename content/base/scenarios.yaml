@@ -98,6 +98,125 @@ scenarios:
         bossFloor: 12
         bossEnemyId: abyss_overlord
         gateSealedUntilBossDefeated: true
+  - id: golden_abyss
+    name: "황금의 심연: 전설의 보고"
+    description: "20층 5구역을 돌파하며 매 런 강력한 고유 빌드를 완성하는 탐욕·성장 중심 캠페인입니다."
+    totalFloors: 20
+    relicRequired: false
+    relicFloor: 20
+    relicName: "보물왕의 황금관"
+    xpMultiplier: 0.85
+    goldMultiplier: 1.3
+    encounterIds:
+      - ga_lucky_vault
+      - ga_twin_chest
+      - ga_greed_altar
+      - ga_cursed_royal_treasure
+      - ga_legendary_merchant
+    zones:
+      - id: ga_golden_mine
+        name: "1구역: 황금 광산"
+        biome: crypt
+        floorRange: [1, 4]
+        mapWidth: 44
+        mapHeight: 34
+        targetRooms: 10
+        roomSizeRange: [4, 7]
+        enemyBudget: 15
+        hazardBudget: 2
+        enemyPool:
+          - goblin
+          - goblin_archer
+          - skeleton
+          - shield_bearer
+        bossFloor: 4
+        bossEnemyId: ga_mine_guardian
+        gateSealedUntilBossDefeated: true
+        shopPlacement: second_floor
+        encounterBudget: 1
+      - id: ga_merchant_city
+        name: "2구역: 상인의 지하 도시"
+        biome: crypt
+        floorRange: [5, 8]
+        mapWidth: 46
+        mapHeight: 34
+        targetRooms: 11
+        roomSizeRange: [4, 7]
+        enemyBudget: 18
+        hazardBudget: 2
+        enemyPool:
+          - goblin_archer
+          - skeleton
+          - ga_gold_raider
+          - wraith
+        bossFloor: 8
+        bossEnemyId: ga_caravan_raider_chief
+        gateSealedUntilBossDefeated: true
+        shopPlacement: seeded_non_boss
+        encounterBudget: 1
+      - id: ga_guardian_labyrinth
+        name: "3구역: 보물 수호자의 미궁"
+        biome: fungal_cavern
+        floorRange: [9, 12]
+        mapWidth: 50
+        mapHeight: 36
+        targetRooms: 12
+        roomSizeRange: [5, 8]
+        enemyBudget: 22
+        hazardBudget: 3
+        enemyPool:
+          - spider
+          - cave_archer
+          - ga_vault_sentry
+          - necromancer
+          - spore_beast
+        bossFloor: 12
+        bossEnemyId: ga_vault_keeper
+        gateSealedUntilBossDefeated: true
+        shopPlacement: seeded_non_boss
+        encounterBudget: 1
+      - id: ga_kings_vault
+        name: "4구역: 왕들의 금고"
+        biome: obsidian_sanctum
+        floorRange: [13, 16]
+        mapWidth: 52
+        mapHeight: 38
+        targetRooms: 12
+        roomSizeRange: [5, 8]
+        enemyBudget: 25
+        hazardBudget: 4
+        enemyPool:
+          - orc
+          - skeleton_mage
+          - ga_vault_sentry
+          - fire_elemental
+          - obsidian_knight
+        bossFloor: 16
+        bossEnemyId: ga_royal_sentinel
+        gateSealedUntilBossDefeated: true
+        shopPlacement: seeded_non_boss
+        encounterBudget: 1
+      - id: ga_abyss_treasury
+        name: "5구역: 심연의 보고"
+        biome: obsidian_sanctum
+        floorRange: [17, 20]
+        mapWidth: 54
+        mapHeight: 40
+        targetRooms: 13
+        roomSizeRange: [5, 9]
+        enemyBudget: 28
+        hazardBudget: 4
+        enemyPool:
+          - ga_gold_raider
+          - ga_vault_sentry
+          - skeleton_mage
+          - obsidian_knight
+          - abyss_fiend
+        bossFloor: 20
+        bossEnemyId: ga_treasure_king
+        gateSealedUntilBossDefeated: true
+        shopPlacement: seeded_non_boss
+        encounterBudget: 1
 
 encounters:
   - id: blood_shrine
@@ -285,6 +404,146 @@ encounters:
         grantItemIds:
           - obsidian_plate
         xpReward: 55
+      - id: ignore
+        label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  # 황금의 심연 전용 조우
+  - id: ga_lucky_vault
+    name: "행운의 금고"
+    description: "광산 한켠에 버려진 무상 보물 금고입니다. 직업에 맞는 장비를 골라 즉시 활용할 수 있습니다."
+    floorRange: [1, 4]
+    weight: 3
+    maxOccurrences: 2
+    roomRole: any
+    rewardCategory: "무상 무기/방어구 후보"
+    choices:
+      - id: open_lucky_vault
+        label: "금고를 연다 (0 비용, 3후보 중 1선택)"
+        hpCost: 0
+        staminaCost: 0
+        rewardPoolIds:
+          - iron_sword
+          - hunting_bow
+          - apprentice_staff
+          - rusty_dagger
+          - chain_mail
+        rewardCount: 3
+        xpReward: 15
+      - id: ignore
+        label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: ga_twin_chest
+    name: "쌍둥이 보물함"
+    description: "서로 다른 힘을 품은 보물함이 나란히 놓여 있습니다. 하나를 선택하세요."
+    floorRange: [5, 16]
+    weight: 2.5
+    maxOccurrences: 3
+    roomRole: open
+    rewardCategory: "희귀/고유 장비 후보"
+    choices:
+      - id: choose_twin_chest
+        label: "보물함을 연다 (3후보 중 1선택)"
+        hpCost: 0
+        staminaCost: 0
+        rewardPoolIds:
+          - composite_bow
+          - oak_staff
+          - battle_axe
+          - ga_merchant_cloak
+          - ga_mana_cycle_staff
+          - ga_midas_dagger
+        rewardCount: 3
+        xpReward: 25
+      - id: ignore
+        label: "지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: ga_greed_altar
+    name: "탐욕의 제단"
+    description: "황금 제단을 깨우면 수호자 무리가 나타나지만, 격파 시 강력한 고유 장비 후보를 얻습니다."
+    floorRange: [6, 18]
+    weight: 1.5
+    maxOccurrences: 2
+    roomRole: alcove
+    riskHint: "약탈자·수호자 2체 출현"
+    rewardCategory: "고유 장비 후보"
+    choices:
+      - id: challenge_greed
+        label: "제단을 깨운다 (수호자 2체 출현, 고유 장비 후보 선택)"
+        hpCost: 0
+        staminaCost: 0
+        spawnEnemyIds:
+          - ga_gold_raider
+          - ga_vault_sentry
+        rewardPoolIds:
+          - ga_giant_axe
+          - ga_storm_longbow
+          - ga_sun_staff
+          - ga_immortal_plate
+          - ga_arcane_vestment
+        rewardCount: 3
+        xpReward: 40
+      - id: ignore
+        label: "위험을 피하고 지나간다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: ga_cursed_royal_treasure
+    name: "저주받은 왕의 보물"
+    description: "고대 왕의 봉인이 걸린 황금 궤짝입니다. 화기를 견디고 수호자를 물리쳐야 합니다."
+    floorRange: [11, 19]
+    weight: 1.5
+    maxOccurrences: 2
+    roomRole: side
+    riskHint: "화상 3턴 + 수호자 1체"
+    rewardCategory: "최상급 고유 장비"
+    choices:
+      - id: claim_cursed_royal
+        label: "봉인을 푼다 (화상 3턴, 금고 파수병 출현, 고유 장비 후보)"
+        hpCost: 0
+        staminaCost: 0
+        inflictStatusId: burning
+        inflictStatusDuration: 3
+        spawnEnemyIds:
+          - ga_vault_sentry
+        rewardPoolIds:
+          - ga_sun_staff
+          - ga_storm_longbow
+          - ga_giant_axe
+          - ga_immortal_plate
+        rewardCount: 3
+        xpReward: 50
+      - id: ignore
+        label: "물러난다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  - id: ga_legendary_merchant
+    name: "전설의 보물 수집가"
+    description: "심연을 떠도는 수집가가 진귀한 영약과 장비를 내보입니다."
+    floorRange: [8, 17]
+    weight: 1.2
+    maxOccurrences: 2
+    roomRole: open
+    rewardCategory: "영약/고유 장비"
+    choices:
+      - id: trade_collector
+        label: "보물을 교환한다 (활력의 영약 + 경험치)"
+        hpCost: 0
+        staminaCost: 2
+        grantItemIds:
+          - elixir_of_vigor
+        xpReward: 30
       - id: ignore
         label: "지나간다"
         hpCost: 0

@@ -308,3 +308,129 @@ enemies:
       - warden_ember_blade
       - obsidian_crossbow
       - abyssal_focus_staff
+
+  # 황금의 심연 전용 적 및 5구역 보스
+  - id: ga_gold_raider
+    name: 상단 약탈자
+    maxHp: 20
+    attack: 6
+    defense: 1
+    fovRadius: 7
+    xpValue: 26
+    minDepth: 5
+    rangedRange: 0
+    rangedDamage: 0
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 8
+    telegraphRadius: 0
+  - id: ga_vault_sentry
+    name: 금고 파수병
+    maxHp: 28
+    attack: 7
+    defense: 3
+    fovRadius: 6
+    xpValue: 34
+    minDepth: 9
+    rangedRange: 0
+    rangedDamage: 0
+    role: melee
+  - id: ga_mine_guardian
+    name: 광산 수호자
+    maxHp: 46
+    attack: 7
+    defense: 2
+    fovRadius: 8
+    xpValue: 95
+    minDepth: 99
+    rangedRange: 0
+    rangedDamage: 0
+    isBoss: true
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 10
+    telegraphRadius: 1
+    bossRewardIds:
+      - ga_giant_axe
+      - ga_storm_longbow
+      - ga_mana_cycle_staff
+  - id: ga_caravan_raider_chief
+    name: 약탈단 두목
+    maxHp: 62
+    attack: 8
+    defense: 3
+    fovRadius: 8
+    xpValue: 120
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 5
+    isBoss: true
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 11
+    telegraphRadius: 1
+    bossRewardIds:
+      - ga_midas_dagger
+      - ga_merchant_cloak
+      - ga_mana_cycle_staff
+  - id: ga_vault_keeper
+    name: 미궁 금고지기
+    maxHp: 78
+    attack: 9
+    defense: 4
+    fovRadius: 8
+    xpValue: 145
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 6
+    isBoss: true
+    role: summoner
+    summonEnemyId: skeleton
+    telegraphCooldown: 3
+    telegraphDamage: 12
+    telegraphRadius: 1
+    bossRewardIds:
+      - ga_sun_staff
+      - ga_storm_longbow
+      - ga_immortal_plate
+  - id: ga_royal_sentinel
+    name: 왕실 수호자
+    maxHp: 94
+    attack: 10
+    defense: 5
+    fovRadius: 8
+    xpValue: 170
+    minDepth: 99
+    rangedRange: 0
+    rangedDamage: 0
+    isBoss: true
+    role: area_control
+    telegraphCooldown: 3
+    telegraphDamage: 14
+    telegraphRadius: 2
+    bossRewardIds:
+      - ga_giant_axe
+      - ga_immortal_plate
+      - ga_arcane_vestment
+  - id: ga_treasure_king
+    name: 심연의 보물왕
+    maxHp: 115
+    attack: 11
+    defense: 5
+    fovRadius: 8
+    xpValue: 240
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 7
+    inflictStatusId: burning
+    inflictDuration: 2
+    isBoss: true
+    role: area_control
+    summonEnemyId: ga_vault_sentry
+    telegraphCooldown: 3
+    telegraphDamage: 16
+    telegraphRadius: 2
+    bossRewardIds:
+      - ga_sun_staff
+      - ga_storm_longbow
+      - ga_giant_axe
