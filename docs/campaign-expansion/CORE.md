@@ -1,5 +1,7 @@
 # 공통 게임 코어 확장 계약
 
+> 후속 계획: [전리품 및 보상 개편](../loot-reward-overhaul/REWARDS.md), [선택적 대장간](../loot-reward-overhaul/FORGE.md)은 이 코어의 보상·성장 계약을 보완한다. 구현 전까지 현재 런타임 계약과 구분한다.
+
 [총괄](README.md) · [검증](VALIDATION.md)
 
 ## 1. 기준선과 책임 경계
