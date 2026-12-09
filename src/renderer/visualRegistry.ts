@@ -137,6 +137,14 @@ const ENEMY_TEXTURE_KEYS: Record<string, TextureKey> = {
   fk_cathedral_archon: 'enemy_cultist',
   fk_garden_warden: 'enemy_fungal_queen',
   fk_fallen_king: 'enemy_abyss_warden',
+  sc_lord_bone: 'enemy_necromancer',
+  sc_lord_steel: 'enemy_shield_bearer',
+  sc_lord_storm: 'enemy_goblin_archer',
+  sc_lord_viper: 'enemy_fungal_queen',
+  sc_lord_flame: 'enemy_fire_elemental',
+  sc_lord_wraith: 'enemy_wraith',
+  sc_lord_gold: 'enemy_orc',
+  sc_demon_king: 'enemy_abyss_warden',
 };
 
 const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
@@ -192,6 +200,13 @@ const ITEM_DEF_TEXTURE_KEYS: Record<string, TextureKey> = {
   fk_royal_guard_mail: 'item_chain_mail',
   fk_garden_cloak: 'item_leather_armor',
   fk_kings_vestment: 'item_robe',
+  sc_bone_scythe: 'item_battle_axe',
+  sc_steel_aegis: 'item_chain_mail',
+  sc_storm_bow: 'item_bow',
+  sc_viper_cloak: 'item_leather_armor',
+  sc_flame_staff: 'item_staff',
+  sc_wraith_lantern: 'item_staff',
+  sc_golden_halberd: 'item_spear',
 };
 
 const ITEM_KIND_FALLBACK: Record<ItemKind, TextureKey> = {

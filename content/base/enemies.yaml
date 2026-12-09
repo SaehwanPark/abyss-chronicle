@@ -573,3 +573,166 @@ enemies:
       - fk_royal_greatsword
       - fk_silver_longbow
       - fk_cathedral_scepter
+
+  # 마왕의 일곱 성채: 7군주 및 마왕
+  - id: sc_lord_bone
+    name: 해골왕
+    maxHp: 56
+    attack: 8
+    defense: 2
+    fovRadius: 8
+    xpValue: 110
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 4
+    isBoss: true
+    role: summoner
+    summonEnemyId: skeleton
+    telegraphCooldown: 3
+    telegraphDamage: 10
+    telegraphRadius: 1
+    bossRewardIds:
+      - sc_bone_scythe
+      - sc_storm_bow
+      - sc_wraith_lantern
+  - id: sc_lord_steel
+    name: 강철 군주
+    maxHp: 68
+    attack: 9
+    defense: 5
+    fovRadius: 8
+    xpValue: 120
+    minDepth: 99
+    rangedRange: 0
+    rangedDamage: 0
+    isBoss: true
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 12
+    telegraphRadius: 1
+    bossRewardIds:
+      - sc_steel_aegis
+      - sc_golden_halberd
+      - sc_storm_bow
+  - id: sc_lord_storm
+    name: 폭풍 기사
+    maxHp: 60
+    attack: 9
+    defense: 3
+    fovRadius: 9
+    xpValue: 120
+    minDepth: 99
+    rangedRange: 5
+    rangedDamage: 6
+    isBoss: true
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 12
+    telegraphRadius: 1
+    bossRewardIds:
+      - sc_storm_bow
+      - sc_viper_cloak
+      - sc_golden_halberd
+  - id: sc_lord_viper
+    name: 독사 여왕
+    maxHp: 64
+    attack: 8
+    defense: 3
+    fovRadius: 8
+    xpValue: 125
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 5
+    inflictStatusId: poisoned
+    inflictDuration: 3
+    isBoss: true
+    role: area_control
+    telegraphCooldown: 3
+    telegraphDamage: 11
+    telegraphRadius: 2
+    bossRewardIds:
+      - sc_viper_cloak
+      - sc_storm_bow
+      - sc_wraith_lantern
+  - id: sc_lord_flame
+    name: 화염 대공
+    maxHp: 70
+    attack: 9
+    defense: 3
+    fovRadius: 8
+    xpValue: 130
+    minDepth: 99
+    rangedRange: 5
+    rangedDamage: 6
+    inflictStatusId: burning
+    inflictDuration: 2
+    isBoss: true
+    role: area_control
+    telegraphCooldown: 3
+    telegraphDamage: 13
+    telegraphRadius: 2
+    bossRewardIds:
+      - sc_flame_staff
+      - sc_steel_aegis
+      - sc_storm_bow
+  - id: sc_lord_wraith
+    name: 망령왕
+    maxHp: 62
+    attack: 8
+    defense: 3
+    fovRadius: 8
+    xpValue: 125
+    minDepth: 99
+    rangedRange: 4
+    rangedDamage: 5
+    isBoss: true
+    role: summoner
+    summonEnemyId: wraith
+    telegraphCooldown: 3
+    telegraphDamage: 11
+    telegraphRadius: 1
+    bossRewardIds:
+      - sc_wraith_lantern
+      - sc_viper_cloak
+      - sc_bone_scythe
+  - id: sc_lord_gold
+    name: 황금 거인
+    maxHp: 82
+    attack: 10
+    defense: 4
+    fovRadius: 8
+    xpValue: 150
+    minDepth: 99
+    rangedRange: 0
+    rangedDamage: 0
+    isBoss: true
+    role: charger
+    telegraphCooldown: 3
+    telegraphDamage: 14
+    telegraphRadius: 1
+    bossRewardIds:
+      - sc_golden_halberd
+      - sc_steel_aegis
+      - sc_flame_staff
+  - id: sc_demon_king
+    name: 심연의 마왕
+    maxHp: 124
+    attack: 12
+    defense: 5
+    fovRadius: 8
+    xpValue: 300
+    minDepth: 99
+    rangedRange: 5
+    rangedDamage: 8
+    inflictStatusId: burning
+    inflictDuration: 2
+    isBoss: true
+    role: area_control
+    summonEnemyId: obsidian_knight
+    telegraphCooldown: 3
+    telegraphDamage: 17
+    telegraphRadius: 2
+    bossRewardIds:
+      - sc_golden_halberd
+      - sc_storm_bow
+      - sc_flame_staff

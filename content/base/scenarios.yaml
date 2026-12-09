@@ -540,6 +540,418 @@ scenarios:
           label: "왕의 성채로"
           bidirectional: false
           oneWayWarning: "왕의 성채로 진입하면 정원으로 돌아올 수 없습니다."
+  - id: seven_citadels
+    name: "마왕의 일곱 성채"
+    description: "일곱 군주의 성채 중 원하는 네 곳을 정복해 인장을 모아 마왕의 성을 공략하는 계획·정복 중심 캠페인입니다."
+    totalFloors: 17
+    relicRequired: false
+    relicFloor: 17
+    relicName: "마왕의 왕관"
+    requiredSealsForVictory: 4
+    xpMultiplier: 1.0
+    goldMultiplier: 1.15
+    encounterIds:
+      - sc_enhanced_demon_shrine
+      - fk_abandoned_armory
+      - fk_safe_camp
+    graph:
+      startNodeId: sc_hub
+      nodes:
+        - id: sc_hub
+          name: "결사대 거점"
+          biome: crypt
+          depthLevel: 1
+          mapWidth: 34
+          mapHeight: 24
+          targetRooms: 6
+          isHub: true
+          placeShop: true
+          themeHint: "안전 정비 거점"
+          riskHint: "안전"
+          rewardHint: "상점·7성채 선택"
+        # 1. 뼈의 성채
+        - id: sc_bone_1
+          name: "뼈의 성채 외곽"
+          biome: crypt
+          depthLevel: 2
+          mapWidth: 42
+          mapHeight: 30
+          targetRooms: 9
+          enemyBudget: 12
+          enemyPool: [skeleton, goblin_archer, necromancer]
+          encounterIds: [fk_safe_camp]
+          encounterBudget: 1
+          citadelId: citadel_bone
+          themeHint: "해골 군집과 소환"
+          riskHint: "군집·소환술사"
+          rewardHint: "뼈의 인장 (다수 처치)"
+        - id: sc_bone_2
+          name: "해골왕의 성소"
+          biome: crypt
+          depthLevel: 4
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 9
+          enemyBudget: 12
+          enemyPool: [skeleton, necromancer, wraith]
+          bossEnemyId: sc_lord_bone
+          gateSealedUntilBossDefeated: false
+          grantsSealId: seal_bone
+          citadelId: citadel_bone
+          themeHint: "해골왕의 전당"
+          riskHint: "군주: 해골왕"
+          rewardHint: "뼈의 인장·고유 장비"
+        # 2. 강철의 성채
+        - id: sc_steel_1
+          name: "강철의 성채 외곽"
+          biome: obsidian_sanctum
+          depthLevel: 2
+          mapWidth: 42
+          mapHeight: 30
+          targetRooms: 9
+          enemyBudget: 11
+          enemyPool: [shield_bearer, orc, goblin_archer]
+          encounterIds: [fk_abandoned_armory]
+          encounterBudget: 1
+          citadelId: citadel_steel
+          themeHint: "철벽 방어와 호위"
+          riskHint: "방패병·오크"
+          rewardHint: "강철의 인장 (무기/갑옷)"
+        - id: sc_steel_2
+          name: "강철 군주의 성소"
+          biome: obsidian_sanctum
+          depthLevel: 4
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 9
+          enemyBudget: 12
+          enemyPool: [shield_bearer, obsidian_knight, orc]
+          bossEnemyId: sc_lord_steel
+          gateSealedUntilBossDefeated: false
+          grantsSealId: seal_steel
+          citadelId: citadel_steel
+          themeHint: "강철 대장간"
+          riskHint: "군주: 강철 군주"
+          rewardHint: "강철의 인장·중갑/무기"
+        # 3. 폭풍의 성채
+        - id: sc_storm_1
+          name: "폭풍의 성채 외곽"
+          biome: crypt
+          depthLevel: 2
+          mapWidth: 42
+          mapHeight: 30
+          targetRooms: 9
+          enemyBudget: 11
+          enemyPool: [wraith, goblin_archer, cave_archer]
+          encounterIds: [fk_safe_camp]
+          encounterBudget: 1
+          citadelId: citadel_storm
+          themeHint: "돌진과 원거리 사격"
+          riskHint: "망령·궁수"
+          rewardHint: "폭풍의 인장 (사격/기동)"
+        - id: sc_storm_2
+          name: "폭풍 기사의 성소"
+          biome: crypt
+          depthLevel: 4
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 9
+          enemyBudget: 12
+          enemyPool: [wraith, cave_archer, ga_gold_raider]
+          bossEnemyId: sc_lord_storm
+          gateSealedUntilBossDefeated: false
+          grantsSealId: seal_storm
+          citadelId: citadel_storm
+          themeHint: "폭풍의 회랑"
+          riskHint: "군주: 폭풍 기사"
+          rewardHint: "폭풍의 인장·장궁/망토"
+        # 4. 독사의 성채
+        - id: sc_viper_1
+          name: "독사의 성채 외곽"
+          biome: fungal_cavern
+          depthLevel: 2
+          mapWidth: 42
+          mapHeight: 30
+          targetRooms: 9
+          enemyBudget: 11
+          hazardBudget: 4
+          enemyPool: [spider, poison_mushroom, slime]
+          encounterIds: [fk_safe_camp]
+          encounterBudget: 1
+          citadelId: citadel_viper
+          themeHint: "독성 지형과 지속전"
+          riskHint: "독 구름·거미"
+          rewardHint: "독사의 인장 (생존/저항)"
+        - id: sc_viper_2
+          name: "독사 여왕의 둥지"
+          biome: fungal_cavern
+          depthLevel: 4
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 9
+          enemyBudget: 12
+          hazardBudget: 4
+          enemyPool: [spider, spore_beast, cave_archer]
+          bossEnemyId: sc_lord_viper
+          gateSealedUntilBossDefeated: false
+          grantsSealId: seal_viper
+          citadelId: citadel_viper
+          themeHint: "독사의 성소"
+          riskHint: "군주: 독사 여왕"
+          rewardHint: "독사의 인장·독 저항"
+        # 5. 화염의 성채
+        - id: sc_flame_1
+          name: "화염의 성채 외곽"
+          biome: obsidian_sanctum
+          depthLevel: 2
+          mapWidth: 42
+          mapHeight: 30
+          targetRooms: 9
+          enemyBudget: 11
+          hazardBudget: 4
+          enemyPool: [fire_elemental, cultist, skeleton_mage]
+          encounterIds: [fk_safe_camp]
+          encounterBudget: 1
+          citadelId: citadel_flame
+          themeHint: "예고 광역과 화염"
+          riskHint: "화염 정령·광신도"
+          rewardHint: "화염의 인장 (광역/마법)"
+        - id: sc_flame_2
+          name: "화염 대공의 성소"
+          biome: obsidian_sanctum
+          depthLevel: 4
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 9
+          enemyBudget: 12
+          hazardBudget: 4
+          enemyPool: [fire_elemental, cultist, skeleton_mage]
+          bossEnemyId: sc_lord_flame
+          gateSealedUntilBossDefeated: false
+          grantsSealId: seal_flame
+          citadelId: citadel_flame
+          themeHint: "용암 성소"
+          riskHint: "군주: 화염 대공"
+          rewardHint: "화염의 인장·지팡이"
+        # 6. 망령의 성채
+        - id: sc_wraith_1
+          name: "망령의 성채 외곽"
+          biome: crypt
+          depthLevel: 2
+          mapWidth: 42
+          mapHeight: 30
+          targetRooms: 9
+          enemyBudget: 11
+          enemyPool: [wraith, skeleton_mage, necromancer]
+          encounterIds: [fk_safe_camp]
+          encounterBudget: 1
+          citadelId: citadel_wraith
+          themeHint: "혼합 조우와 자원 효율"
+          riskHint: "망령·해골 마법사"
+          rewardHint: "망령의 인장 (회복/효율)"
+        - id: sc_wraith_2
+          name: "망령왕의 전당"
+          biome: crypt
+          depthLevel: 4
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 9
+          enemyBudget: 12
+          enemyPool: [wraith, necromancer, skeleton_mage]
+          bossEnemyId: sc_lord_wraith
+          gateSealedUntilBossDefeated: false
+          grantsSealId: seal_wraith
+          citadelId: citadel_wraith
+          themeHint: "영혼의 옥좌"
+          riskHint: "군주: 망령왕"
+          rewardHint: "망령의 인장·등불"
+        # 7. 황금의 성채
+        - id: sc_gold_1
+          name: "황금의 성채 외곽"
+          biome: obsidian_sanctum
+          depthLevel: 3
+          mapWidth: 44
+          mapHeight: 32
+          targetRooms: 10
+          enemyBudget: 13
+          enemyPool: [ga_vault_sentry, ga_gold_raider, obsidian_knight]
+          encounterIds: [fk_abandoned_armory]
+          encounterBudget: 1
+          citadelId: citadel_gold
+          themeHint: "정예와 종합 시험"
+          riskHint: "금고 파수병·흑요석 기사"
+          rewardHint: "황금의 인장 (고품질 범용)"
+        - id: sc_gold_2
+          name: "황금 거인의 성소"
+          biome: obsidian_sanctum
+          depthLevel: 5
+          mapWidth: 46
+          mapHeight: 34
+          targetRooms: 10
+          enemyBudget: 14
+          enemyPool: [ga_vault_sentry, obsidian_knight, abyss_fiend]
+          bossEnemyId: sc_lord_gold
+          gateSealedUntilBossDefeated: false
+          grantsSealId: seal_gold
+          citadelId: citadel_gold
+          themeHint: "황금의 전당"
+          riskHint: "군주: 황금 거인"
+          rewardHint: "황금의 인장·미늘창"
+        # 마왕의 성
+        - id: sc_demon_gate
+          name: "마왕의 성 외성"
+          biome: obsidian_sanctum
+          depthLevel: 8
+          mapWidth: 46
+          mapHeight: 34
+          targetRooms: 10
+          enemyBudget: 15
+          enemyPool: [obsidian_knight, abyss_fiend, skeleton_mage]
+          placeShop: true
+          themeHint: "마왕성의 관문"
+          riskHint: "높음 (정예 혼성)"
+          rewardHint: "최종 정비"
+        - id: sc_demon_throne
+          name: "마왕의 옥좌"
+          biome: obsidian_sanctum
+          depthLevel: 10
+          mapWidth: 48
+          mapHeight: 36
+          targetRooms: 11
+          enemyBudget: 16
+          enemyPool: [obsidian_knight, abyss_fiend, fire_elemental]
+          encounterIds: [sc_enhanced_demon_shrine]
+          encounterBudget: 1
+          bossEnemyId: sc_demon_king
+          gateSealedUntilBossDefeated: true
+          isExit: true
+          themeHint: "심연의 마왕 옥좌"
+          riskHint: "최종 보스: 심연의 마왕"
+          rewardHint: "완결된 승리"
+      edges:
+        - id: sc_e_bone_1
+          fromNodeId: sc_hub
+          toNodeId: sc_bone_1
+          label: "뼈의 성채로 (다수 처치)"
+          bidirectional: true
+        - id: sc_e_bone_2
+          fromNodeId: sc_bone_1
+          toNodeId: sc_bone_2
+          label: "해골왕의 성소로"
+          bidirectional: true
+        - id: sc_e_bone_ret
+          fromNodeId: sc_bone_2
+          toNodeId: sc_hub
+          label: "결사대 거점으로 귀환"
+          bidirectional: false
+          oneWayWarning: "거점으로 귀환합니다."
+        - id: sc_e_steel_1
+          fromNodeId: sc_hub
+          toNodeId: sc_steel_1
+          label: "강철의 성채로 (무기/갑옷)"
+          bidirectional: true
+        - id: sc_e_steel_2
+          fromNodeId: sc_steel_1
+          toNodeId: sc_steel_2
+          label: "강철 군주의 성소로"
+          bidirectional: true
+        - id: sc_e_steel_ret
+          fromNodeId: sc_steel_2
+          toNodeId: sc_hub
+          label: "결사대 거점으로 귀환"
+          bidirectional: false
+          oneWayWarning: "거점으로 귀환합니다."
+        - id: sc_e_storm_1
+          fromNodeId: sc_hub
+          toNodeId: sc_storm_1
+          label: "폭풍의 성채로 (사격/기동)"
+          bidirectional: true
+        - id: sc_e_storm_2
+          fromNodeId: sc_storm_1
+          toNodeId: sc_storm_2
+          label: "폭풍 기사의 성소로"
+          bidirectional: true
+        - id: sc_e_storm_ret
+          fromNodeId: sc_storm_2
+          toNodeId: sc_hub
+          label: "결사대 거점으로 귀환"
+          bidirectional: false
+          oneWayWarning: "거점으로 귀환합니다."
+        - id: sc_e_viper_1
+          fromNodeId: sc_hub
+          toNodeId: sc_viper_1
+          label: "독사의 성채로 (생존/저항)"
+          bidirectional: true
+        - id: sc_e_viper_2
+          fromNodeId: sc_viper_1
+          toNodeId: sc_viper_2
+          label: "독사 여왕의 둥지로"
+          bidirectional: true
+        - id: sc_e_viper_ret
+          fromNodeId: sc_viper_2
+          toNodeId: sc_hub
+          label: "결사대 거점으로 귀환"
+          bidirectional: false
+          oneWayWarning: "거점으로 귀환합니다."
+        - id: sc_e_flame_1
+          fromNodeId: sc_hub
+          toNodeId: sc_flame_1
+          label: "화염의 성채로 (광역/마법)"
+          bidirectional: true
+        - id: sc_e_flame_2
+          fromNodeId: sc_flame_1
+          toNodeId: sc_flame_2
+          label: "화염 대공의 성소로"
+          bidirectional: true
+        - id: sc_e_flame_ret
+          fromNodeId: sc_flame_2
+          toNodeId: sc_hub
+          label: "결사대 거점으로 귀환"
+          bidirectional: false
+          oneWayWarning: "거점으로 귀환합니다."
+        - id: sc_e_wraith_1
+          fromNodeId: sc_hub
+          toNodeId: sc_wraith_1
+          label: "망령의 성채로 (회복/효율)"
+          bidirectional: true
+        - id: sc_e_wraith_2
+          fromNodeId: sc_wraith_1
+          toNodeId: sc_wraith_2
+          label: "망령왕의 전당으로"
+          bidirectional: true
+        - id: sc_e_wraith_ret
+          fromNodeId: sc_wraith_2
+          toNodeId: sc_hub
+          label: "결사대 거점으로 귀환"
+          bidirectional: false
+          oneWayWarning: "거점으로 귀환합니다."
+        - id: sc_e_gold_1
+          fromNodeId: sc_hub
+          toNodeId: sc_gold_1
+          label: "황금의 성채로 (고품질 범용)"
+          bidirectional: true
+        - id: sc_e_gold_2
+          fromNodeId: sc_gold_1
+          toNodeId: sc_gold_2
+          label: "황금 거인의 성소로"
+          bidirectional: true
+        - id: sc_e_gold_ret
+          fromNodeId: sc_gold_2
+          toNodeId: sc_hub
+          label: "결사대 거점으로 귀환"
+          bidirectional: false
+          oneWayWarning: "거점으로 귀환합니다."
+        - id: sc_e_demon_gate
+          fromNodeId: sc_hub
+          toNodeId: sc_demon_gate
+          label: "마왕의 성으로 (인장 4개 필요)"
+          bidirectional: true
+          requiredSealCount: 4
+        - id: sc_e_demon_throne
+          fromNodeId: sc_demon_gate
+          toNodeId: sc_demon_throne
+          label: "마왕의 옥좌로"
+          bidirectional: true
 
 encounters:
   - id: blood_shrine
@@ -1002,6 +1414,32 @@ encounters:
         xpReward: 40
       - id: ignore
         label: "물러난다"
+        hpCost: 0
+        staminaCost: 0
+        xpReward: 0
+
+  # 마왕의 일곱 성채: 선택 강화 마왕 제단
+  - id: sc_enhanced_demon_shrine
+    name: "마왕의 봉인 해제 제단"
+    description: "마왕의 억눌린 힘을 완전히 해방하는 제단입니다. 정상 승리에 필요하지 않으며, 명예로운 추가 도전을 원하는 경우에만 발동하세요."
+    floorRange: [1, 20]
+    zoneIds: [sc_demon_throne]
+    weight: 3
+    maxOccurrences: 1
+    roomRole: alcove
+    riskHint: "마왕 HP +35%·공격 +2 & 흑요석 기사 출현"
+    rewardCategory: "강화 마왕 명예 성취"
+    choices:
+      - id: awaken_enhanced_demon
+        label: "봉인을 해제한다 (강화 마왕 도전)"
+        hpCost: 0
+        staminaCost: 0
+        setEnhancedChallenge: true
+        spawnEnemyIds:
+          - obsidian_knight
+        xpReward: 80
+      - id: ignore
+        label: "봉인을 건드리지 않고 물러난다"
         hpCost: 0
         staminaCost: 0
         xpReward: 0
