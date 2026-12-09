@@ -4,7 +4,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 [한국어 README](README.md) · [Project proposal](docs/PROJECT_PROPOSAL.md) · [Development guide](AGENTS.md) · [Changelog](CHANGELOG.md) · [Content authoring](docs/CONTENT_AUTHORING.md) · [Asset provenance](docs/ASSET_PROVENANCE.md)
 
-**Status: v1.3.0 (Combat Identity, AoE & Monster Ecology Overhaul).** Features verified DCSS 32×32 CC0 tileset (52 PNGs), default 3-zone 12-floor `deep_campaign` alongside short scenarios, 5 classes (`warrior`, `ranger`, `pyromancer`, `rogue`, `paladin`) with STR/DEX/INT derived power and weapon/armor specialization, bow basic shoot (`T`) and AoE targeting (`cleave`/`around_self`/`burst`/`line_pierce`/`visible_multi`), pack placement, elite hierarchy, 3-boss Phase 2 mechanics, finite off-FOV respawn, dungeon shops & unique boss rewards, run history (`combat-v2` ranking group), and headless CLI/MCP/playtest tooling.
+**Status: v1.4.0 (3-Campaign Expansion & Non-Linear Core Integration).** Features verified DCSS 32×32 CC0 tileset (52 PNGs), default 12-floor `deep_campaign` and short scenarios, plus three independent unlocked-from-start campaigns (**Golden Abyss** `golden_abyss` 20F, **Forgotten Kingdom** `forgotten_kingdom` 14-node branching/merging graph, **Seven Citadels** `seven_citadels` 17-node 4-of-7 seal conquest). Includes 5 classes, bow shoot (`T`), AoE targeting, encounter major reward candidates & unique gear effects, dungeon shops, run history (`combat-v2` with conquest tiers), and headless CLI/MCP/playtest tooling.
 
 ## Build and Play
 

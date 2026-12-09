@@ -19,6 +19,21 @@
 ### 수정됨 (Fixed)
 - **대칭 시선(LOS) 판정 적용 (`src/engine/fov.ts`)**: `hasLineOfSight`가 단방향 Bresenham만 검사해 벽 모서리 부근에서 포착된 적이 접근 중 일시적으로 시야에서 사라졌다가 인접 시 다시 나타나던 비대칭 사각지대를 해소함
 
+## [1.4.0] - 2026-12-09
+
+### 추가 및 변경됨 (Added & Changed)
+- **공통 코어 확장 (C1·C2·C3, #75~#77)**:
+  - **C1 관계형 조우·가변 배치·자발적 위험**: `floorRange`, `zoneIds`, `weight`, `maxOccurrences`, `roomRole`, `riskHint`/`rewardCategory`, 구역별 `encounterBudget`/`shopPlacement`(`seeded_non_boss`) 지원 및 도전 제단 `spawnEnemyIds` 퇴로 보존 소환·1회성 보장
+  - **C2 주요 보상·고유 장비 효과·장기 성장**: 조우 2~3후보(`rewardPoolIds`) 시드 확정·직업 적합성 보장, 고유 효과(`extraMeleeHit`, `shootPierceCount`, `aoeRadiusBonus` 및 프리뷰 공유), 시나리오별 `xpMultiplier`/`goldMultiplier`
+  - **C3 비선형 공간 연결·진행 조건·저장/기록**: `ScenarioGraphSchema` 및 `(nodeId, seals, bosses)` 도달 가능성 BFS 검증, 결정론적 노드 지연 생성, `travel_portal`, 일방향 확인, 인장/보스 관문, 성채 진입 단계 확정(`citadelStages`), `SAVE_SCHEMA_VERSION = 6` 하위 호환 유지 및 `RunRecord.conquestTier`
+- **독립 3캠페인 완결 (B0·B1·A0·A1·D0·D1, #78~#83)**:
+  - **황금의 심연 (`golden_abyss`)**: 5구역 20층, 5보스, 고유 장비 8종, 탐욕 루프 조우 5종
+  - **잊힌 왕국 (`forgotten_kingdom`)**: 14노드 17간선 분기·합류·왕복 곁길(침수된 사원/비밀 금고), 희귀 사건(왕의 사냥개), 6보스 및 고유 장비 6종
+  - **마왕의 일곱 성채 (`seven_citadels`)**: 결사대 거점 + 7성채(각 2노드·7군주·7고유 장비) + 4인장 관문 + 마왕의 성 및 선택 강화 마왕 도전(`sc_enhanced_demon_shrine`)
+- **통합 UX 및 검증 수렴 (E0·UX·QA-G·QA-P·R, #74, #84~#87)**:
+  - `PortalModal` 키보드/포인터 관문 선택, `GameMenuModal` 시나리오 정체성/규모 안내, HUD 탐방 지역·인장 진행 배지, `RunHistoryModal` 정복 단계 배지
+  - 프로덕션 브라우저 시각 검증(`docs/audit/2026-12-09-qa-g-report.md`) 및 헤드리스/AI 플레이테스트(`docs/audit/2026-12-09-qa-p-report.md`) 수행
+
 ## [1.3.0] - 2026-12-08
 
 ### 추가 및 변경됨 (Added & Changed)
