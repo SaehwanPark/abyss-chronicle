@@ -166,6 +166,9 @@ test.describe('L5 대장간 시각·조작 계약', () => {
     const dialog = page.getByRole('dialog', { name: /대장간/ });
     const card = dialog.locator('.forge-modal');
     await expect(dialog).toContainText('재련 조각 18개');
+    await expect(dialog).toContainText('마법 장비 · 5조각');
+    await expect(dialog).toContainText('희귀 장비 · 10조각');
+    await expect(dialog).toContainText('대장간 고유 장비 · 18조각');
     await expect(dialog.getByRole('button', { name: /제작,/ })).toHaveCount(9);
 
     for (const viewport of viewports) {
@@ -260,6 +263,22 @@ test.describe('L5 대장간 시각·조작 계약', () => {
       await expect(button).toBeDisabled();
     }
     await expect(page.locator('.dungeon-viewport-frame')).toHaveAttribute('data-rendered-turn', '0');
+  });
+
+  test('이미 가진 고유 장비 제작 후보는 중복 안내와 비활성 상태로 표시한다', async ({ page }) => {
+    const base = createNewRun('qa-gui-forge', content, undefined, 'golden_abyss', 'ranger');
+    const floor = base.floors.find((entry) => entry.forge);
+    const uniqueOffer = floor?.forge?.offers.find((offer) => offer.tier === 'unique');
+    const ownedItem = uniqueOffer?.choices[0];
+    if (!ownedItem) throw new Error('고유 대장간 후보가 없습니다.');
+    const owned = { ...ownedItem, id: 'qa-owned-forge-unique' };
+    await loadSavedRun(page, makeForgeUiSave({ inventory: [owned] }));
+    await page.keyboard.press('KeyF');
+
+    const dialog = page.getByRole('dialog', { name: /대장간/ });
+    const duplicateRow = dialog.locator('.modal-item-row').filter({ hasText: ownedItem.name });
+    await expect(duplicateRow).toContainText('이미 보유한 고유 장비입니다.');
+    await expect(duplicateRow.getByRole('button', { name: /제작,/ })).toBeDisabled();
   });
 
   test('키보드 S는 희귀 장비 분해를 확인하고 조각을 갱신한다', async ({ page }) => {
