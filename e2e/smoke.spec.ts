@@ -135,6 +135,31 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Enter confirms keyboard targeting after closing inventory (#123)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+
+    const inventoryButton = page.getByRole('button', { name: /^\[I\] 가방/ });
+    await page.keyboard.press('KeyI');
+    await expect(page.locator('#inventory-modal-title')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
+    await expect(inventoryButton).toBeFocused();
+
+    await page.keyboard.press('Digit1');
+    await expect(page.locator('.status-banner')).toContainText('방패 밀치기');
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
+  });
+
   test('examine (x), level map (Shift+X), and viewport have 0 turns and 0 horizontal overflow (#24)', async ({
     page,
   }) => {
