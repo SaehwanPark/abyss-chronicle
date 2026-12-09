@@ -60,6 +60,7 @@ import { EncounterModal } from './EncounterModal.tsx';
 import { GameMenuModal } from './GameMenuModal.tsx';
 import { InventoryModal } from './InventoryModal.tsx';
 import { LevelMapModal } from './LevelMapModal.tsx';
+import { PortalModal } from './PortalModal.tsx';
 import {
   buildSurroundingsSummary,
   deriveDiscoveryMessages,
@@ -360,6 +361,9 @@ export function App() {
       queuedActionRef.current = null;
       setStatusMessage(result.message);
       appendLog(beforeObs.turn, [{ tone: 'system', text: result.message }]);
+      if (result.reason === 'confirmation_required' && beforeObs.portalHere) {
+        transitionMode({ kind: 'portal', selectedPortalId: beforeObs.portalHere.id });
+      }
       return;
     }
 
@@ -836,6 +840,7 @@ export function App() {
           } else if (
             mode.kind === 'inventory' ||
             mode.kind === 'encounter' ||
+            mode.kind === 'portal' ||
             mode.kind === 'character' ||
             mode.kind === 'skills' ||
             mode.kind === 'boss_reward' ||
@@ -914,6 +919,20 @@ export function App() {
             const nextIdx =
               (curIdx + intent.delta + choices.length) % choices.length;
             transitionMode({ ...mode, selectedChoiceId: choices[nextIdx]!.id });
+          } else if (mode.kind === 'portal') {
+            const portals = observation.isHub
+              ? observation.visiblePortals
+              : observation.portalHere
+                ? [observation.portalHere]
+                : observation.visiblePortals;
+            if (portals.length === 0) break;
+            const curIdx = Math.max(
+              0,
+              portals.findIndex((p) => p.id === mode.selectedPortalId),
+            );
+            const nextIdx =
+              (curIdx + intent.delta + portals.length) % portals.length;
+            transitionMode({ ...mode, selectedPortalId: portals[nextIdx]!.id });
           } else if (mode.kind === 'run_history') {
             const topTen = getTopTenForGroup(
               historyStore.records,
@@ -954,6 +973,20 @@ export function App() {
             if (choice) {
               dispatchAction({ type: 'interact', choiceId: choice.id });
             }
+          } else if (mode.kind === 'portal') {
+            const portals = observation.isHub
+              ? observation.visiblePortals
+              : observation.portalHere
+                ? [observation.portalHere]
+                : observation.visiblePortals;
+            const portal = portals[intent.index];
+            if (portal) {
+              dispatchAction({
+                type: 'travel_portal',
+                portalId: portal.id,
+                confirmOneWay: true,
+              });
+            }
           }
           break;
         case 'modal_confirm':
@@ -976,6 +1009,21 @@ export function App() {
               choices.find((c) => c.id === mode.selectedChoiceId) ?? choices[0];
             if (choice) {
               dispatchAction({ type: 'interact', choiceId: choice.id });
+            }
+          } else if (mode.kind === 'portal') {
+            const portals = observation.isHub
+              ? observation.visiblePortals
+              : observation.portalHere
+                ? [observation.portalHere]
+                : observation.visiblePortals;
+            const portal =
+              portals.find((p) => p.id === mode.selectedPortalId) ?? portals[0];
+            if (portal) {
+              dispatchAction({
+                type: 'travel_portal',
+                portalId: portal.id,
+                confirmOneWay: true,
+              });
             }
           } else if (mode.kind === 'run_history') {
             transitionMode({ ...mode, showDetail: !mode.showDetail });
@@ -1379,6 +1427,21 @@ export function App() {
                   상점 (F)
                 </button>
               )}
+              {observation.isHub && observation.visiblePortals.length > 0 && (
+                <button
+                  type="button"
+                  className="highlight-btn"
+                  disabled={observation.status !== 'playing'}
+                  onClick={() =>
+                    transitionMode({
+                      kind: 'portal',
+                      selectedPortalId: observation.visiblePortals[0]?.id,
+                    })
+                  }
+                >
+                  관문 이동
+                </button>
+              )}
               {observation.pendingBossReward && (
                 <button
                   type="button"
@@ -1663,6 +1726,24 @@ export function App() {
           }
           onConfirmChoice={(choiceId) =>
             dispatchAction({ type: 'interact', choiceId })
+          }
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'portal' && (
+        <PortalModal
+          observation={observation}
+          selectedPortalId={mode.selectedPortalId}
+          onSelectPortal={(portalId) =>
+            transitionMode({ kind: 'portal', selectedPortalId: portalId })
+          }
+          onConfirmPortal={(portalId) =>
+            dispatchAction({
+              type: 'travel_portal',
+              portalId,
+              confirmOneWay: true,
+            })
           }
           onClose={() => transitionMode({ kind: 'play' })}
         />
