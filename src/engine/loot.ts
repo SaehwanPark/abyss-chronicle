@@ -4,8 +4,17 @@ import type {
   ContentPack,
   MajorRewardOption,
 } from '../content/schema.ts';
+import { previewEquipmentChange } from './equipmentPreview.ts';
 import { nextFloat, nextInt, type RngState } from './rng.ts';
-import type { ItemInstance, ItemRarity } from './types.ts';
+import { isEquipmentItemInstance } from './tactics.ts';
+import type {
+  Actor,
+  EquipmentItemInstance,
+  ItemInstance,
+  ItemRarity,
+  MajorRewardHistory,
+  PendingBossReward,
+} from './types.ts';
 
 export const RARITY_LABELS: Record<ItemRarity, string> = {
   common: '일반',
@@ -13,6 +22,113 @@ export const RARITY_LABELS: Record<ItemRarity, string> = {
   rare: '희귀',
   unique: '고유',
 };
+
+export const MAX_MAJOR_REWARD_HISTORY_ENTRIES = 64;
+
+export type MajorRewardSource = 'floor' | 'elite' | 'chest' | 'encounter' | 'quest' | 'boss';
+
+const SOURCE_REPEAT_STRENGTH: Record<MajorRewardSource, number> = {
+  floor: 0.35,
+  elite: 0.65,
+  chest: 0.7,
+  encounter: 1,
+  quest: 1.1,
+  boss: 1.2,
+};
+
+export function createEmptyMajorRewardHistory(): MajorRewardHistory {
+  return { acquired: [], presentedSignatures: [], declinedSignatures: [] };
+}
+
+/** 표시명과 런타임 인스턴스 ID를 제외한 안정적인 게임플레이 성능 서명을 만듭니다. */
+export function itemPerformanceSignature(item: ItemInstance): string {
+  return JSON.stringify([
+    item.defId,
+    item.kind,
+    item.weaponType ?? null,
+    item.armorWeight ?? null,
+    item.range ?? null,
+    [...(item.affixIds ?? [])].sort(),
+    item.healAmount ?? null,
+    item.manaAmount ?? null,
+    item.cleansesStatuses ?? null,
+    item.attackBonus ?? null,
+    item.meleePowerBonus ?? null,
+    item.rangedPowerBonus ?? null,
+    item.spellPowerBonus ?? null,
+    item.strBonus ?? null,
+    item.dexBonus ?? null,
+    item.intBonus ?? null,
+    item.defenseBonus ?? null,
+    item.maxHpBonus ?? null,
+    item.maxManaBonus ?? null,
+    item.maxStaminaBonus ?? null,
+    item.onHitStatusId ?? null,
+    item.onHitStatusDuration ?? null,
+    item.onHitStatusChance ?? null,
+    item.onKillHealHp ?? null,
+    item.onKillGainMana ?? null,
+    item.poisonResist ?? null,
+    item.fireResist ?? null,
+    item.extraMeleeHit ?? null,
+    item.shootPierceCount ?? null,
+    item.aoeRadiusBonus ?? null,
+  ]);
+}
+
+function appendDistinctRecent<T>(items: readonly T[], item: T): readonly T[] {
+  return [...items.filter((existing) => existing !== item), item].slice(
+    -MAX_MAJOR_REWARD_HISTORY_ENTRIES,
+  );
+}
+
+/** 선택한 후보와 선택하지 않은 후보를 런 이력에 기록합니다. */
+export function recordMajorRewardClaim(
+  history: MajorRewardHistory,
+  offer: PendingBossReward,
+  chosen: ItemInstance,
+): MajorRewardHistory {
+  const presentedHistory = recordMajorRewardOffer(history, offer);
+  const signature = itemPerformanceSignature(chosen);
+  const isUnique = chosen.rarity === 'unique';
+  const acquired = presentedHistory.acquired.filter(
+    (entry) => entry.signature !== signature,
+  );
+  acquired.push({ defId: chosen.defId, signature, isUnique });
+
+  let declinedSignatures = [...presentedHistory.declinedSignatures];
+  for (const choice of offer.choices) {
+    if (choice.id !== chosen.id) {
+      declinedSignatures = [...appendDistinctRecent(
+        declinedSignatures,
+        itemPerformanceSignature(choice),
+      )];
+    }
+  }
+
+  return {
+    acquired: acquired.slice(-MAX_MAJOR_REWARD_HISTORY_ENTRIES),
+    presentedSignatures: presentedHistory.presentedSignatures,
+    declinedSignatures,
+  };
+}
+
+/**
+ * 선택지가 플레이어에게 공개된 시점을 기록해 나중의 미선택 보상도 억제할 수 있게 합니다.
+ */
+export function recordMajorRewardOffer(
+  history: MajorRewardHistory,
+  offer: PendingBossReward,
+): MajorRewardHistory {
+  let presentedSignatures = [...history.presentedSignatures];
+  for (const choice of offer.choices) {
+    presentedSignatures = [...appendDistinctRecent(
+      presentedSignatures,
+      itemPerformanceSignature(choice),
+    )];
+  }
+  return { ...history, presentedSignatures };
+}
 
 export interface EquipmentComparison {
   readonly attackDiff: number;
@@ -545,6 +661,140 @@ function isClassPreferredItem(def: ContentItemDefinition, classId: string): bool
   return false;
 }
 
+function isStrictlyInferiorEquipment(
+  candidate: EquipmentItemInstance,
+  alternative: EquipmentItemInstance,
+  player: Actor,
+  content: ContentPack,
+): boolean {
+  if (candidate.kind !== alternative.kind) return false;
+
+  const candidateAfter = previewEquipmentChange(player, candidate, content).after;
+  const alternativeAfter = previewEquipmentChange(player, alternative, content).after;
+  if (
+    candidateAfter.weaponType !== alternativeAfter.weaponType ||
+    candidateAfter.canShoot !== alternativeAfter.canShoot ||
+    candidateAfter.shootRange !== alternativeAfter.shootRange ||
+    JSON.stringify(candidateAfter.skills) !== JSON.stringify(alternativeAfter.skills) ||
+    JSON.stringify(candidateAfter.effects) !== JSON.stringify(alternativeAfter.effects)
+  ) {
+    return false;
+  }
+
+  const candidateValues = [
+    candidateAfter.stats.str,
+    candidateAfter.stats.dex,
+    candidateAfter.stats.int,
+    candidateAfter.meleePower,
+    candidateAfter.rangedPower,
+    candidateAfter.spellPower,
+    candidateAfter.defense,
+    candidateAfter.fireResist,
+    candidateAfter.poisonResist,
+    candidateAfter.maxHp,
+    candidateAfter.maxMana,
+    candidateAfter.maxStamina,
+  ];
+  const alternativeValues = [
+    alternativeAfter.stats.str,
+    alternativeAfter.stats.dex,
+    alternativeAfter.stats.int,
+    alternativeAfter.meleePower,
+    alternativeAfter.rangedPower,
+    alternativeAfter.spellPower,
+    alternativeAfter.defense,
+    alternativeAfter.fireResist,
+    alternativeAfter.poisonResist,
+    alternativeAfter.maxHp,
+    alternativeAfter.maxMana,
+    alternativeAfter.maxStamina,
+  ];
+  return (
+    candidateValues.every((value, idx) => value <= alternativeValues[idx]!) &&
+    candidateValues.some((value, idx) => value < alternativeValues[idx]!)
+  );
+}
+
+export function getMajorRewardCandidateWeight(params: {
+  readonly candidate: ItemInstance;
+  readonly player: Actor;
+  readonly content: ContentPack;
+  readonly rewardHistory: MajorRewardHistory;
+  readonly source: MajorRewardSource;
+}): number {
+  const { candidate, player, content, rewardHistory, source } = params;
+  const signature = itemPerformanceSignature(candidate);
+  const owned = [
+    player.equippedWeapon,
+    player.equippedArmor,
+    ...player.inventory,
+  ].filter((item): item is ItemInstance => item !== null);
+  const candidateIsUnique =
+    candidate.rarity === 'unique' ||
+    content.items.get(candidate.defId)?.isUnique === true;
+  const sameUniqueWasAcquired =
+    candidateIsUnique &&
+    rewardHistory.acquired.some(
+      (entry) => entry.isUnique && entry.defId === candidate.defId,
+    );
+  const sameUniqueIsOwned =
+    candidateIsUnique &&
+    owned.some(
+      (item) =>
+        item.defId === candidate.defId &&
+        (item.rarity === 'unique' || content.items.get(item.defId)?.isUnique === true),
+    );
+
+  let baseWeight = 1;
+  if (sameUniqueWasAcquired || sameUniqueIsOwned) {
+    baseWeight = 0.05;
+  } else if (owned.some((item) => itemPerformanceSignature(item) === signature)) {
+    baseWeight = 0.1;
+  } else if (
+    isEquipmentItemInstance(candidate) &&
+    owned.some(
+      (item) =>
+        isEquipmentItemInstance(item) &&
+        isStrictlyInferiorEquipment(candidate, item, player, content),
+    )
+  ) {
+    baseWeight = 0.25;
+  } else if (rewardHistory.declinedSignatures.includes(signature)) {
+    baseWeight = 0.6;
+  } else if (rewardHistory.presentedSignatures.includes(signature)) {
+    baseWeight = 0.6;
+  } else if (candidateIsUnique) {
+    baseWeight = 1.5;
+  }
+
+  return Math.pow(baseWeight, SOURCE_REPEAT_STRENGTH[source]);
+}
+
+function rewardRole(item: ItemInstance): string {
+  if (item.kind === 'weapon') return `weapon:${item.weaponType ?? 'unknown'}`;
+  if (item.kind === 'armor') return `armor:${item.armorWeight ?? 'unknown'}`;
+  return 'consumable';
+}
+
+function pickWeightedCandidate<T>(
+  rng: RngState,
+  candidates: readonly T[],
+  weightOf: (candidate: T) => number,
+): { readonly candidate: T; readonly nextRng: RngState } | undefined {
+  if (candidates.length === 0) return undefined;
+  const weights = candidates.map(weightOf);
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const roll = nextFloat(rng);
+  let cursor = roll.value * totalWeight;
+  for (let idx = 0; idx < candidates.length; idx += 1) {
+    cursor -= weights[idx]!;
+    if (cursor < 0 || idx === candidates.length - 1) {
+      return { candidate: candidates[idx]!, nextRng: roll.next };
+    }
+  }
+  return { candidate: candidates[candidates.length - 1]!, nextRng: roll.next };
+}
+
 /** 주요 보상 정의의 희귀도와 해당 공급 단계로 최종 아이템 인스턴스를 확정합니다. */
 export function createMajorRewardInstance(
   initialRng: RngState,
@@ -583,6 +833,9 @@ export function selectMajorRewardCandidates(params: {
   readonly count: number;
   readonly classId: string;
   readonly idPrefix: string;
+  readonly player: Actor;
+  readonly rewardHistory: MajorRewardHistory;
+  readonly source: MajorRewardSource;
 }): { readonly choices: ItemInstance[]; readonly nextRng: RngState } {
   let nextRng = params.rng;
   const candidates: Array<{
@@ -615,42 +868,72 @@ export function selectMajorRewardCandidates(params: {
     return { choices: [], nextRng };
   }
 
-  const chosenCandidates: typeof uniqueCandidates = [];
-  const remaining = [...uniqueCandidates];
-  const preferred = remaining.filter((candidate) =>
-    isClassPreferredItem(candidate.def, params.classId),
-  );
-  if (preferred.length > 0 && params.count > 0) {
-    const roll = nextInt(nextRng, 0, preferred.length - 1);
-    nextRng = roll.next;
-    const picked = preferred[roll.value]!;
-    chosenCandidates.push(picked);
-    const remIdx = remaining.findIndex((candidate) => candidate.def.id === picked.def.id);
-    if (remIdx !== -1) remaining.splice(remIdx, 1);
-  }
-
-  while (chosenCandidates.length < params.count && remaining.length > 0) {
-    const roll = nextInt(nextRng, 0, remaining.length - 1);
-    nextRng = roll.next;
-    chosenCandidates.push(remaining.splice(roll.value, 1)[0]!);
-  }
-
-  const choices = chosenCandidates.map((candidate) => {
-    const instanceId = `${params.idPrefix}-${candidate.def.id}`;
+  const preparedCandidates: ItemInstance[] = [];
+  for (const candidate of uniqueCandidates) {
     const reward = createMajorRewardInstance(
       nextRng,
       params.content,
       candidate.def,
       params.progressionStage,
-      instanceId,
+      `${params.idPrefix}-${candidate.def.id}`,
       candidate.rarity,
     );
     nextRng = reward.nextRng;
-    return reward.item;
+    if (
+      preparedCandidates.some(
+        (item) => itemPerformanceSignature(item) === itemPerformanceSignature(reward.item),
+      )
+    ) {
+      continue;
+    }
+    preparedCandidates.push(reward.item);
+  }
+
+  const weights = new Map(
+    preparedCandidates.map((item) => [
+      item,
+      getMajorRewardCandidateWeight({
+        candidate: item,
+        player: params.player,
+        content: params.content,
+        rewardHistory: params.rewardHistory,
+        source: params.source,
+      }),
+    ]),
+  );
+  const remaining = [...preparedCandidates];
+  const selected: ItemInstance[] = [];
+  const preferred = remaining.filter((item) => {
+    const def = params.content.items.get(item.defId);
+    return Boolean(def && isClassPreferredItem(def, params.classId));
   });
+  const firstPick = pickWeightedCandidate(
+    nextRng,
+    preferred.length > 0 ? preferred : remaining,
+    (item) => weights.get(item) ?? 1,
+  );
+  if (firstPick && params.count > 0) {
+    nextRng = firstPick.nextRng;
+    selected.push(firstPick.candidate);
+    remaining.splice(remaining.indexOf(firstPick.candidate), 1);
+  }
+
+  while (selected.length < params.count && remaining.length > 0) {
+    const roles = new Set(selected.map(rewardRole));
+    const diverse = remaining.filter((item) => !roles.has(rewardRole(item)));
+    const nextPick = pickWeightedCandidate(
+      nextRng,
+      diverse.length > 0 ? diverse : remaining,
+      (item) => weights.get(item) ?? 1,
+    );
+    if (!nextPick) break;
+    nextRng = nextPick.nextRng;
+    selected.push(nextPick.candidate);
+    remaining.splice(remaining.indexOf(nextPick.candidate), 1);
+  }
 
   return {
-    choices,
+    choices: selected,
     nextRng,
   };
 }

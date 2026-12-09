@@ -48,7 +48,7 @@ export function RunHistoryModal({
     modalCardRef.current?.focus();
   }, []);
 
-  const rankingGroup = `${observation.scenarioId}:combat-v2`;
+  const rankingGroup = `${observation.scenarioId}:combat-v2:rewards-v1`;
   const topTen = useMemo(
     () => getTopTenForGroup(historyStore.records, rankingGroup),
     [historyStore.records, rankingGroup],
