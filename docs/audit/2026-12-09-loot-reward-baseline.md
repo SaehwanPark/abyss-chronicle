@@ -1,6 +1,6 @@
 # 전리품 경험 기준선 및 재현 조사 (#103)
 
-- 상태: 진행 중. 아래 코드 감사는 확인했으며 플레이 측정과 재현 실행은 아직 기록하지 않았다.
+- 상태: 진행 중. 코드 감사와 4개 캠페인의 현재 정책 기준 실행은 기록했다. 보상 경험 세부 지표와 정책 보정 전후 비교는 아직 남아 있다.
 - 기준 브랜치/커밋: `main` / `37b6da5` (`v1.4.0`); 전리품 실행 계획은 `37b6da5`에 추가되었고, `2a5e41a` 이후 런타임 코드는 바뀌지 않았다.
 - 요청자의 실제 플레이 시드: 제공되지 않음. 아래 분석은 저장소 코드와 재현 가능한 엔진 실행에 한정한다.
 
@@ -11,6 +11,26 @@ L0는 후속 장비 UX와 공급 수정 전에 반복 보상, 진행 단계, 장
 ## 기존 측정과 한계
 
 `docs/audit/2026-12-09-qa-p-report.md`는 커밋 `3399a67`에서 `qa-1..3` 및 `hold-1..2`, 5직업, 3정책을 조합한 시나리오별 75회 실행을 기록한다. 공개 관찰만 사용했지만, 보상 중복·획득 후 장착/유지·특수 효과 활용·정리 행동을 측정하지 않았으므로 이번 이슈의 보상 경험 기준선으로 간주하지 않는다. 그 보고서는 `seven_citadels` 정책이 군주 처치보다 허브 귀환을 우선한 한계도 기록한다.
+
+## 현재 정책 기준 실행
+
+실행 시점은 Draft PR 초기 커밋 `2efeade`다. `tools/playtest.ts`에 구현된 5직업 × 4정책 × 시드 3개(`l0-baseline-1..3`)로 캠페인별 60런을 실행했다. 기존 QA-P의 정책 3개 × 시드 5개 결과와 직접 비교하지 않는다.
+
+```bash
+npm run playtest -- --scenario crypt_relic --seeds 3 --prefix l0-baseline --max-steps 350
+npm run playtest -- --scenario golden_abyss --seeds 3 --prefix l0-baseline --max-steps 3500
+npm run playtest -- --scenario forgotten_kingdom --seeds 3 --prefix l0-baseline --max-steps 3500
+npm run playtest -- --scenario seven_citadels --seeds 3 --prefix l0-baseline --max-steps 3500
+```
+
+| 캠페인 | 승 | 패 | 제한 | 관찰 |
+| --- | ---: | ---: | ---: | --- |
+| `crypt_relic` | 55/60 | 5/60 | 0/60 | `resource_conserving` pyromancer 0/3, rogue 3/3 패배. |
+| `golden_abyss` | 7/60 | 40/60 | 13/60 | pyromancer 5승, ranger 2승; warrior·rogue·paladin 승리 없음. |
+| `forgotten_kingdom` | 2/60 | 39/60 | 19/60 | 두 승리 모두 paladin; 일부 정책은 첫 노드에서 반복 대기 후 제한. |
+| `seven_citadels` | 0/60 | 35/60 | 25/60 | ranger·paladin·exploration 정책 등 25런이 제한에 걸림. |
+
+기존 CLI의 `--max-steps`는 정책 반복 횟수 제한이다. 한 반복에서 `rest`나 `autoExplore`가 여러 턴을 진행하므로 일부 결과 셀의 평균 턴은 3500을 넘는다. CLI는 현재 이 수치만 출력하고 보상 후보·획득·장착·유지·효과 활용·인벤토리 행동 분모는 수집하지 않는다. 이 표는 완료율 기준선이지 보상 경험 지표가 아니다.
 
 ## 코드 감사에서 확인한 재현 후보
 
@@ -31,6 +51,8 @@ L0는 후속 장비 UX와 공급 수정 전에 반복 보상, 진행 단계, 장
 
 - [x] `main`, v1.4.0 관련 명세, 열린 이슈와 PR 상태 확인
 - [x] 정적 코드 경로 및 기존 QA-P 한계 검토
+- [x] 4개 캠페인에서 현 CLI 정책 60런씩 실행
 - [ ] 고정 시드의 반복 보상·정예 단계·장착 비교 재현
 - [ ] 현재 헤드리스 정책의 성채/상점/장비 평가 한계 측정
+- [ ] 보상 경험 지표 수집기를 추가하고 현재 기준 지표 기록
 - [ ] 대표 지표와 실행 명령을 추가하고 최소 수정 전후를 재실행
