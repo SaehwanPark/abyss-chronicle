@@ -11,14 +11,20 @@ function getOrFail(sessionId: string): GameSession | null {
   return sessions.get(sessionId) ?? null;
 }
 
-function compactObservation(session: GameSession) {
-  const obs = session.observe();
+function compactObservation(obs: ReturnType<GameSession['observe']>) {
   return {
     version: obs.version,
     seed: obs.seed,
     turn: obs.turn,
     status: obs.status,
     floor: `${obs.currentFloor}/${obs.totalFloors}`,
+    currentNodeId: obs.currentNodeId,
+    isHub: obs.isHub,
+    gateSealed: obs.gateSealed,
+    collectedSeals: obs.collectedSeals,
+    visitedNodeIds: obs.visitedNodeIds,
+    visiblePortals: obs.visiblePortals,
+    portalHere: obs.portalHere,
     maxFloorReached: obs.maxFloorReached,
     defeatedBossIds: obs.defeatedBossIds,
     deathCause: obs.deathCause,
@@ -28,6 +34,16 @@ function compactObservation(session: GameSession) {
     visibleShop: obs.visibleShop,
     shopHere: obs.shopHere,
     pendingBossReward: obs.pendingBossReward,
+    gold: obs.gold,
+    reforgeEnabled: obs.reforgeEnabled,
+    reforgeShards: obs.reforgeShards,
+    visibleForge: obs.visibleForge,
+    forgeHere: obs.forgeHere,
+    visibleEncounters: obs.visibleEncounters,
+    encounterHere: obs.encounterHere,
+    encounterChoicesHere: obs.encounterChoicesHere,
+    visibleTelegraphs: obs.visibleTelegraphs,
+    skills: obs.skills,
     mapSize: { width: obs.mapWidth, height: obs.mapHeight },
     player: {
       ...obs.player,
@@ -103,7 +119,7 @@ export function createGulmasilMcpServer(): McpServer {
           {
             type: 'text',
             text: JSON.stringify(
-              { sessionId, observation: compactObservation(session) },
+              { sessionId, observation: compactObservation(session.observe()) },
               null,
               2,
             ),
@@ -131,7 +147,7 @@ export function createGulmasilMcpServer(): McpServer {
         content: [
           {
             type: 'text',
-            text: JSON.stringify(compactObservation(session), null, 2),
+            text: JSON.stringify(compactObservation(session.observe()), null, 2),
           },
         ],
       };
@@ -189,7 +205,7 @@ export function createGulmasilMcpServer(): McpServer {
                 ...(res.ok
                   ? { events: res.events }
                   : { reason: res.reason, message: res.message }),
-                observation: compactObservation(session),
+                observation: compactObservation(res.observation),
               },
               null,
               2,

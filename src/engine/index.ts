@@ -18,6 +18,7 @@ export {
   recordMajorRewardDecline,
   rollEquipmentInstance,
   type EquipmentComparison,
+  type MajorRewardRepeatWeighting,
 } from './loot.ts';
 export {
   createFloorForge,

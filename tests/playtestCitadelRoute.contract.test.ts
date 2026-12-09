@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+import { simulateRun } from '../tools/playtest.ts';
+
+describe('헤드리스 일곱 성채 경로', () => {
+  it('인장 넷을 모은 뒤 외성에서 거점으로 즉시 돌아가지 않고 옥좌를 탐색한다', () => {
+    const run = simulateRun(
+      'seven_citadels-qa-p-eval-1',
+      'warrior',
+      'defensive',
+      1300,
+      'seven_citadels',
+    );
+
+    expect(run.collectedSealCount).toBeGreaterThanOrEqual(4);
+    expect(run.visitedNodeIds.slice(-2)).toEqual(['sc_demon_gate', 'sc_demon_throne']);
+  });
+});

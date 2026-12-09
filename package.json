@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "cli": "tsx tools/cli.ts",
     "mcp": "tsx tools/mcp-server.ts",
-    "playtest": "tsx tools/playtest.ts"
+    "playtest": "tsx tools/playtest.ts",
+    "qa:loot": "tsx tools/loot-qa.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",

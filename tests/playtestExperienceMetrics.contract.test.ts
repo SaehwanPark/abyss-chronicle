@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GameSession } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
+import { previewEquipmentChange } from '../src/engine/equipmentPreview.ts';
+import { isEquipmentItemInstance } from '../src/engine/index.ts';
 import { createBaseItemInstance } from '../src/engine/loot.ts';
 import type { GameEvent } from '../src/engine/types.ts';
 import {
@@ -21,15 +23,22 @@ describe('플레이테스트 보상 경험 계량', () => {
     const observation = session.observe();
     const definition = content.items.get('ga_storm_longbow');
     expect(definition).toBeDefined();
-    if (!definition) return;
+    if (!definition || definition.kind === 'consumable') return;
 
     const firstReward = createBaseItemInstance(definition, 'reward-first');
+    if (!isEquipmentItemInstance(firstReward)) return;
     const repeatedReward = { ...firstReward, id: 'reward-second' };
+    if (!isEquipmentItemInstance(repeatedReward)) return;
     const firstOffer = {
       bossId: 'boss-first',
       bossName: '첫 번째 군주',
       choices: [firstReward],
     };
+    const firstPreview = previewEquipmentChange(
+      observation.player,
+      firstReward,
+      content,
+    );
     const recorder = new PlaytestExperienceRecorder();
     const shop = {
       id: 'shop-first',
@@ -40,16 +49,22 @@ describe('플레이테스트 보상 경험 계량', () => {
 
     recorder.record({
       ...observation,
+      equipmentPreviews: [firstPreview],
       pendingBossReward: firstOffer,
       visibleShop: shop,
     });
     recorder.record({
       ...observation,
+      equipmentPreviews: [firstPreview],
       pendingBossReward: firstOffer,
       visibleShop: shop,
       shopHere: shop,
     });
-    recorder.record({ ...observation, pendingBossReward: firstOffer });
+    recorder.record({
+      ...observation,
+      equipmentPreviews: [firstPreview],
+      pendingBossReward: firstOffer,
+    });
     const sameIdAtAnotherNode = {
       ...observation,
       currentNodeId: 'sc_steel_1',
@@ -75,8 +90,14 @@ describe('플레이테스트 보상 경험 계량', () => {
       },
       [claimedEvent],
     );
+    const repeatedPreview = previewEquipmentChange(
+      claimedPlayer,
+      repeatedReward,
+      content,
+    );
     recorder.record({
       ...observation,
+      equipmentPreviews: [repeatedPreview],
       player: claimedPlayer,
       pendingBossReward: {
         bossId: 'boss-second',
@@ -104,6 +125,11 @@ describe('플레이테스트 보상 경험 계량', () => {
 
     expect(recorder.result()).toMatchObject({
       majorRewardOffers: 2,
+      majorRewardCandidates: 2,
+      worthwhileMajorRewardOffers: 1,
+      worthlessMajorRewardOffers: 1,
+      repeatedPerformanceSignatureCandidates: 1,
+      ownedPerformanceSignatureCandidates: 1,
       uniqueRewardCandidates: 2,
       repeatedUniqueRewardCandidates: 1,
       ownedUniqueRewardCandidates: 1,
