@@ -65,6 +65,9 @@ export function createBaseItemInstance(
     onKillGainMana: def.onKillGainMana,
     poisonResist: def.poisonResist,
     fireResist: def.fireResist,
+    extraMeleeHit: def.extraMeleeHit,
+    shootPierceCount: def.shootPierceCount,
+    aoeRadiusBonus: def.aoeRadiusBonus,
     description: def.description,
   };
 }
@@ -138,6 +141,9 @@ function formatItemDescription(
   }
   if (item.onKillHealHp) parts.push(`처치 시 HP +${item.onKillHealHp}`);
   if (item.onKillGainMana) parts.push(`처치 시 MP +${item.onKillGainMana}`);
+  if (item.extraMeleeHit) parts.push(`근접 부가 타격 +${item.extraMeleeHit}회`);
+  if (item.shootPierceCount) parts.push(`사격 관통 +${item.shootPierceCount}`);
+  if (item.aoeRadiusBonus) parts.push(`광역 반경 +${item.aoeRadiusBonus}`);
   return parts.length > 0 ? parts.join(', ') : '기본 장비';
 }
 
@@ -405,6 +411,18 @@ export function compareEquipment(
     const d = (candidate.onKillGainMana ?? 0) - (equipped?.onKillGainMana ?? 0);
     specialNotes.push(`처치 시 MP ${d > 0 ? `+${d}` : d}`);
   }
+  if ((candidate.extraMeleeHit ?? 0) !== (equipped?.extraMeleeHit ?? 0)) {
+    const d = (candidate.extraMeleeHit ?? 0) - (equipped?.extraMeleeHit ?? 0);
+    specialNotes.push(`근접 부가 타격 ${d > 0 ? `+${d}` : d}`);
+  }
+  if ((candidate.shootPierceCount ?? 0) !== (equipped?.shootPierceCount ?? 0)) {
+    const d = (candidate.shootPierceCount ?? 0) - (equipped?.shootPierceCount ?? 0);
+    specialNotes.push(`사격 관통 ${d > 0 ? `+${d}` : d}`);
+  }
+  if ((candidate.aoeRadiusBonus ?? 0) !== (equipped?.aoeRadiusBonus ?? 0)) {
+    const d = (candidate.aoeRadiusBonus ?? 0) - (equipped?.aoeRadiusBonus ?? 0);
+    specialNotes.push(`광역 반경 ${d > 0 ? `+${d}` : d}`);
+  }
 
   return {
     attackDiff,
@@ -458,4 +476,69 @@ export function getItemBuyPrice(item: ItemInstance): number {
 export function getItemSellPrice(item: ItemInstance): number {
   const buy = getItemBuyPrice(item);
   return Math.max(1, Math.min(buy - 1, Math.floor(buy * 0.4)));
+}
+
+function isClassPreferredItem(def: ContentItemDefinition, classId: string): boolean {
+  if (def.kind === 'consumable') return true;
+  if (def.kind === 'weapon') {
+    if (classId === 'ranger') return def.weaponType === 'bow';
+    if (classId === 'pyromancer') return def.weaponType === 'staff';
+    if (classId === 'rogue') return def.weaponType === 'dagger' || def.weaponType === 'bow';
+    return def.weaponType === 'melee' || def.weaponType === 'dagger';
+  }
+  if (def.kind === 'armor') {
+    if (classId === 'pyromancer') return def.armorWeight === 'robe' || def.armorWeight === 'light';
+    if (classId === 'ranger' || classId === 'rogue') return def.armorWeight !== 'heavy';
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 주요 보상 풀에서 시드 결정론적으로 최대 count(2~3)개 후보를 선택합니다.
+ * 풀에 현재 직업에 적합한 후보가 있으면 최소 1개를 우선 보장합니다.
+ */
+export function selectMajorRewardCandidates(params: {
+  readonly rng: RngState;
+  readonly content: ContentPack;
+  readonly poolIds: readonly string[];
+  readonly count: number;
+  readonly classId: string;
+  readonly idPrefix: string;
+}): { readonly choices: ItemInstance[]; readonly nextRng: RngState } {
+  let nextRng = params.rng;
+  const defs = params.poolIds
+    .map((id) => params.content.items.get(id))
+    .filter((d): d is ContentItemDefinition => Boolean(d));
+  const uniqueDefs = defs.filter(
+    (d, idx) => defs.findIndex((x) => x.id === d.id) === idx,
+  );
+  if (uniqueDefs.length === 0) {
+    return { choices: [], nextRng };
+  }
+
+  const chosenDefs: ContentItemDefinition[] = [];
+  const remaining = [...uniqueDefs];
+  const preferred = remaining.filter((d) => isClassPreferredItem(d, params.classId));
+  if (preferred.length > 0 && params.count > 0) {
+    const roll = nextInt(nextRng, 0, preferred.length - 1);
+    nextRng = roll.next;
+    const picked = preferred[roll.value]!;
+    chosenDefs.push(picked);
+    const remIdx = remaining.findIndex((d) => d.id === picked.id);
+    if (remIdx !== -1) remaining.splice(remIdx, 1);
+  }
+
+  while (chosenDefs.length < params.count && remaining.length > 0) {
+    const roll = nextInt(nextRng, 0, remaining.length - 1);
+    nextRng = roll.next;
+    chosenDefs.push(remaining.splice(roll.value, 1)[0]!);
+  }
+
+  return {
+    choices: chosenDefs.map((d) =>
+      createBaseItemInstance(d, `${params.idPrefix}-${d.id}`),
+    ),
+    nextRng,
+  };
 }

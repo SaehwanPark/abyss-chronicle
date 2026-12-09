@@ -287,6 +287,23 @@ export function skillAllowsEmptyTile(
 }
 
 /**
+ * 장착 무기의 광역 반경 보너스를 반영한 유효 SkillAoe를 반환합니다.
+ * burst 및 around_self 반경만 확장하며, 실행과 UI 프리뷰가 동일한 계약을 공유합니다.
+ */
+export function getEffectiveSkillAoe(
+  aoe: SkillAoe | undefined,
+  equippedWeapon?: Pick<import('./types.ts').ItemInstance, 'aoeRadiusBonus'> | null,
+): SkillAoe | undefined {
+  if (!aoe) return undefined;
+  const bonus = equippedWeapon?.aoeRadiusBonus ?? 0;
+  if (bonus <= 0) return aoe;
+  if (aoe.shape === 'burst' || aoe.shape === 'around_self') {
+    return { ...aoe, radius: aoe.radius + bonus };
+  }
+  return aoe;
+}
+
+/**
  * 스킬의 효과 범위 타일과 적중 대상 목록을 결정론적으로 계산합니다.
  * 엔진 실행과 UI/관찰 미리보기가 동일한 좌표 계산을 공유합니다.
  */

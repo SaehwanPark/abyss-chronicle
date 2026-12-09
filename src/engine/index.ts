@@ -63,6 +63,7 @@ export {
   effectiveSpellPower,
   effectiveStats,
   getActorTier,
+  getEffectiveSkillAoe,
   getPlayerShootRange,
   inferSkillDelivery,
   isActorStunned,

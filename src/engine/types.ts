@@ -99,6 +99,9 @@ export interface ItemInstance {
   readonly onKillGainMana?: number | undefined;
   readonly poisonResist?: number | undefined;
   readonly fireResist?: number | undefined;
+  readonly extraMeleeHit?: number | undefined;
+  readonly shootPierceCount?: number | undefined;
+  readonly aoeRadiusBonus?: number | undefined;
   readonly description: string;
 }
 

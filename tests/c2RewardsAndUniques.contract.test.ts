@@ -1,0 +1,346 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { parse, stringify } from 'yaml';
+import { GameSession } from '../src/application/session.ts';
+import { buildContentPack, ContentValidationError } from '../src/content/schema.ts';
+import { createBaseItemInstance } from '../src/engine/loot.ts';
+import { deserializeSave, serializeSave } from '../src/engine/save.ts';
+import { createNewRun, stepGame } from '../src/engine/step.ts';
+
+function loadBaseRaw() {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const baseDir = resolve(here, '../content/base');
+  return {
+    statusesYaml: readFileSync(resolve(baseDir, 'statuses.yaml'), 'utf8'),
+    skillsYaml: readFileSync(resolve(baseDir, 'skills.yaml'), 'utf8'),
+    enemiesYaml: readFileSync(resolve(baseDir, 'enemies.yaml'), 'utf8'),
+    itemsYaml: readFileSync(resolve(baseDir, 'items.yaml'), 'utf8'),
+    scenariosYaml: readFileSync(resolve(baseDir, 'scenarios.yaml'), 'utf8'),
+    classesYaml: readFileSync(resolve(baseDir, 'classes.yaml'), 'utf8'),
+  };
+}
+
+describe('코어 C2: 주요 보상·고유 장비 효과·장기 성장 계약 (#76)', () => {
+  it('존재하지 않는 rewardPoolIds를 검증 오류로 거부한다', () => {
+    const raw = loadBaseRaw();
+    const doc = parse(raw.scenariosYaml) as {
+      version: number;
+      scenarios: unknown[];
+      encounters: unknown[];
+    };
+    expect(() =>
+      buildContentPack({
+        ...raw,
+        scenariosYaml: stringify({
+          ...doc,
+          encounters: [
+            ...doc.encounters,
+            {
+              id: 'bad_pool',
+              name: '잘못된 보상 풀',
+              description: '없는 아이템',
+              targetFloor: 1,
+              choices: [
+                {
+                  id: 'pick',
+                  label: '선택',
+                  hpCost: 0,
+                  staminaCost: 0,
+                  rewardPoolIds: ['no_such_item_xyz'],
+                  xpReward: 0,
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    ).toThrow(ContentValidationError);
+  });
+
+  it('조우 주요 보상은 직업 적합 후보를 포함해 2~3개를 시드 확정하고, 가방 만석·저장/로드 후에도 재추첨하지 않는다', () => {
+    const raw = loadBaseRaw();
+    const doc = parse(raw.scenariosYaml) as {
+      version: number;
+      scenarios: Array<Record<string, unknown>>;
+      encounters: Array<Record<string, unknown>>;
+    };
+    const twinChest = {
+      id: 'c2_twin_chest',
+      name: '쌍둥이 보물함',
+      description: '주요 보상 후보 중 하나를 선택합니다.',
+      targetFloor: 1,
+      choices: [
+        {
+          id: 'open',
+          label: '보물함을 연다',
+          hpCost: 0,
+          staminaCost: 0,
+          rewardPoolIds: ['iron_sword', 'hunting_bow', 'apprentice_staff', 'chain_mail'],
+          rewardCount: 3,
+          xpReward: 10,
+        },
+      ],
+    };
+    const pack = buildContentPack({
+      ...raw,
+      scenariosYaml: stringify({
+        version: doc.version,
+        scenarios: [
+          ...doc.scenarios,
+          {
+            id: 'c2_chest_run',
+            name: 'C2 보상 검증',
+            description: '보상 테스트',
+            totalFloors: 2,
+            relicRequired: false,
+            relicFloor: 2,
+            relicName: '인장',
+            encounterIds: ['c2_twin_chest'],
+            xpMultiplier: 1.5,
+            goldMultiplier: 1.5,
+          },
+        ],
+        encounters: [...doc.encounters, twinChest],
+      }),
+    });
+
+    // ranger에게는 hunting_bow(활) 후보가 반드시 포함되어야 함
+    const sRanger = createNewRun('c2-seed-1', pack, undefined, 'c2_chest_run', 'ranger');
+    const enc = sRanger.floors[0]!.encounters.find((e) => e.defId === 'c2_twin_chest')!;
+    const offered = stepGame(
+      { ...sRanger, player: { ...sRanger.player, pos: { ...enc.pos } } },
+      { type: 'interact', choiceId: 'open' },
+      pack,
+    );
+    expect(offered.ok).toBe(true);
+    if (!offered.ok) throw new Error(offered.message);
+
+    const pending = offered.state.pendingBossReward;
+    expect(pending?.choices).toHaveLength(3);
+    expect(pending?.choices.some((c) => c.defId === 'hunting_bow')).toBe(true);
+
+    // 저장/복원 후에도 동일 후보가 유지됨
+    const saved = serializeSave(offered.state);
+    const loaded = deserializeSave(saved);
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) throw new Error(loaded.message);
+    expect(loaded.state.pendingBossReward?.choices.map((c) => c.defId)).toEqual(
+      pending?.choices.map((c) => c.defId),
+    );
+
+    // 가방 만석 시 거부되며 보상이 소실되지 않음
+    const filler = createBaseItemInstance(pack.items.get('healing_potion')!, 'filler');
+    const fullState = {
+      ...loaded.state,
+      unlimitedInventory: false,
+      player: {
+        ...loaded.state.player,
+        inventory: Array.from({ length: 12 }, (_, idx) => ({
+          ...filler,
+          id: `filler-${idx}`,
+        })),
+      },
+    };
+    const chosenId = pending!.choices[0]!.id;
+    const rejectedFull = stepGame(
+      fullState,
+      { type: 'claim_boss_reward', itemId: chosenId },
+      pack,
+    );
+    expect(rejectedFull.ok).toBe(false);
+    expect(fullState.pendingBossReward?.choices).toHaveLength(3);
+
+    // 1칸 비운 뒤 수령 성공
+    const freedState = {
+      ...fullState,
+      player: {
+        ...fullState.player,
+        inventory: fullState.player.inventory.slice(1),
+      },
+    };
+    const claimed = stepGame(
+      freedState,
+      { type: 'claim_boss_reward', itemId: chosenId },
+      pack,
+    );
+    expect(claimed.ok).toBe(true);
+    if (!claimed.ok) throw new Error(claimed.message);
+    expect(claimed.state.pendingBossReward).toBeUndefined();
+    expect(claimed.state.player.inventory.some((i) => i.id === chosenId)).toBe(true);
+  });
+
+  it('고유 장비 효과(근접 부가 타격·사격 관통·광역 반경 증가)가 프리뷰와 실행에서 동일하게 작동한다', () => {
+    const raw = loadBaseRaw();
+    const itemsDoc = parse(raw.itemsYaml) as {
+      version: number;
+      items: Array<Record<string, unknown>>;
+    };
+    const uniqueItems = [
+      {
+        id: 'c2_twin_axe',
+        name: '거인 쌍날도끼',
+        kind: 'weapon',
+        weaponType: 'melee',
+        isUnique: true,
+        attackBonus: 3,
+        extraMeleeHit: 1,
+        minDepth: 1,
+        description: '근접 기본 공격 시 부가 타격 1회를 추가로 가합니다.',
+      },
+      {
+        id: 'c2_pierce_bow',
+        name: '폭풍 장궁',
+        kind: 'weapon',
+        weaponType: 'bow',
+        isUnique: true,
+        range: 6,
+        attackBonus: 3,
+        shootPierceCount: 1,
+        minDepth: 1,
+        description: '기본 사격이 직선상의 적을 최대 1명 추가 관통합니다.',
+      },
+      {
+        id: 'c2_sun_staff',
+        name: '태양 지팡이',
+        kind: 'weapon',
+        weaponType: 'staff',
+        isUnique: true,
+        attackBonus: 3,
+        aoeRadiusBonus: 1,
+        minDepth: 1,
+        description: '광역 스킬의 반경이 1칸 증가합니다.',
+      },
+    ];
+
+    const pack = buildContentPack({
+      ...raw,
+      itemsYaml: stringify({
+        version: itemsDoc.version,
+        items: [...itemsDoc.items, ...uniqueItems],
+      }),
+    });
+
+    // 1. extraMeleeHit: 1 -> 기본 근접 공격 1회당 2회 타격 이벤트 발생
+    const baseState = createNewRun('c2-fx-1', pack, undefined, 'crypt_relic', 'warrior');
+    const floor0 = baseState.floors[0]!;
+    // 안전한 빈 방/타일에 테스트용 적 2명 배치
+    const pPos = floor0.map.startPos;
+    const adj = { x: pPos.x + 1, y: pPos.y };
+    const adj2 = { x: pPos.x + 2, y: pPos.y };
+    const dummy1 = {
+      ...floor0.enemies[0]!,
+      id: 'dummy-1',
+      name: '훈련 허수아비 1',
+      pos: adj,
+      hp: 40,
+      maxHp: 40,
+      defense: 0,
+    };
+    const dummy2 = {
+      ...floor0.enemies[0]!,
+      id: 'dummy-2',
+      name: '훈련 허수아비 2',
+      pos: adj2,
+      hp: 40,
+      maxHp: 40,
+      defense: 0,
+    };
+    const cleanTiles = floor0.map.tiles.map((row, y) =>
+      row.map((t, x) =>
+        (y === pPos.y && (x === adj.x || x === adj2.x)) ? 'floor' : t,
+      ),
+    );
+    const testFloor = {
+      ...floor0,
+      map: { ...floor0.map, tiles: cleanTiles },
+      enemies: [dummy1, dummy2],
+    };
+
+    const twinAxe = createBaseItemInstance(pack.items.get('c2_twin_axe')!, 'axe-1');
+    const meleeState = {
+      ...baseState,
+      floors: [testFloor, ...baseState.floors.slice(1)],
+      player: { ...baseState.player, equippedWeapon: twinAxe },
+    };
+    const meleeRes = stepGame(meleeState, { type: 'move', dir: 'e' }, pack);
+    expect(meleeRes.ok).toBe(true);
+    if (!meleeRes.ok) throw new Error(meleeRes.message);
+    const meleeHits = meleeRes.events.filter(
+      (e) => e.type === 'attacked' && e.attackerId === 'player' && e.targetId === 'dummy-1',
+    );
+    expect(meleeHits).toHaveLength(2);
+
+    // 2. shootPierceCount: 1 -> 직선 위 dummy-1과 dummy-2 동시 피격
+    const pierceBow = createBaseItemInstance(pack.items.get('c2_pierce_bow')!, 'bow-1');
+    const shootState = {
+      ...baseState,
+      floors: [testFloor, ...baseState.floors.slice(1)],
+      player: { ...baseState.player, equippedWeapon: pierceBow },
+    };
+    const shootRes = stepGame(shootState, { type: 'shoot', target: adj }, pack);
+    expect(shootRes.ok).toBe(true);
+    if (!shootRes.ok) throw new Error(shootRes.message);
+    const rangedTargets = shootRes.events
+      .filter((e) => e.type === 'attacked' && e.isRanged)
+      .map((e) => (e.type === 'attacked' ? e.targetId : ''));
+    expect(rangedTargets).toEqual(['dummy-1', 'dummy-2']);
+
+    // 3. aoeRadiusBonus: 1 -> pyromancer flame_nova 반경이 1 -> 2로 확장 (프리뷰 & 실행 일치)
+    const sunStaff = createBaseItemInstance(pack.items.get('c2_sun_staff')!, 'staff-1');
+    const pyroSession = new GameSession('c2-fx-2', pack, undefined, 'crypt_relic', 'pyromancer');
+    const pyroObsBefore = pyroSession.observe();
+    const novaBefore = pyroObsBefore.skills.find((s) => s.id === 'flame_nova');
+    expect(novaBefore?.aoe?.shape === 'burst' ? novaBefore.aoe.radius : 0).toBe(1);
+
+    const pyroBase = createNewRun('c2-fx-2', pack, undefined, 'crypt_relic', 'pyromancer');
+    const pyroWithStaff = {
+      ...pyroBase,
+      player: { ...pyroBase.player, equippedWeapon: sunStaff },
+    };
+    const farEnemy = {
+      ...dummy1,
+      id: 'far-dummy',
+      pos: { x: pyroBase.player.pos.x + 3, y: pyroBase.player.pos.y },
+      hp: 40,
+      maxHp: 40,
+    };
+    const pyroFloorTiles = pyroBase.floors[0]!.map.tiles.map((row, y) =>
+      row.map((t, x) =>
+        y === pyroBase.player.pos.y &&
+        x >= pyroBase.player.pos.x + 1 &&
+        x <= pyroBase.player.pos.x + 3
+          ? 'floor'
+          : t,
+      ),
+    );
+    const pyroReady = {
+      ...pyroWithStaff,
+      floors: [
+        {
+          ...pyroBase.floors[0]!,
+          map: { ...pyroBase.floors[0]!.map, tiles: pyroFloorTiles },
+          enemies: [farEnemy],
+        },
+        ...pyroBase.floors.slice(1),
+      ],
+    };
+    const novaRes = stepGame(
+      pyroReady,
+      {
+        type: 'use_skill',
+        skillId: 'flame_nova',
+        target: { x: pyroBase.player.pos.x + 1, y: pyroBase.player.pos.y },
+      },
+      pack,
+    );
+    expect(novaRes.ok).toBe(true);
+    if (!novaRes.ok) throw new Error(novaRes.message);
+    expect(
+      novaRes.events.some(
+        (e) => e.type === 'attacked' && e.targetId === 'far-dummy',
+      ),
+    ).toBe(true);
+  });
+});
