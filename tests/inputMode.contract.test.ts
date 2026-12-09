@@ -59,6 +59,12 @@ describe('UI 입력 모드 및 타겟팅 계약 (#23)', () => {
       expectedKind: 'confirm_target',
     },
     {
+      name: 'target 모드에서는 이전 HUD 버튼 포커스보다 Enter 확정이 우선',
+      mode: { kind: 'target', skillId: 'fireball', cursor: { x: 5, y: 5 } },
+      event: { code: 'Enter', key: 'Enter', targetTagName: 'BUTTON' },
+      expectedKind: 'confirm_target',
+    },
+    {
       name: 'target 모드에서 Esc는 취소',
       mode: { kind: 'target', skillId: 'fireball', cursor: { x: 5, y: 5 } },
       event: { code: 'Escape', key: 'Escape' },
