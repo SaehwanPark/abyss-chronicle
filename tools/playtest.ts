@@ -82,8 +82,46 @@ function chooseActionForPolicy(
 ): 'done' | 'auto_explore' | 'rest' | 'acted' {
   if (obs.status !== 'playing') return 'done';
 
-  // 공통: 유물 위면 즉시 회수, 아이템 위면 줍기
-  if (obs.relicHere || obs.itemsHere.length > 0) {
+  // 공통: 주요 보상(보스/보물함) 후보가 있으면 직업 적합도 기준으로 선택 (가방 만석 시 소모품 외 하위 장비 1개 버리기)
+  if (obs.pendingBossReward) {
+    if (!obs.unlimitedInventory && obs.player.inventory.length >= 12) {
+      const dropCandidate = obs.player.inventory.find((i) => i.kind !== 'consumable') ?? obs.player.inventory[0];
+      if (dropCandidate) {
+        session.act({ type: 'drop_item', itemId: dropCandidate.id });
+        return 'acted';
+      }
+    }
+    const scored = [...obs.pendingBossReward.choices].sort(
+      (a, b) => scoreEquipmentUpgrade(b, obs) - scoreEquipmentUpgrade(a, obs),
+    );
+    const pickReward = scored[0];
+    if (pickReward) {
+      session.act({ type: 'claim_boss_reward', itemId: pickReward.id });
+      return 'acted';
+    }
+  }
+
+  // 공통: 조우 타일 위면 정책에 따라 선택 (aggressive는 위험 감수, 그 외는 안전 선택 우선)
+  if (obs.encounterHere && obs.encounterChoicesHere.length > 0) {
+    const safeChoice = obs.encounterChoicesHere.find(
+      (c) => c.id !== 'ignore' && c.hpCost === 0 && !c.inflictStatusId && !c.spawnEnemyIds?.length,
+    );
+    const riskyChoice = obs.encounterChoicesHere.find((c) => c.id !== 'ignore');
+    const ignoreChoice = obs.encounterChoicesHere.find((c) => c.id === 'ignore');
+    const chosen =
+      policy === 'aggressive'
+        ? (riskyChoice ?? obs.encounterChoicesHere[0]!)
+        : (safeChoice ?? ignoreChoice ?? obs.encounterChoicesHere[0]!);
+    session.act({ type: 'interact', choiceId: chosen.id });
+    return 'acted';
+  }
+
+  // 공통: 유물 위면 즉시 회수, 가방 여유가 있을 때만 아이템 줍기
+  if (
+    obs.relicHere ||
+    (obs.itemsHere.length > 0 &&
+      (obs.unlimitedInventory || obs.player.inventory.length < 12))
+  ) {
     session.act({ type: 'pickup' });
     return 'acted';
   }
@@ -289,6 +327,54 @@ function chooseActionForPolicy(
         session.act({ type: 'move', dir });
         return 'acted';
       }
+    }
+  }
+
+  // 거점(Hub)에서는 인장 4개 이상이면 마왕의 성으로, 아니면 미방문 성채 포탈 선택
+  if (obs.isHub && obs.visiblePortals.length > 0) {
+    const unlocked = obs.visiblePortals.filter(
+      (p) =>
+        p.requiredSealCount === undefined ||
+        obs.collectedSeals.length >= p.requiredSealCount,
+    );
+    const demonPortal = unlocked.find((p) => p.targetNodeId === 'sc_demon_gate');
+    const unvisited = unlocked.find(
+      (p) => !obs.visitedNodeIds.includes(p.targetNodeId),
+    );
+    const chosenPortal = demonPortal ?? unvisited ?? unlocked[0];
+    if (chosenPortal) {
+      session.act({
+        type: 'travel_portal',
+        portalId: chosenPortal.id,
+        confirmOneWay: chosenPortal.bidirectional ? undefined : true,
+      });
+      return 'acted';
+    }
+  }
+
+  // 포탈 위이고 관문 미봉인 시 이동 (방금 도착한 귀환 포탈로 즉시 되돌아가지 않도록 미방문 목적지 우선)
+  if (obs.portalHere && !obs.gateSealed) {
+    const p = obs.portalHere;
+    const sealOk =
+      p.requiredSealCount === undefined ||
+      obs.collectedSeals.length >= p.requiredSealCount;
+    const isUnvisitedForward = !obs.visitedNodeIds.includes(p.targetNodeId);
+    const hasUnexploredTiles = obs.tiles.some((row) =>
+      row.some((t) => t === 'unknown'),
+    );
+    const shouldReturn =
+      !isUnvisitedForward &&
+      p.targetNodeId.includes('hub') &&
+      !obs.visibleBoss &&
+      obs.visibleEnemies.length === 0 &&
+      (!hasUnexploredTiles || obs.collectedSeals.length > 0);
+    if (sealOk && (isUnvisitedForward || shouldReturn)) {
+      session.act({
+        type: 'travel_portal',
+        portalId: p.id,
+        confirmOneWay: p.bidirectional ? undefined : true,
+      });
+      return 'acted';
     }
   }
 
