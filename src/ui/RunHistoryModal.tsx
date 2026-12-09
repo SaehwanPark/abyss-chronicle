@@ -145,7 +145,11 @@ export function RunHistoryModal({
             <div className="run-result-headline">
               <strong>
                 {currentSummary.outcome === 'victory'
-                  ? '생환 성공!'
+                  ? currentSummary.conquestTier === 'enhanced_conquest'
+                    ? '강화 마왕 정복!'
+                    : currentSummary.conquestTier === 'full_conquest'
+                      ? '완전 정복 달성!'
+                      : '생환 성공!'
                   : currentSummary.outcome === 'defeat'
                     ? '탐험 실패 (사망)'
                     : '탐험 포기 (순위 제외)'}
@@ -154,6 +158,9 @@ export function RunHistoryModal({
                 {currentSummary.className} Lv.{currentSummary.level} · 최대{' '}
                 {currentSummary.maxFloorReached}/{currentSummary.totalFloors}층 ·{' '}
                 {currentSummary.turn}턴
+                {currentSummary.collectedSealsCount !== undefined
+                  ? ` · 인장 ${currentSummary.collectedSealsCount}개`
+                  : ''}
               </span>
             </div>
             <div className="run-result-detail">

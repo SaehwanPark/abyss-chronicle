@@ -519,4 +519,41 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(page.locator('.quick-panel-row')).toContainText('/∞');
     expect(errors).toEqual([]);
   });
+
+  test('신규 3캠페인(golden_abyss, forgotten_kingdom, seven_citadels) 선택·초기 렌더·관문 이동이 동작한다 (#84)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+
+    for (const [id, badgeText] of [
+      ['golden_abyss', '1구역: 황금 광산'],
+      ['forgotten_kingdom', '왕국 입구'],
+      ['seven_citadels', '결사대 거점'],
+    ] as const) {
+      await page.keyboard.press('KeyM');
+      await page.locator('#menu-scenario-select').selectOption(id);
+      await page.getByRole('button', { name: '새 런 시작', exact: true }).click();
+      await expect(page.locator('.floor-badge')).toContainText(badgeText);
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(0);
+    }
+
+    // 일곱 성채 거점에서 관문 이동 모달 열기 -> 뼈의 성채로 이동
+    await page.getByRole('button', { name: '관문 이동' }).click();
+    await expect(page.locator('#portal-modal-title')).toContainText('연결 관문 선택');
+    await page.keyboard.press('Digit1');
+    await expect(page.locator('.floor-badge')).toContainText('뼈의 성채 외곽');
+    expect(errors).toEqual([]);
+  });
 });
