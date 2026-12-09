@@ -1,4 +1,8 @@
-import type { ContentPack } from '../content/schema.ts';
+import type {
+  ContentPack,
+  ScenarioDefinition,
+  ScenarioNodeDefinition,
+} from '../content/schema.ts';
 import { computeFov, getLineCoords, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
@@ -33,6 +37,7 @@ import type {
   BiomeKind,
   Coord,
   DeathCause,
+  FloorPortal,
   FloorState,
   GameAction,
   GameEvent,
@@ -377,6 +382,190 @@ function biomeForDepth(depth: number): BiomeKind {
   return 'obsidian_sanctum';
 }
 
+/** 비선형 그래프 노드의 층 상태를 시드+노드ID+성채단계 기반으로 결정론적 생성합니다. */
+function buildGraphNodeFloor(params: {
+  readonly seed: string;
+  readonly content: ContentPack;
+  readonly scenario: ScenarioDefinition;
+  readonly node: ScenarioNodeDefinition;
+  readonly citadelStage?: number | undefined;
+  readonly encounterCounts?: ReadonlyMap<string, number> | undefined;
+}): FloorState {
+  const { seed, content, scenario, node, citadelStage, encounterCounts } = params;
+  const stage = citadelStage ?? 1;
+  const nodeRng = createRng(`${seed}::node::${node.id}::s${stage}`);
+  const generated = generateFloor(
+    nodeRng,
+    content,
+    node.depthLevel,
+    scenario.totalFloors,
+    false,
+    node.encounterIds ?? scenario.encounterIds,
+    node.bossEnemyId,
+    node.mapWidth,
+    node.mapHeight,
+    {
+      targetRooms: node.targetRooms,
+      roomSizeRange: node.roomSizeRange,
+      enemyBudget: node.isHub ? 0 : (node.enemyBudget ?? 10),
+      hazardBudget: node.isHub ? 0 : (node.hazardBudget ?? 1),
+      enemyPool: node.enemyPool,
+      placeShop: Boolean(node.placeShop),
+      zoneId: node.id,
+      encounterBudget: node.encounterBudget,
+      encounterCounts,
+      isGraphNode: true,
+      isExitNode: Boolean(node.isExit),
+    },
+  );
+
+  // 성채 진입 단계(citadelStage)에 따른 결정론적 적 능력 보정 (플레이어 장비 무관)
+  const scaledEnemies =
+    stage <= 1
+      ? generated.enemies
+      : generated.enemies.map((e) => {
+          const hpMult = 1 + (stage - 1) * 0.15;
+          const atkBonus = Math.floor((stage - 1) * 0.8);
+          const nextMaxHp = Math.round(e.maxHp * hpMult);
+          return {
+            ...e,
+            maxHp: nextMaxHp,
+            hp: nextMaxHp,
+            attack: e.attack + atkBonus,
+          };
+        });
+
+  // 그래프 간선 기반 포탈 배치 (출발 간선 + 양방향 진입 간선의 귀환 포탈)
+  const graph = scenario.graph!;
+  const outgoing = graph.edges.filter((e) => e.fromNodeId === node.id);
+  const incomingReturn = graph.edges.filter(
+    (e) => e.toNodeId === node.id && e.bidirectional,
+  );
+  const portalSpecs: Array<{
+    edgeId: string;
+    label: string;
+    targetNodeId: string;
+    bidirectional: boolean;
+    oneWayWarning?: string | undefined;
+    requiredSealCount?: number | undefined;
+    requiredBossIds?: readonly string[] | undefined;
+    isReturn: boolean;
+  }> = [
+    ...outgoing.map((e) => ({
+      edgeId: e.id,
+      label: e.label,
+      targetNodeId: e.toNodeId,
+      bidirectional: e.bidirectional,
+      oneWayWarning: e.oneWayWarning,
+      requiredSealCount: e.requiredSealCount,
+      requiredBossIds: e.requiredBossIds,
+      isReturn: false,
+    })),
+    ...incomingReturn.map((e) => {
+      const srcNode = graph.nodes.find((n) => n.id === e.fromNodeId);
+      return {
+        edgeId: `${e.id}:return`,
+        label: `${srcNode?.name ?? e.fromNodeId}(으)로 귀환`,
+        targetNodeId: e.fromNodeId,
+        bidirectional: true,
+        isReturn: true,
+      };
+    }),
+  ];
+
+  const tiles = generated.map.tiles.map((r) => [...r]);
+  const portals: FloorPortal[] = [];
+  const usedCoords = new Set<string>();
+  usedCoords.add(`${generated.map.startPos.x},${generated.map.startPos.y}`);
+  if (generated.map.exitPos) {
+    usedCoords.add(`${generated.map.exitPos.x},${generated.map.exitPos.y}`);
+  }
+  if (generated.shop) {
+    usedCoords.add(`${generated.shop.pos.x},${generated.shop.pos.y}`);
+  }
+  for (const enc of generated.encounters) {
+    usedCoords.add(`${enc.pos.x},${enc.pos.y}`);
+  }
+
+  const findFreeTile = (preferNearStart: boolean): Coord | null => {
+    const start = generated.map.startPos;
+    const candidates: Coord[] = [];
+    for (let y = 1; y < generated.map.height - 1; y += 1) {
+      for (let x = 1; x < generated.map.width - 1; x += 1) {
+        if (tiles[y]?.[x] === 'floor' && !usedCoords.has(`${x},${y}`)) {
+          candidates.push({ x, y });
+        }
+      }
+    }
+    candidates.sort((a, b) => {
+      const da = Math.abs(a.x - start.x) + Math.abs(a.y - start.y);
+      const db = Math.abs(b.x - start.x) + Math.abs(b.y - start.y);
+      return preferNearStart ? da - db : db - da;
+    });
+    return candidates[0] ?? null;
+  };
+
+  for (let pIdx = 0; pIdx < portalSpecs.length; pIdx += 1) {
+    const spec = portalSpecs[pIdx]!;
+    const targetNode = graph.nodes.find((n) => n.id === spec.targetNodeId);
+    const pos = findFreeTile(spec.isReturn || Boolean(node.isHub));
+    if (!pos) continue;
+    usedCoords.add(`${pos.x},${pos.y}`);
+    tiles[pos.y]![pos.x] = spec.isReturn ? 'stairs_up' : 'stairs_down';
+    portals.push({
+      id: `${node.id}-portal-${pIdx}-${spec.targetNodeId}`,
+      edgeId: spec.edgeId,
+      label: spec.label,
+      pos,
+      targetNodeId: spec.targetNodeId,
+      bidirectional: spec.bidirectional,
+      oneWayWarning: spec.oneWayWarning,
+      requiredSealCount: spec.requiredSealCount,
+      requiredBossIds: spec.requiredBossIds,
+      themeHint: targetNode?.themeHint,
+      riskHint: targetNode?.riskHint,
+      rewardHint: targetNode?.rewardHint,
+    });
+  }
+
+  const initialEnemyBudget = scaledEnemies.filter(
+    (e) => !e.isBoss && !e.isSummoned,
+  ).length;
+  const respawnEnabled = Boolean(!node.isHub && !node.bossEnemyId);
+
+  return {
+    depth: node.depthLevel,
+    biome: node.biome,
+    zoneId: node.id,
+    zoneName: node.name,
+    nodeId: node.id,
+    isHub: node.isHub,
+    grantsSealId: node.grantsSealId,
+    citadelId: node.citadelId,
+    citadelStage: stage,
+    portals,
+    gateBossId:
+      node.gateSealedUntilBossDefeated && generated.bossActorId
+        ? generated.bossActorId
+        : undefined,
+    initialEnemyBudget,
+    respawnEnabled,
+    respawnTurnCounter: 0,
+    respawnCount: 0,
+    respawnMaxTotal: Math.max(2, Math.floor(initialEnemyBudget * 0.6)),
+    map: {
+      ...generated.map,
+      tiles,
+    },
+    enemies: scaledEnemies,
+    groundItems: generated.groundItems,
+    encounters: generated.encounters,
+    shop: generated.shop,
+    relicPos: generated.relicPos,
+    explored: createEmptyExplored(generated.map.width, generated.map.height),
+  };
+}
+
 /** 주어진 시드, 콘텐츠 팩, 시나리오 및 직업으로 던전 런 상태를 생성합니다. */
 export function createNewRun(
   seed: string,
@@ -418,86 +607,101 @@ export function createNewRun(
     }
   }
 
-  for (let depth = 1; depth <= totalFloors; depth += 1) {
-    const zone = scenario?.zones?.find(
-      (z) => depth >= z.floorRange[0] && depth <= z.floorRange[1],
+  if (scenario?.graph && totalFloorsOverride === undefined) {
+    const startNode = scenario.graph.nodes.find(
+      (n) => n.id === scenario.graph!.startNodeId,
+    )!;
+    floors.push(
+      buildGraphNodeFloor({
+        seed,
+        content,
+        scenario,
+        node: startNode,
+        citadelStage: startNode.citadelId ? 1 : undefined,
+      }),
     );
-    const placeRelic = relicRequired && depth === relicFloor;
-    const bossId = zone
-      ? zone.bossFloor === depth
-        ? zone.bossEnemyId
-        : undefined
-      : depth === relicFloor && totalFloors >= 2
-        ? scenario?.bossEnemyId
-        : undefined;
-    const placeShop = zone
-      ? zoneShopFloor.has(zone.id)
-        ? zoneShopFloor.get(zone.id) === depth
-        : depth === zone.floorRange[0] + 1
-      : depth === 2 && totalFloors >= 2;
-    const profile = zone
-      ? {
-          targetRooms: zone.targetRooms,
-          roomSizeRange: zone.roomSizeRange,
-          enemyBudget: zone.enemyBudget,
-          hazardBudget: zone.hazardBudget,
-          enemyPool: zone.enemyPool,
-          placeShop,
-          zoneId: zone.id,
-          encounterBudget: zone.encounterBudget,
-          encounterCounts,
-        }
-      : placeShop
-        ? { placeShop: true }
-        : undefined;
-    const generated = generateFloor(
-      rng,
-      content,
-      depth,
-      totalFloors,
-      placeRelic,
-      encounterIds,
-      bossId,
-      zone?.mapWidth ?? 32,
-      zone?.mapHeight ?? 22,
-      profile,
-    );
-    rng = generated.nextRng;
-    for (const placedEnc of generated.encounters) {
-      encounterCounts.set(
-        placedEnc.defId,
-        (encounterCounts.get(placedEnc.defId) ?? 0) + 1,
+  } else {
+    for (let depth = 1; depth <= totalFloors; depth += 1) {
+      const zone = scenario?.zones?.find(
+        (z) => depth >= z.floorRange[0] && depth <= z.floorRange[1],
       );
+      const placeRelic = relicRequired && depth === relicFloor;
+      const bossId = zone
+        ? zone.bossFloor === depth
+          ? zone.bossEnemyId
+          : undefined
+        : depth === relicFloor && totalFloors >= 2
+          ? scenario?.bossEnemyId
+          : undefined;
+      const placeShop = zone
+        ? zoneShopFloor.has(zone.id)
+          ? zoneShopFloor.get(zone.id) === depth
+          : depth === zone.floorRange[0] + 1
+        : depth === 2 && totalFloors >= 2;
+      const profile = zone
+        ? {
+            targetRooms: zone.targetRooms,
+            roomSizeRange: zone.roomSizeRange,
+            enemyBudget: zone.enemyBudget,
+            hazardBudget: zone.hazardBudget,
+            enemyPool: zone.enemyPool,
+            placeShop,
+            zoneId: zone.id,
+            encounterBudget: zone.encounterBudget,
+            encounterCounts,
+          }
+        : placeShop
+          ? { placeShop: true }
+          : undefined;
+      const generated = generateFloor(
+        rng,
+        content,
+        depth,
+        totalFloors,
+        placeRelic,
+        encounterIds,
+        bossId,
+        zone?.mapWidth ?? 32,
+        zone?.mapHeight ?? 22,
+        profile,
+      );
+      rng = generated.nextRng;
+      for (const placedEnc of generated.encounters) {
+        encounterCounts.set(
+          placedEnc.defId,
+          (encounterCounts.get(placedEnc.defId) ?? 0) + 1,
+        );
+      }
+      const initialEnemyBudget = generated.enemies.filter(
+        (e) => !e.isBoss && !e.isSummoned,
+      ).length;
+      const respawnEnabled = Boolean(zone && zone.bossFloor !== depth);
+      floors.push({
+        depth,
+        biome: zone?.biome ?? biomeForDepth(depth),
+        zoneId: zone?.id,
+        zoneName: zone?.name,
+        gateBossId:
+          zone?.gateSealedUntilBossDefeated && generated.bossActorId
+            ? generated.bossActorId
+            : undefined,
+        initialEnemyBudget,
+        respawnEnabled,
+        respawnTurnCounter: 0,
+        respawnCount: 0,
+        respawnMaxTotal: Math.max(2, Math.floor(initialEnemyBudget * 0.6)),
+        map: generated.map,
+        enemies: generated.enemies,
+        groundItems: generated.groundItems,
+        encounters: generated.encounters,
+        shop: generated.shop,
+        relicPos: generated.relicPos,
+        explored: createEmptyExplored(
+          generated.map.width,
+          generated.map.height,
+        ),
+      });
     }
-    const initialEnemyBudget = generated.enemies.filter(
-      (e) => !e.isBoss && !e.isSummoned,
-    ).length;
-    const respawnEnabled = Boolean(zone && zone.bossFloor !== depth);
-    floors.push({
-      depth,
-      biome: zone?.biome ?? biomeForDepth(depth),
-      zoneId: zone?.id,
-      zoneName: zone?.name,
-      gateBossId:
-        zone?.gateSealedUntilBossDefeated && generated.bossActorId
-          ? generated.bossActorId
-          : undefined,
-      initialEnemyBudget,
-      respawnEnabled,
-      respawnTurnCounter: 0,
-      respawnCount: 0,
-      respawnMaxTotal: Math.max(2, Math.floor(initialEnemyBudget * 0.6)),
-      map: generated.map,
-      enemies: generated.enemies,
-      groundItems: generated.groundItems,
-      encounters: generated.encounters,
-      shop: generated.shop,
-      relicPos: generated.relicPos,
-      explored: createEmptyExplored(
-        generated.map.width,
-        generated.map.height,
-      ),
-    });
   }
 
   const firstFloor = floors[0]!;
@@ -612,6 +816,9 @@ export function createNewRun(
     currentFloor: 1,
     maxFloorReached: 1,
     defeatedBossIds: [],
+    collectedSeals: scenario?.graph ? [] : undefined,
+    citadelStages: scenario?.graph ? {} : undefined,
+    visitedNodeIds: scenario?.graph ? [scenario.graph.startNodeId] : undefined,
     unlimitedInventory,
     floors,
     player,
@@ -1687,6 +1894,14 @@ export function stepGame(
           `아직 [${state.relicName}]을(를) 회수하지 않았습니다! 유물을 먼저 찾아야 탈출할 수 있습니다.`,
         );
       }
+      const reqSeals = content.scenarios.get(state.scenarioId)?.requiredSealsForVictory;
+      const curSeals = state.collectedSeals?.length ?? 0;
+      if (reqSeals !== undefined && curSeals < reqSeals) {
+        return reject(
+          'objective_incomplete',
+          `탈출을 위해 인장 ${reqSeals}개가 필요합니다 (현재 ${curSeals}개).`,
+        );
+      }
       const nextTurn = state.turn + 1;
       turnEvents.push({ type: 'victory_escaped', turn: nextTurn });
       return {
@@ -1717,10 +1932,135 @@ export function stepGame(
       }
       return transitionFloor(state, state.currentFloor + 1, destPos);
     }
+    const portalHere = floor.portals?.find((p) => sameCoord(p.pos, player.pos));
+    if (portalHere) {
+      return stepGame(
+        state,
+        { type: 'travel_portal', portalId: portalHere.id, confirmOneWay: false },
+        content,
+      );
+    }
     return reject(
       'not_on_exit',
       '내려가는 계단이나 탈출 계단 위에 있지 않습니다.',
     );
+  } else if (action.type === 'travel_portal') {
+    const scenario = content.scenarios.get(state.scenarioId);
+    const graph = scenario?.graph;
+    if (!graph) {
+      return reject('invalid_command', '비선형 그래프 시나리오가 아닙니다.');
+    }
+    const portal = floor.portals?.find((p) => p.id === action.portalId);
+    if (!portal) {
+      return reject('no_stairs', '지정한 연결 통로를 찾을 수 없습니다.');
+    }
+    if (!floor.isHub && !sameCoord(player.pos, portal.pos)) {
+      return reject('not_on_exit', '연결 통로 위에 서 있어야 이동할 수 있습니다.');
+    }
+    const gateSealed = Boolean(
+      floor.gateBossId &&
+        enemies.some((e) => e.hp > 0 && e.id === floor.gateBossId),
+    );
+    if (gateSealed) {
+      return reject('gate_sealed', '구역 보스를 처치해야 관문이 열립니다!');
+    }
+    const curSeals = state.collectedSeals ?? [];
+    if (
+      portal.requiredSealCount !== undefined &&
+      curSeals.length < portal.requiredSealCount
+    ) {
+      return reject(
+        'gate_sealed',
+        `이 관문은 인장 ${portal.requiredSealCount}개가 필요합니다 (현재 ${curSeals.length}개).`,
+      );
+    }
+    if (
+      portal.requiredBossIds &&
+      portal.requiredBossIds.some(
+        (b) => !defeatedBossIds.some((id) => id === b || id.endsWith(`-boss-${b}`)),
+      )
+    ) {
+      return reject('gate_sealed', '선행 보스를 처치해야 관문이 열립니다!');
+    }
+    if (!portal.bidirectional && !action.confirmOneWay) {
+      return reject(
+        'confirmation_required',
+        portal.oneWayWarning ??
+          `[${portal.label}] 경로는 일방향입니다. 이동을 확정하려면 확인하세요.`,
+      );
+    }
+
+    const existingIdx = state.floors.findIndex(
+      (f) => f.nodeId === portal.targetNodeId,
+    );
+    if (existingIdx !== -1) {
+      const targetFloor = state.floors[existingIdx]!;
+      const returnPortal = targetFloor.portals?.find(
+        (p) => p.targetNodeId === floor.nodeId,
+      );
+      const destPos = returnPortal?.pos ?? targetFloor.map.startPos;
+      return transitionFloor(state, existingIdx + 1, destPos);
+    }
+
+    const targetNode = graph.nodes.find((n) => n.id === portal.targetNodeId);
+    if (!targetNode) {
+      return reject('no_stairs', '목적지 노드를 찾을 수 없습니다.');
+    }
+    const nextCitadelStages = { ...(state.citadelStages ?? {}) };
+    let lockedStage: number | undefined;
+    if (targetNode.citadelId) {
+      lockedStage =
+        nextCitadelStages[targetNode.citadelId] ?? 1 + curSeals.length;
+      nextCitadelStages[targetNode.citadelId] = lockedStage;
+    }
+
+    const encounterCounts = new Map<string, number>();
+    for (const fl of state.floors) {
+      for (const enc of fl.encounters) {
+        encounterCounts.set(
+          enc.defId,
+          (encounterCounts.get(enc.defId) ?? 0) + 1,
+        );
+      }
+    }
+
+    const newFloor = buildGraphNodeFloor({
+      seed: state.seed,
+      content,
+      scenario,
+      node: targetNode,
+      citadelStage: lockedStage,
+      encounterCounts,
+    });
+    const nextVisited = state.visitedNodeIds?.includes(targetNode.id)
+      ? state.visitedNodeIds
+      : [...(state.visitedNodeIds ?? []), targetNode.id];
+    const extendedState: GameState = {
+      ...state,
+      citadelStages: nextCitadelStages,
+      visitedNodeIds: nextVisited,
+      floors: [...state.floors, newFloor],
+    };
+    const returnPortal = newFloor.portals?.find(
+      (p) => p.targetNodeId === floor.nodeId,
+    );
+    const destPos = returnPortal?.pos ?? newFloor.map.startPos;
+    const transitioned = transitionFloor(
+      extendedState,
+      extendedState.floors.length,
+      destPos,
+    );
+    if (!transitioned.ok) return transitioned;
+    return {
+      ...transitioned,
+      state: {
+        ...transitioned.state,
+        maxFloorReached: Math.max(
+          transitioned.state.maxFloorReached,
+          nextVisited.length,
+        ),
+      },
+    };
   } else if (action.type === 'ascend') {
     if (
       floor.map.stairsUpPos &&
@@ -2594,6 +2934,20 @@ export function stepGame(
   );
 
   const finalFloor: FloorState = respawned.floor;
+  let nextCollectedSeals = state.collectedSeals;
+  if (
+    finalFloor.grantsSealId &&
+    (!finalFloor.gateBossId ||
+      enemyOutcome.defeatedBossIds.includes(finalFloor.gateBossId)) &&
+    nextCollectedSeals &&
+    !nextCollectedSeals.includes(finalFloor.grantsSealId)
+  ) {
+    nextCollectedSeals = [...nextCollectedSeals, finalFloor.grantsSealId];
+    turnEvents.push({
+      type: 'relic_collected',
+      relicName: `인장: ${finalFloor.grantsSealId}`,
+    });
+  }
 
   const finalState: GameState = {
     ...intermediateState,
@@ -2601,6 +2955,7 @@ export function stepGame(
     player: enemyOutcome.player,
     status: enemyOutcome.status,
     defeatedBossIds: enemyOutcome.defeatedBossIds,
+    collectedSeals: nextCollectedSeals,
     pendingBossReward: enemyOutcome.pendingBossReward,
     deathCause: enemyOutcome.deathCause,
     observedBoss: enemyOutcome.observedBoss,

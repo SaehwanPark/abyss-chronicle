@@ -97,6 +97,7 @@ export {
   type DungeonMap,
   type EliteTrait,
   type FloorEncounter,
+  type FloorPortal,
   type FloorShop,
   type FloorState,
   type GameAction,

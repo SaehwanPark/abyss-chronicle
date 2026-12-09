@@ -304,12 +304,34 @@ export interface DungeonMap {
   readonly exitPos?: Coord | undefined;
 }
 
+/** 비선형 그래프 연결 포탈/계단 */
+export interface FloorPortal {
+  readonly id: string;
+  readonly edgeId: string;
+  readonly label: string;
+  readonly pos: Coord;
+  readonly targetNodeId: string;
+  readonly bidirectional: boolean;
+  readonly oneWayWarning?: string | undefined;
+  readonly requiredSealCount?: number | undefined;
+  readonly requiredBossIds?: readonly string[] | undefined;
+  readonly themeHint?: string | undefined;
+  readonly riskHint?: string | undefined;
+  readonly rewardHint?: string | undefined;
+}
+
 /** 층별 상태 */
 export interface FloorState {
   readonly depth: number;
   readonly biome: BiomeKind;
   readonly zoneId?: string | undefined;
   readonly zoneName?: string | undefined;
+  readonly nodeId?: string | undefined;
+  readonly isHub?: boolean | undefined;
+  readonly grantsSealId?: string | undefined;
+  readonly citadelId?: string | undefined;
+  readonly citadelStage?: number | undefined;
+  readonly portals?: readonly FloorPortal[] | undefined;
   readonly gateBossId?: string | undefined;
   readonly initialEnemyBudget?: number | undefined;
   readonly respawnEnabled?: boolean | undefined;
@@ -546,6 +568,11 @@ export type GameAction =
   | { readonly type: 'buy_item'; readonly itemId: string }
   | { readonly type: 'sell_item'; readonly itemId: string }
   | { readonly type: 'set_rules'; readonly unlimitedInventory: boolean }
+  | {
+      readonly type: 'travel_portal';
+      readonly portalId: string;
+      readonly confirmOneWay?: boolean | undefined;
+    }
   | { readonly type: 'abandon' };
 
 /** 명령 거부 사유 */
@@ -572,6 +599,7 @@ export type RejectionReason =
   | 'no_line_of_sight'
   | 'objective_incomplete'
   | 'gate_sealed'
+  | 'confirmation_required'
   | 'no_encounter_here'
   | 'invalid_command';
 
@@ -603,6 +631,10 @@ export interface GameState {
   readonly currentFloor: number;
   readonly maxFloorReached: number;
   readonly defeatedBossIds: readonly string[];
+  readonly collectedSeals?: readonly string[] | undefined;
+  readonly citadelStages?: Readonly<Record<string, number>> | undefined;
+  readonly visitedNodeIds?: readonly string[] | undefined;
+  readonly enhancedFinalChallenge?: boolean | undefined;
   readonly deathCause?: DeathCause | undefined;
   readonly observedBoss?: ObservedBossSnapshot | undefined;
   readonly pendingBossReward?: PendingBossReward | undefined;

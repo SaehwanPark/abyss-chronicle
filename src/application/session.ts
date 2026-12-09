@@ -41,6 +41,7 @@ import {
   type Coord,
   type DeathCause,
   type FloorEncounter,
+  type FloorPortal,
   type FloorShop,
   type GameAction,
   type GameEvent,
@@ -81,6 +82,7 @@ export interface LegalActionSummary {
     | 'claim_boss_reward'
     | 'buy_item'
     | 'sell_item'
+    | 'travel_portal'
     | 'interact';
   readonly label?: string;
 }
@@ -173,6 +175,12 @@ export interface PlayerObservation {
   readonly pendingBossReward: PendingBossReward | null;
   readonly visibleGroundItems: readonly GroundItem[];
   readonly visibleEncounters: readonly FloorEncounter[];
+  readonly visiblePortals: readonly FloorPortal[];
+  readonly portalHere: FloorPortal | null;
+  readonly currentNodeId: string | null;
+  readonly isHub: boolean;
+  readonly collectedSeals: readonly string[];
+  readonly visitedNodeIds: readonly string[];
   readonly visibleShop: FloorShop | null;
   readonly visibleRelicPos: Coord | null;
   readonly itemsHere: readonly ItemInstance[];
@@ -301,6 +309,11 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     type: z.literal('set_rules'),
     unlimitedInventory: z.boolean(),
   }),
+  z.object({
+    type: z.literal('travel_portal'),
+    portalId: z.string().min(1),
+    confirmOneWay: z.boolean().optional(),
+  }),
   z.object({ type: z.literal('abandon') }),
 ]);
 
@@ -327,6 +340,13 @@ export function projectObservation(
   const visibleEncounters = floor.encounters.filter(
     (enc) => !enc.resolved && Boolean(floor.explored[enc.pos.y]?.[enc.pos.x]),
   );
+
+  const visiblePortals = (floor.portals ?? []).filter(
+    (p) => Boolean(floor.isHub) || Boolean(floor.explored[p.pos.y]?.[p.pos.x]),
+  );
+
+  const portalHere =
+    visiblePortals.find((p) => sameCoord(p.pos, state.player.pos)) ?? null;
 
   const visibleShop =
     floor.shop && Boolean(floor.explored[floor.shop.pos.y]?.[floor.shop.pos.x])
@@ -585,6 +605,29 @@ export function projectObservation(
     } else if (onStairs === 'up') {
       legalActions.push({ action: { type: 'ascend' }, kind: 'ascend' });
     }
+    if (floor.isHub) {
+      for (const p of visiblePortals) {
+        legalActions.push({
+          action: {
+            type: 'travel_portal',
+            portalId: p.id,
+            confirmOneWay: p.bidirectional ? undefined : true,
+          },
+          kind: 'travel_portal',
+          label: p.label,
+        });
+      }
+    } else if (portalHere) {
+      legalActions.push({
+        action: {
+          type: 'travel_portal',
+          portalId: portalHere.id,
+          confirmOneWay: portalHere.bidirectional ? undefined : true,
+        },
+        kind: 'travel_portal',
+        label: portalHere.label,
+      });
+    }
   }
 
   const bossActor = visibleEnemies.find((e) => e.isBoss || e.kind === 'abyss_warden');
@@ -666,6 +709,12 @@ export function projectObservation(
     pendingBossReward: state.pendingBossReward ?? null,
     visibleGroundItems,
     visibleEncounters,
+    visiblePortals,
+    portalHere,
+    currentNodeId: floor.nodeId ?? null,
+    isHub: Boolean(floor.isHub),
+    collectedSeals: state.collectedSeals ?? [],
+    visitedNodeIds: state.visitedNodeIds ?? [],
     visibleShop,
     visibleRelicPos,
     itemsHere,

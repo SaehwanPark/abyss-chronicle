@@ -244,6 +244,51 @@ export const ScenarioZoneSchema = z.object({
   encounterBudget: z.number().int().min(0).max(5).optional(),
 });
 
+export const ScenarioNodeSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  biome: z.enum(['crypt', 'fungal_cavern', 'obsidian_sanctum']).default('crypt'),
+  depthLevel: z.number().int().min(1).default(1),
+  mapWidth: z.number().int().min(20).max(96).default(36),
+  mapHeight: z.number().int().min(16).max(96).default(26),
+  targetRooms: z.number().int().min(3).max(30).default(8),
+  roomSizeRange: z
+    .tuple([z.number().int().min(3), z.number().int().max(15)])
+    .optional(),
+  enemyBudget: z.number().int().min(0).max(30).optional(),
+  hazardBudget: z.number().int().min(0).max(20).optional(),
+  enemyPool: z.array(z.string().min(1)).optional(),
+  encounterIds: z.array(z.string().min(1)).optional(),
+  encounterBudget: z.number().int().min(0).max(5).optional(),
+  bossEnemyId: z.string().min(1).optional(),
+  gateSealedUntilBossDefeated: z.boolean().optional(),
+  placeShop: z.boolean().optional(),
+  isHub: z.boolean().optional(),
+  isExit: z.boolean().optional(),
+  grantsSealId: z.string().min(1).optional(),
+  citadelId: z.string().min(1).optional(),
+  themeHint: z.string().min(1).optional(),
+  riskHint: z.string().min(1).optional(),
+  rewardHint: z.string().min(1).optional(),
+});
+
+export const ScenarioEdgeSchema = z.object({
+  id: z.string().min(1),
+  fromNodeId: z.string().min(1),
+  toNodeId: z.string().min(1),
+  label: z.string().min(1),
+  bidirectional: z.boolean().default(true),
+  oneWayWarning: z.string().min(1).optional(),
+  requiredBossIds: z.array(z.string().min(1)).optional(),
+  requiredSealCount: z.number().int().min(1).optional(),
+});
+
+export const ScenarioGraphSchema = z.object({
+  startNodeId: z.string().min(1),
+  nodes: z.array(ScenarioNodeSchema).min(1),
+  edges: z.array(ScenarioEdgeSchema),
+});
+
 export const ScenarioDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -257,6 +302,8 @@ export const ScenarioDefinitionSchema = z.object({
   zones: z.array(ScenarioZoneSchema).min(1).optional(),
   xpMultiplier: z.number().positive().max(5).optional(),
   goldMultiplier: z.number().positive().max(5).optional(),
+  requiredSealsForVictory: z.number().int().min(1).optional(),
+  graph: ScenarioGraphSchema.optional(),
 });
 
 export const SkillProgressionTierSchema = z.object({
@@ -296,6 +343,9 @@ export type AffixDefinition = z.infer<typeof AffixDefinitionSchema>;
 export type EncounterChoiceDefinition = z.infer<typeof EncounterChoiceSchema>;
 export type EncounterDefinition = z.infer<typeof EncounterDefinitionSchema>;
 export type ScenarioZoneDefinition = z.infer<typeof ScenarioZoneSchema>;
+export type ScenarioNodeDefinition = z.infer<typeof ScenarioNodeSchema>;
+export type ScenarioEdgeDefinition = z.infer<typeof ScenarioEdgeSchema>;
+export type ScenarioGraphDefinition = z.infer<typeof ScenarioGraphSchema>;
 export type ScenarioDefinition = z.infer<typeof ScenarioDefinitionSchema>;
 export type SkillProgressionTier = z.infer<typeof SkillProgressionTierSchema>;
 export type ClassDefinition = z.infer<typeof ClassDefinitionSchema>;
@@ -681,6 +731,160 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
             `구역 정의에서 ${f}층이 누락되었습니다.`,
           );
         }
+      }
+    }
+
+    if (sc.graph) {
+      const nodeMap = new Map<string, ScenarioNodeDefinition>();
+      for (let nIdx = 0; nIdx < sc.graph.nodes.length; nIdx += 1) {
+        const node = sc.graph.nodes[nIdx]!;
+        if (nodeMap.has(node.id)) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `scenarios[${i}].graph.nodes[${nIdx}].id`,
+            `중복된 그래프 노드 ID입니다: "${node.id}"`,
+          );
+        }
+        nodeMap.set(node.id, node);
+        if (node.bossEnemyId && !enemies.has(node.bossEnemyId)) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `scenarios[${i}].graph.nodes[${nIdx}].bossEnemyId`,
+            `존재하지 않는 보스 적 참조입니다: "${node.bossEnemyId}"`,
+          );
+        }
+        for (const eid of node.enemyPool ?? []) {
+          if (!enemies.has(eid)) {
+            throw new ContentValidationError(
+              'scenarios.yaml',
+              `scenarios[${i}].graph.nodes[${nIdx}].enemyPool`,
+              `존재하지 않는 적 참조입니다: "${eid}"`,
+            );
+          }
+        }
+        for (const encId of node.encounterIds ?? []) {
+          if (!encounters.has(encId)) {
+            throw new ContentValidationError(
+              'scenarios.yaml',
+              `scenarios[${i}].graph.nodes[${nIdx}].encounterIds`,
+              `존재하지 않는 조우 참조입니다: "${encId}"`,
+            );
+          }
+        }
+      }
+
+      if (!nodeMap.has(sc.graph.startNodeId)) {
+        throw new ContentValidationError(
+          'scenarios.yaml',
+          `scenarios[${i}].graph.startNodeId`,
+          `존재하지 않는 시작 노드입니다: "${sc.graph.startNodeId}"`,
+        );
+      }
+
+      for (let eIdx = 0; eIdx < sc.graph.edges.length; eIdx += 1) {
+        const edge = sc.graph.edges[eIdx]!;
+        if (!nodeMap.has(edge.fromNodeId) || !nodeMap.has(edge.toNodeId)) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `scenarios[${i}].graph.edges[${eIdx}]`,
+            `유효하지 않은 그래프 연결입니다: "${edge.fromNodeId}" -> "${edge.toNodeId}"`,
+          );
+        }
+        for (const bossId of edge.requiredBossIds ?? []) {
+          if (!enemies.has(bossId)) {
+            throw new ContentValidationError(
+              'scenarios.yaml',
+              `scenarios[${i}].graph.edges[${eIdx}].requiredBossIds`,
+              `존재하지 않는 보스 참조입니다: "${bossId}"`,
+            );
+          }
+        }
+      }
+
+      // 그래프 도달 가능성 검증 (인장 획득 및 관문 조건 포함)
+      const adj = new Map<
+        string,
+        Array<{
+          to: string;
+          requiredSealCount?: number | undefined;
+          requiredBossIds?: string[] | undefined;
+        }>
+      >();
+      for (const edge of sc.graph.edges) {
+        const list = adj.get(edge.fromNodeId) ?? [];
+        list.push({
+          to: edge.toNodeId,
+          requiredSealCount: edge.requiredSealCount,
+          requiredBossIds: edge.requiredBossIds,
+        });
+        adj.set(edge.fromNodeId, list);
+        if (edge.bidirectional) {
+          const rev = adj.get(edge.toNodeId) ?? [];
+          rev.push({ to: edge.fromNodeId });
+          adj.set(edge.toNodeId, rev);
+        }
+      }
+
+      const startNode = nodeMap.get(sc.graph.startNodeId)!;
+      const initSeals = startNode.grantsSealId ? [startNode.grantsSealId] : [];
+      const initBosses = startNode.bossEnemyId ? [startNode.bossEnemyId] : [];
+      const queue: Array<{
+        nodeId: string;
+        seals: string[];
+        bosses: string[];
+      }> = [{ nodeId: sc.graph.startNodeId, seals: initSeals, bosses: initBosses }];
+      const visited = new Set<string>();
+      let exitReachable = false;
+
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        const stateKey = `${cur.nodeId}|${cur.seals.slice().sort().join(',')}|${cur.bosses.slice().sort().join(',')}`;
+        if (visited.has(stateKey)) continue;
+        visited.add(stateKey);
+
+        const curNode = nodeMap.get(cur.nodeId)!;
+        if (curNode.isExit) {
+          if (
+            !sc.requiredSealsForVictory ||
+            cur.seals.length >= sc.requiredSealsForVictory
+          ) {
+            exitReachable = true;
+            break;
+          }
+        }
+
+        for (const nextEdge of adj.get(cur.nodeId) ?? []) {
+          if (
+            nextEdge.requiredSealCount !== undefined &&
+            cur.seals.length < nextEdge.requiredSealCount
+          ) {
+            continue;
+          }
+          if (
+            nextEdge.requiredBossIds &&
+            nextEdge.requiredBossIds.some((b) => !cur.bosses.includes(b))
+          ) {
+            continue;
+          }
+          const nextNode = nodeMap.get(nextEdge.to)!;
+          const nextSeals =
+            nextNode.grantsSealId && !cur.seals.includes(nextNode.grantsSealId)
+              ? [...cur.seals, nextNode.grantsSealId]
+              : cur.seals;
+          const nextBosses =
+            nextNode.bossEnemyId && !cur.bosses.includes(nextNode.bossEnemyId)
+              ? [...cur.bosses, nextNode.bossEnemyId]
+              : cur.bosses;
+          queue.push({ nodeId: nextEdge.to, seals: nextSeals, bosses: nextBosses });
+        }
+      }
+
+      if (!exitReachable) {
+        throw new ContentValidationError(
+          'scenarios.yaml',
+          `scenarios[${i}].graph`,
+          '시작 노드에서 관문/인장 조건을 만족하며 출구 노드에 도달할 수 있는 경로가 없습니다.',
+        );
       }
     }
   }
