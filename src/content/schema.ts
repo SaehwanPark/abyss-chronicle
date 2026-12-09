@@ -152,6 +152,7 @@ export const ItemDefinitionSchema = z.object({
   armorWeight: z.enum(['light', 'medium', 'heavy', 'robe']).optional(),
   range: z.number().int().min(1).optional(),
   isUnique: z.boolean().optional(),
+  forgeOnly: z.boolean().optional(),
   healAmount: z.number().int().min(1).optional(),
   manaAmount: z.number().int().min(1).optional(),
   cleansesStatuses: z.boolean().optional(),
@@ -178,6 +179,14 @@ export const ItemDefinitionSchema = z.object({
   aoeRadiusBonus: z.number().int().min(1).max(2).optional(),
   minDepth: z.number().int().min(1),
   description: z.string().min(1),
+}).superRefine((item, ctx) => {
+  if (item.forgeOnly && (!item.isUnique || item.kind === 'consumable')) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['forgeOnly'],
+      message: '대장간 전용 아이템은 고유 무기 또는 방어구여야 합니다.',
+    });
+  }
 });
 
 export const EncounterChoiceSchema = z.object({
@@ -251,6 +260,7 @@ export const ScenarioZoneSchema = z.object({
   bossEnemyId: z.string().min(1).optional(),
   gateSealedUntilBossDefeated: z.boolean().optional(),
   shopPlacement: z.enum(['second_floor', 'seeded_non_boss', 'none']).optional(),
+  forgePlacement: z.enum(['second_floor', 'seeded_non_boss', 'none']).optional(),
   encounterBudget: z.number().int().min(0).max(5).optional(),
 });
 
@@ -273,6 +283,7 @@ export const ScenarioNodeSchema = z.object({
   bossEnemyId: z.string().min(1).optional(),
   gateSealedUntilBossDefeated: z.boolean().optional(),
   placeShop: z.boolean().optional(),
+  placeForge: z.boolean().optional(),
   isHub: z.boolean().optional(),
   isExit: z.boolean().optional(),
   grantsSealId: z.string().min(1).optional(),
@@ -304,6 +315,7 @@ export const ScenarioDefinitionSchema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
   totalFloors: z.number().int().min(1),
+  reforgeEnabled: z.boolean().optional(),
   relicRequired: z.boolean().optional(),
   relicFloor: z.number().int().min(1),
   relicName: z.string().min(1),
@@ -426,6 +438,13 @@ function validateMajorRewardOptions(
         sourceFile,
         `${optionPath}.itemId`,
         '주요 장비 보상에는 무기 또는 방어구를 지정해야 합니다.',
+      );
+    }
+    if (item.forgeOnly) {
+      throw new ContentValidationError(
+        sourceFile,
+        `${optionPath}.itemId`,
+        '대장간 전용 고유 장비는 보스/조우 보상 풀에 지정할 수 없습니다.',
       );
     }
     const equipmentKind = item.kind === 'weapon' ? 'weapon' : 'armor';

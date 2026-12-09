@@ -27,6 +27,7 @@ export type InteractionMode =
   | { readonly kind: 'skills' }
   | { readonly kind: 'boss_reward' }
   | { readonly kind: 'shop' }
+  | { readonly kind: 'forge' }
   | { readonly kind: 'message_history' }
   | { readonly kind: 'menu' }
   | {
@@ -77,7 +78,8 @@ export type UiIntent =
   | { readonly kind: 'modal_select_index'; readonly index: number }
   | { readonly kind: 'modal_confirm_index'; readonly index: number }
   | { readonly kind: 'modal_confirm' }
-  | { readonly kind: 'modal_drop' };
+  | { readonly kind: 'modal_drop' }
+  | { readonly kind: 'modal_salvage' };
 
 export interface TargetCandidate {
   readonly enemy: ObservedEnemy;
@@ -125,7 +127,7 @@ export const PLAY_MODE_HINTS: readonly CommandHint[] = [
   { keys: '1~4', label: '스킬 사용' },
   { keys: 'T', label: '기본 사격 (활)' },
   { keys: 'O / R / G', label: '자동 탐색 / 휴식 / 줍기' },
-  { keys: 'I / V / F / M', label: '가방 / 상세 / 조우 / 메뉴' },
+  { keys: 'I / V / F / M', label: '가방 / 상세 / 상호작용 / 메뉴' },
   { keys: 'x / Shift+X', label: '관찰 / 전체 지도 (0턴)' },
   { keys: 'Space / .', label: '1턴 대기' },
   { keys: 'Enter / > / <', label: '계단 이동·탈출' },
@@ -137,7 +139,14 @@ export const INVENTORY_MODE_HINTS: readonly CommandHint[] = [
   { keys: '방향키 / a~l', label: '아이템 선택 (0턴)' },
   { keys: 'Enter', label: '사용 / 장착' },
   { keys: 'Delete / Backspace', label: '버리기' },
+  { keys: 'S', label: '분해 (재련 조각)' },
   { keys: 'Esc / I', label: '가방 닫기 (0턴)' },
+];
+
+export const FORGE_MODE_HINTS: readonly CommandHint[] = [
+  { keys: 'Tab / Shift+Tab', label: '제작 후보 이동' },
+  { keys: 'Enter / Space', label: '선택한 장비 제작 (0턴)' },
+  { keys: 'Esc / F', label: '대장간 닫기 (0턴)' },
 ];
 
 export const ENCOUNTER_MODE_HINTS: readonly CommandHint[] = [
@@ -284,6 +293,18 @@ export function resolveKeyIntent(
     if (!event.repeat && (event.code === 'Delete' || event.code === 'Backspace')) {
       return { kind: 'modal_drop' };
     }
+    if (!event.repeat && event.code === 'KeyS') {
+      return { kind: 'modal_salvage' };
+    }
+    return { kind: 'none' };
+  }
+
+  if (mode.kind === 'forge') {
+    if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyF')) {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') return { kind: 'open_help' };
+    // Keep Tab and Enter native so keyboard focus activates the visible craft buttons.
     return { kind: 'none' };
   }
 

@@ -45,6 +45,7 @@ import {
   type EquipmentChangePreview,
   type EquipmentItemInstance,
   type FloorEncounter,
+  type FloorForge,
   type FloorPortal,
   type FloorShop,
   type GameAction,
@@ -80,10 +81,13 @@ export interface LegalActionSummary {
     | 'use_item'
     | 'equip_item'
     | 'drop_item'
+    | 'salvage_item'
     | 'use_skill'
     | 'learn_skill'
     | 'equip_skill'
     | 'claim_boss_reward'
+    | 'claim_boss_reward_shards'
+    | 'craft_forge_item'
     | 'buy_item'
     | 'sell_item'
     | 'travel_portal'
@@ -178,6 +182,10 @@ export interface PlayerObservation {
   readonly visibleBoss: ObservedBossHud | null;
   readonly visibleTelegraphs: readonly ObservedTelegraph[];
   readonly pendingBossReward: PendingBossReward | null;
+  readonly reforgeEnabled: boolean;
+  readonly reforgeShards: number | null;
+  readonly visibleForge: Pick<FloorForge, 'id' | 'pos'> | null;
+  readonly forgeHere: FloorForge | null;
   readonly visibleGroundItems: readonly GroundItem[];
   readonly visibleEncounters: readonly FloorEncounter[];
   readonly visiblePortals: readonly FloorPortal[];
@@ -216,6 +224,7 @@ export type MultiStepStopReason =
   | 'item_spotted'
   | 'encounter_spotted'
   | 'shop_spotted'
+  | 'forge_spotted'
   | 'healed_full'
   | 'fully_explored'
   | 'game_over'
@@ -278,6 +287,7 @@ export const GameActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('use_item'), itemId: z.string().min(1) }),
   z.object({ type: z.literal('equip_item'), itemId: z.string().min(1) }),
   z.object({ type: z.literal('drop_item'), itemId: z.string().min(1) }),
+  z.object({ type: z.literal('salvage_item'), itemId: z.string().min(1) }),
   z.object({
     type: z.literal('use_skill'),
     skillId: z.string().min(1),
@@ -300,6 +310,13 @@ export const GameActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('claim_boss_reward'),
+    itemId: z.string().min(1),
+  }),
+  z.object({ type: z.literal('claim_boss_reward_shards') }),
+  z.object({
+    type: z.literal('craft_forge_item'),
+    forgeId: z.string().min(1),
+    tier: z.enum(['magic', 'rare', 'unique']),
     itemId: z.string().min(1),
   }),
   z.object({
@@ -363,6 +380,17 @@ export function projectObservation(
       ? visibleShop
       : null;
 
+  const visibleForge =
+    state.reforgeEnabled &&
+    floor.forge &&
+    Boolean(floor.explored[floor.forge.pos.y]?.[floor.forge.pos.x])
+      ? { id: floor.forge.id, pos: floor.forge.pos }
+      : null;
+  const forgeHere =
+    visibleForge && floor.forge && sameCoord(floor.forge.pos, state.player.pos)
+      ? floor.forge
+      : null;
+
   const visibleRelicPos =
     floor.relicPos &&
     !state.relicCollected &&
@@ -398,6 +426,44 @@ export function projectObservation(
   const onExit = onStairs === 'exit';
   const legalActions: LegalActionSummary[] = [];
   const skills: ObservedSkill[] = [];
+
+  if (state.status === 'playing' && state.reforgeEnabled) {
+    for (const item of state.player.inventory) {
+      if (item.kind === 'consumable') continue;
+      legalActions.push({
+        action: { type: 'salvage_item', itemId: item.id },
+        kind: 'salvage_item',
+        label: `${item.name} 분해`,
+      });
+    }
+    if (state.pendingBossReward?.shardAlternative) {
+      legalActions.push({
+        action: { type: 'claim_boss_reward_shards' },
+        kind: 'claim_boss_reward_shards',
+        label: `장비 대신 재련 조각 ${state.pendingBossReward.shardAlternative}개`,
+      });
+    }
+    const forgeSafe = !visibleEnemies.some((enemy) => enemy.hp > 0);
+    const hasRoom = Boolean(state.unlimitedInventory) ||
+      state.player.inventory.length < MAX_INVENTORY_SIZE;
+    if (forgeHere && forgeHere.remainingUses > 0 && forgeSafe && hasRoom) {
+      for (const offer of forgeHere.offers) {
+        if ((state.reforgeShards ?? 0) < offer.cost) continue;
+        for (const item of offer.choices) {
+          legalActions.push({
+            action: {
+              type: 'craft_forge_item',
+              forgeId: forgeHere.id,
+              tier: offer.tier,
+              itemId: item.id,
+            },
+            kind: 'craft_forge_item',
+            label: `${item.name} (${offer.cost}조각)`,
+          });
+        }
+      }
+    }
+  }
 
   const toObservedSkill = (skillId: string): ObservedSkill | null => {
     const def = content.skills.get(skillId);
@@ -448,6 +514,7 @@ export function projectObservation(
     ...visibleGroundItems.map((ground) => ground.item),
     ...(visibleShop?.stock.filter((entry) => !entry.sold).map((entry) => entry.item) ?? []),
     ...(state.pendingBossReward?.choices ?? []),
+    ...(forgeHere?.offers.flatMap((offer) => offer.choices) ?? []),
   ];
   const uniqueEquipmentCandidates = new Map<string, EquipmentItemInstance>();
   for (const item of equipmentCandidates) {
@@ -729,6 +796,10 @@ export function projectObservation(
     visibleBoss,
     visibleTelegraphs,
     pendingBossReward: state.pendingBossReward ?? null,
+    reforgeEnabled: Boolean(state.reforgeEnabled),
+    reforgeShards: state.reforgeEnabled ? (state.reforgeShards ?? 0) : null,
+    visibleForge,
+    forgeHere,
     visibleGroundItems,
     visibleEncounters,
     visiblePortals,
@@ -1065,6 +1136,9 @@ export class GameSession {
       }
       if (!obs.visibleShop && res.observation.visibleShop) {
         return stopAfter('shop_spotted');
+      }
+      if (res.observation.forgeHere || (!obs.visibleForge && res.observation.visibleForge)) {
+        return stopAfter('forge_spotted');
       }
       if (res.observation.itemsHere.length > 0) {
         return stopAfter('item_spotted');

@@ -230,19 +230,19 @@ describe('전투 모델·능력치·기본 사격 계약 (#59 Slice A)', () => {
     expect(equipped.state.player.mana).toBe(6);
   });
 
-  it('저장 스키마 v6 라운드트립과 v5 비호환 거부, 랭킹 그룹 분리가 동작한다', () => {
-    const session = new GameSession('save-v6', content, 1, 'crypt_relic', 'warrior');
+  it('저장 스키마 v7 라운드트립과 v5 비호환 거부, 랭킹 그룹 분리가 동작한다', () => {
+    const session = new GameSession('save-v7', content, 1, 'crypt_relic', 'warrior');
     const raw = session.exportSave();
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     expect(parsed['schemaVersion']).toBe(SAVE_SCHEMA_VERSION);
-    expect(SAVE_SCHEMA_VERSION).toBe(6);
+    expect(SAVE_SCHEMA_VERSION).toBe(7);
 
     const v5Payload = JSON.stringify({ ...parsed, schemaVersion: 5 });
     const v5Res = deserializeSave(v5Payload);
     expect(v5Res.ok).toBe(false);
 
-    const v6Res = deserializeSave(raw);
-    expect(v6Res.ok).toBe(true);
+    const v7Res = deserializeSave(raw);
+    expect(v7Res.ok).toBe(true);
 
     const finished: GameState = {
       ...session.exportState(),

@@ -113,6 +113,37 @@ export function recordMajorRewardClaim(
   };
 }
 
+/** Marks every candidate as declined when a player takes the shard alternative. */
+export function recordMajorRewardDecline(
+  history: MajorRewardHistory,
+  offer: PendingBossReward,
+): MajorRewardHistory {
+  const presentedHistory = recordMajorRewardOffer(history, offer);
+  let declinedSignatures = [...presentedHistory.declinedSignatures];
+  for (const choice of offer.choices) {
+    declinedSignatures = [...appendDistinctRecent(
+      declinedSignatures,
+      itemPerformanceSignature(choice),
+    )];
+  }
+  return { ...presentedHistory, declinedSignatures };
+}
+
+/** Adds a crafted item to the run's reward history for later duplicate checks. */
+export function recordEquipmentAcquisition(
+  history: MajorRewardHistory,
+  item: ItemInstance,
+): MajorRewardHistory {
+  const signature = itemPerformanceSignature(item);
+  const acquired = history.acquired.filter((entry) => entry.signature !== signature);
+  acquired.push({
+    defId: item.defId,
+    signature,
+    isUnique: item.rarity === 'unique',
+  });
+  return { ...history, acquired: acquired.slice(-MAX_MAJOR_REWARD_HISTORY_ENTRIES) };
+}
+
 /**
  * 선택지가 플레이어에게 공개된 시점을 기록해 나중의 미선택 보상도 억제할 수 있게 합니다.
  */

@@ -49,6 +49,21 @@ const PendingBossRewardSchema = z.object({
   bossId: z.string(),
   bossName: z.string(),
   choices: z.array(ItemInstanceSchema),
+  shardAlternative: z.number().int().positive().optional(),
+});
+
+const ForgeTierSchema = z.enum(['magic', 'rare', 'unique']);
+const ForgeTierOfferSchema = z.object({
+  tier: ForgeTierSchema,
+  cost: z.number().int().positive(),
+  choices: z.array(ItemInstanceSchema).min(2).max(3),
+});
+const FloorForgeSchema = z.object({
+  id: z.string(),
+  pos: CoordSchema,
+  stage: z.number().int().min(1),
+  remainingUses: z.number().int().min(0).max(1),
+  offers: z.array(ForgeTierOfferSchema).length(3),
 });
 
 const MajorRewardHistorySchema = z.object({
@@ -300,6 +315,7 @@ const FloorStateSchema = z.object({
   ),
   encounters: z.array(FloorEncounterSchema),
   shop: FloorShopSchema.optional(),
+  forge: FloorForgeSchema.optional(),
   relicPos: CoordSchema.optional(),
   explored: z.array(z.array(z.boolean())),
 });
@@ -337,6 +353,8 @@ const SaveStateSchema = z.object({
   pendingBossReward: PendingBossRewardSchema.optional(),
   pendingMajorRewards: z.array(QueuedMajorRewardSchema).max(64).optional(),
   rewardHistory: MajorRewardHistorySchema.optional(),
+  reforgeEnabled: z.boolean().default(false),
+  reforgeShards: z.number().int().min(0).default(0),
   floors: z.array(FloorStateSchema).min(1),
   player: ActorSchema,
   visible: z.array(z.array(z.boolean())),
@@ -372,7 +390,8 @@ export function deserializeSave(raw: string): LoadSaveResult {
     };
   }
 
-  if (parsed.data.schemaVersion !== SAVE_SCHEMA_VERSION) {
+  const canMigrateFromPrevious = parsed.data.schemaVersion === SAVE_SCHEMA_VERSION - 1;
+  if (parsed.data.schemaVersion !== SAVE_SCHEMA_VERSION && !canMigrateFromPrevious) {
     return {
       ok: false,
       message: `호환되지 않는 저장 버전입니다 (저장: v${parsed.data.schemaVersion}, 현재: v${SAVE_SCHEMA_VERSION}).`,
@@ -390,6 +409,9 @@ export function deserializeSave(raw: string): LoadSaveResult {
     ok: true,
     state: {
       ...parsed.data,
+      schemaVersion: SAVE_SCHEMA_VERSION,
+      reforgeEnabled: canMigrateFromPrevious ? false : parsed.data.reforgeEnabled,
+      reforgeShards: canMigrateFromPrevious ? 0 : parsed.data.reforgeShards,
       rewardHistory: parsed.data.rewardHistory ?? createEmptyMajorRewardHistory(),
     } as unknown as GameState,
   };

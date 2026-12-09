@@ -286,7 +286,7 @@ export function buildRunRecord(
   return {
     schemaVersion: HISTORY_SCHEMA_VERSION,
     runId: state.runId,
-    rankingGroup: `${state.scenarioId}:combat-v2:rewards-v2`,
+    rankingGroup: `${state.scenarioId}:combat-v2:rewards-v2${state.reforgeEnabled ? ':forge-v1' : ''}`,
     scenarioId: state.scenarioId,
     scenarioName: state.scenarioName,
     classId: state.classId,

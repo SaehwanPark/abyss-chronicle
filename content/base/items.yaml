@@ -559,6 +559,49 @@ items:
     dexBonus: 2
     minDepth: 99
     description: 근접 위력 +7, 힘 +2, 민첩 +2.
+  - id: forge_titans_edge
+    name: 대장간의 거인날
+    kind: weapon
+    weaponType: melee
+    isUnique: true
+    forgeOnly: true
+    meleePowerBonus: 6
+    strBonus: 2
+    minDepth: 1
+    description: 근접 위력 +6, 힘 +2.
+  - id: forge_moonstring_bow
+    name: 달빛 현 장궁
+    kind: weapon
+    weaponType: bow
+    range: 6
+    isUnique: true
+    forgeOnly: true
+    rangedPowerBonus: 5
+    dexBonus: 2
+    minDepth: 1
+    description: 사거리 6, 원거리 위력 +5, 민첩 +2.
+  - id: forge_warding_mail
+    name: 수호자의 판금
+    kind: armor
+    armorWeight: heavy
+    isUnique: true
+    forgeOnly: true
+    defenseBonus: 4
+    maxHpBonus: 7
+    fireResist: 2
+    minDepth: 1
+    description: 방어 +4, 최대 HP +7, 화염 저항 +2.
+  - id: forge_scholar_staff
+    name: 장인의 비전 지팡이
+    kind: weapon
+    weaponType: staff
+    isUnique: true
+    forgeOnly: true
+    spellPowerBonus: 5
+    maxManaBonus: 6
+    onKillGainMana: 2
+    minDepth: 1
+    description: 주문 위력 +5, 최대 MP +6, 처치 시 MP +2.
 
 affixes:
   - id: keen

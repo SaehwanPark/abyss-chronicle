@@ -18,8 +18,10 @@ import {
   sameCoord,
   upsertRunRecord,
   type Coord,
+  type ForgeTier,
   type GameAction,
   type GameEvent,
+  type ItemInstance,
   type RunHistoryStore,
 } from '../engine/index.ts';
 import { SoundController } from '../platform/audio.ts';
@@ -42,6 +44,7 @@ import {
   describeTileAt,
   ENCOUNTER_MODE_HINTS,
   EXAMINE_MODE_HINTS,
+  FORGE_MODE_HINTS,
   getExamineTargets,
   getInitialTargetCursor,
   INVENTORY_MODE_HINTS,
@@ -57,6 +60,7 @@ import {
 import { BossRewardModal } from './BossRewardModal.tsx';
 import { CharacterModal } from './CharacterModal.tsx';
 import { EncounterModal } from './EncounterModal.tsx';
+import { ForgeModal } from './ForgeModal.tsx';
 import { GameMenuModal } from './GameMenuModal.tsx';
 import { InventoryModal } from './InventoryModal.tsx';
 import { LevelMapModal } from './LevelMapModal.tsx';
@@ -124,6 +128,8 @@ export function App() {
   });
   const recordedRunIdsRef = useRef<Set<string>>(new Set());
   const [mode, setMode] = useState<InteractionMode>({ kind: 'play' });
+  const [salvageConfirmationItemId, setSalvageConfirmationItemId] =
+    useState<string | null>(null);
   const modeRef = useRef<InteractionMode>(mode);
   const [statusMessage, setStatusMessage] = useState<string>(
     '방향키/WASD 또는 클릭으로 이동하세요. 스킬(1~4), 자동 탐색(O), 휴식(R), 줍기(G)를 사용할 수 있습니다.',
@@ -213,6 +219,13 @@ export function App() {
   );
 
   const transitionMode = useCallback((nextMode: InteractionMode) => {
+    if (
+      nextMode.kind !== 'inventory' ||
+      modeRef.current.kind !== 'inventory' ||
+      nextMode.selectedItemId !== modeRef.current.selectedItemId
+    ) {
+      setSalvageConfirmationItemId(null);
+    }
     if (nextMode.kind !== 'play') {
       autoCursorRef.current = null;
       queuedActionRef.current = null;
@@ -333,6 +346,9 @@ export function App() {
         }
         if (stoppedReason === 'shop_spotted') {
           return '던전 상점을 발견하여 자동 탐색을 멈췄습니다!';
+        }
+        if (stoppedReason === 'forge_spotted') {
+          return '대장간을 발견하여 자동 탐색을 멈췄습니다!';
         }
         if (stoppedReason === 'item_spotted') {
           return '아이템을 발견하여 멈췄습니다! [줍기 (G)]로 획득하세요.';
@@ -546,6 +562,24 @@ export function App() {
       executeSingleAction(action);
     },
     [executeSingleAction],
+  );
+
+  const requestSalvage = useCallback(
+    (item: ItemInstance) => {
+      if (item.kind === 'consumable') {
+        setStatusMessage('소모품은 분해할 수 없습니다.');
+        return;
+      }
+      const needsConfirmation = item.rarity === 'rare' || item.rarity === 'unique';
+      if (needsConfirmation && salvageConfirmationItemId !== item.id) {
+        setSalvageConfirmationItemId(item.id);
+        setStatusMessage(`${item.name}을(를) 분해하려면 확인 버튼을 한 번 더 누르세요.`);
+        return;
+      }
+      setSalvageConfirmationItemId(null);
+      dispatchAction({ type: 'salvage_item', itemId: item.id });
+    },
+    [dispatchAction, salvageConfirmationItemId],
   );
 
   const startAutoAction = useCallback(
@@ -862,6 +896,7 @@ export function App() {
             mode.kind === 'skills' ||
             mode.kind === 'boss_reward' ||
             mode.kind === 'shop' ||
+            mode.kind === 'forge' ||
             mode.kind === 'message_history' ||
             mode.kind === 'menu'
           ) {
@@ -881,6 +916,10 @@ export function App() {
           });
           break;
         case 'open_encounter':
+          if (observation.forgeHere) {
+            transitionMode({ kind: 'forge' });
+            break;
+          }
           if (observation.shopHere) {
             transitionMode({ kind: 'shop' });
             break;
@@ -1056,6 +1095,13 @@ export function App() {
             }
           }
           break;
+        case 'modal_salvage':
+          if (mode.kind === 'inventory') {
+            const items = getInventoryDisplayItems(observation.player.inventory);
+            const item = items.find((entry) => entry.id === mode.selectedItemId) ?? items[0];
+            if (item) requestSalvage(item);
+          }
+          break;
         case 'open_examine': {
           const targets = getExamineTargets(observation);
           const initial = targets[0] ?? observation.player.pos;
@@ -1181,6 +1227,7 @@ export function App() {
     handleAutoExplore,
     handleRest,
     dispatchAction,
+    requestSalvage,
     historyStore.records,
   ]);
 
@@ -1451,6 +1498,16 @@ export function App() {
                   상점 (F)
                 </button>
               )}
+              {observation.forgeHere && (
+                <button
+                  type="button"
+                  className="highlight-btn"
+                  disabled={observation.status !== 'playing'}
+                  onClick={() => transitionMode({ kind: 'forge' })}
+                >
+                  대장간 (F)
+                </button>
+              )}
               {observation.isHub && observation.visiblePortals.length > 0 && (
                 <button
                   type="button"
@@ -1542,6 +1599,12 @@ export function App() {
                 {observation.player.nextLevelXp} · {observation.gold}G
               </strong>
             </div>
+            {observation.reforgeEnabled && (
+              <div className="stat-row">
+                <span>재련 조각</span>
+                <strong>{observation.reforgeShards ?? 0}</strong>
+              </div>
+            )}
             {observation.player.statuses.length > 0 && (
               <div className="status-pills">
                 {observation.player.statuses.map((st) => (
@@ -1726,6 +1789,7 @@ export function App() {
         <InventoryModal
           observation={observation}
           selectedItemId={mode.selectedItemId}
+          salvageConfirmationItemId={salvageConfirmationItemId}
           onSelectItem={(itemId) =>
             transitionMode({ kind: 'inventory', selectedItemId: itemId })
           }
@@ -1739,6 +1803,29 @@ export function App() {
           onDrop={(item) =>
             dispatchAction({ type: 'drop_item', itemId: item.id })
           }
+          onSalvage={requestSalvage}
+          onClose={() => transitionMode({ kind: 'play' })}
+        />
+      )}
+
+      {mode.kind === 'forge' && (
+        <ForgeModal
+          observation={observation}
+          onCraft={(tier: ForgeTier, itemId) => {
+            const forge = observation.forgeHere;
+            if (!forge) return;
+            const result = sessionRef.current.act({
+              type: 'craft_forge_item',
+              forgeId: forge.id,
+              tier,
+              itemId,
+            });
+            setObservation(result.observation);
+            setStatusMessage(
+              result.ok ? '대장간에서 장비를 제작했습니다 (0턴).' : result.message,
+            );
+            if (result.ok) transitionMode({ kind: 'play' });
+          }}
           onClose={() => transitionMode({ kind: 'play' })}
         />
       )}
@@ -1847,6 +1934,18 @@ export function App() {
               setStatusMessage('보스 고유 보상을 획득했습니다 (0턴).');
             } else {
               setStatusMessage(res.message);
+            }
+          }}
+          onClaimShards={() => {
+            const result = sessionRef.current.act({
+              type: 'claim_boss_reward_shards',
+            });
+            setObservation(result.observation);
+            if (result.ok) {
+              transitionMode({ kind: 'play' });
+              setStatusMessage('장비 대신 재련 조각을 받았습니다 (0턴).');
+            } else {
+              setStatusMessage(result.message);
             }
           }}
           onClose={() => transitionMode({ kind: 'play' })}
@@ -1964,6 +2063,8 @@ export function App() {
                         ? '가방 도움말'
                         : mode.returnMode.kind === 'encounter'
                           ? '조우 도움말'
+                          : mode.returnMode.kind === 'forge'
+                            ? '대장간 도움말'
                           : '굴마실 플레이 가이드'}
               </h2>
               <button
@@ -1985,6 +2086,8 @@ export function App() {
                       ? INVENTORY_MODE_HINTS
                       : mode.returnMode.kind === 'encounter'
                         ? ENCOUNTER_MODE_HINTS
+                        : mode.returnMode.kind === 'forge'
+                          ? FORGE_MODE_HINTS
                         : PLAY_MODE_HINTS
               ).map((hint) => (
                 <li key={hint.keys}>

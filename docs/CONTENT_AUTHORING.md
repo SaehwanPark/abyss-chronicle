@@ -9,9 +9,11 @@
 | `content/base/statuses.yaml` | 상태 이상 | 고유 `id`, 행동 차단 여부, 턴당 피해, 방어 보너스 |
 | `content/base/skills.yaml` | 액티브 스킬 | `delivery` (`melee`/`ranged`/`spell`), `apply_status`의 `statusId` 실존 여부, `self` 타겟에 `knockback` 금지 |
 | `content/base/enemies.yaml` | 적 및 보스 | 고유 `id`, `role`/`summonEnemyId`/`bossRewardIds`/`inflictStatusId` 참조 무결성 |
-| `content/base/items.yaml` | 소비/장비·옵션 | 고유 `id`, `weaponType` (`melee`/`dagger`/`bow`/`staff`), `range`, `affixes` 접두/접미 호환성·상호 배제 그룹, `onHitStatusId` 참조 무결성 |
+| `content/base/items.yaml` | 소비/장비·옵션 | 고유 `id`, `weaponType` (`melee`/`dagger`/`bow`/`staff`), `range`, `affixes` 접두/접미 호환성·상호 배제 그룹, `onHitStatusId` 참조 무결성; `forgeOnly`는 고유 무기/방어구에만 허용 |
 | `content/base/classes.yaml` | 플레이어 직업 | `stats`/`statGrowth` (`str`/`dex`/`int`), `skillIds`, `skillProgression`(중복 레벨 금지), `startingItemIds` 참조 무결성 |
-| `content/base/scenarios.yaml` | 시나리오·구역·조우 | `zones` 연속/중복/누락 층 검증, `relicFloor <= totalFloors`, `bossEnemyId`/`encounterIds` 참조 |
+| `content/base/scenarios.yaml` | 시나리오·구역·조우 | `zones` 연속/중복/누락 층 검증, `relicFloor <= totalFloors`, `bossEnemyId`/`encounterIds` 참조, 선택적 `reforgeEnabled`/`forgePlacement` 및 그래프 노드 `placeForge` |
+
+`forgeOnly: true`인 고유 아이템은 대장간 후보 전용이며 일반 주요 보상 풀에 넣을 수 없습니다. 구역 배치는 `forgePlacement: second_floor | seeded_non_boss | none`, 그래프 배치는 `placeForge: true`로 선언합니다. 배치 데이터만으로 재련이 활성화되지는 않으며 시나리오도 `reforgeEnabled: true`여야 합니다. 새 캠페인은 안전한 노드/구역과 정상 진행 경로를 검증하는 계약 테스트를 추가합니다.
 
 ## 2. 검증 및 테스트 방법
 
