@@ -4,7 +4,7 @@
 
 [English README](README.en.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md) · [콘텐츠 저작 가이드](docs/CONTENT_AUTHORING.md) · [애셋 출처](docs/ASSET_PROVENANCE.md)
 
-**현재 상태: v1.3.0 (전투 정체성·광역 전투·몬스터 생태계 개편).** 검증된 DCSS 32×32 CC0 타일셋(52 PNG), 기본 시나리오인 3구역 12층 캠페인(`deep_campaign`) 및 단기 시나리오, 5직업(전사·사냥꾼·화염 술사·독살자·성기사, STR/DEX/INT 파생 위력·무기/방어구 전문화), 활 기본 사격(`T`)·광역 타겟팅(`cleave`/`around_self`/`burst`/`line_pierce`/`visible_multi`), 무리 배치·정예 위계·3보스 Phase 2, 유한 비가시 재출현, 던전 내 상점·보스 고유 보상·탐험 기록(`combat-v2` 랭킹 분리), 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
+**현재 상태: v1.4.0 (독립 3캠페인 확장 및 비선형 코어 통합).** 검증된 DCSS 32×32 CC0 타일셋(52 PNG), 기본 3구역 12층 캠페인(`deep_campaign`) 및 단기 시나리오와 함께 독립 3대 캠페인(**황금의 심연** `golden_abyss` 20층, **잊힌 왕국** `forgotten_kingdom` 14노드 분기·합류 그래프, **마왕의 일곱 성채** `seven_citadels` 17노드 4/7인장 정복)을 해금 없이 즉시 선택·플레이할 수 있습니다. 5직업, 활 기본 사격(`T`)·광역 타겟팅, 조우 주요 보상 후보·고유 장비 효과, 던전 내 상점·탐험 기록(`combat-v2` 및 정복 단계), 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
 
 ## 실행 및 테스트
 
