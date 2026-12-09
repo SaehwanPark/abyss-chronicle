@@ -1840,6 +1840,7 @@ export function stepGame(
   let relicPos = floor.relicPos;
   let defeatedBossIds = state.defeatedBossIds;
   let pendingBossReward = state.pendingBossReward;
+  let enhancedFinalChallenge = state.enhancedFinalChallenge;
   let deathCause: DeathCause | undefined;
 
   const playerStunned = isActorStunned(player, content);
@@ -2308,6 +2309,20 @@ export function stepGame(
             bossName: enc.name,
           });
         }
+      }
+      if (choice.setEnhancedChallenge) {
+        enhancedFinalChallenge = true;
+        enemies = enemies.map((e) => {
+          if (!e.isBoss || e.hp <= 0) return e;
+          const boostedMax = Math.round(e.maxHp * 1.35);
+          return {
+            ...e,
+            name: `[강화] ${e.name}`,
+            maxHp: boostedMax,
+            hp: Math.round(e.hp * 1.35),
+            attack: e.attack + 2,
+          };
+        });
       }
       if (choice.xpReward > 0) {
         player = awardXp(player, choice.xpReward, turnEvents, content, state.classId);
@@ -2956,6 +2971,7 @@ export function stepGame(
     status: enemyOutcome.status,
     defeatedBossIds: enemyOutcome.defeatedBossIds,
     collectedSeals: nextCollectedSeals,
+    enhancedFinalChallenge,
     pendingBossReward: enemyOutcome.pendingBossReward,
     deathCause: enemyOutcome.deathCause,
     observedBoss: enemyOutcome.observedBoss,

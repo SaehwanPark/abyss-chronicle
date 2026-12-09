@@ -486,6 +486,79 @@ items:
     minDepth: 99
     description: 방어 +4, 주문 위력 +4, 처치 시 HP +3.
 
+  # 마왕의 일곱 성채 고유 장비
+  - id: sc_bone_scythe
+    name: 해골왕의 낫
+    kind: weapon
+    weaponType: melee
+    isUnique: true
+    meleePowerBonus: 6
+    onKillHealHp: 3
+    extraMeleeHit: 1
+    minDepth: 99
+    description: 근접 위력 +6, 처치 시 HP +3, 근접 부가 타격 +1회.
+  - id: sc_steel_aegis
+    name: 강철 군주의 판금
+    kind: armor
+    armorWeight: heavy
+    isUnique: true
+    defenseBonus: 7
+    maxHpBonus: 14
+    minDepth: 99
+    description: 방어 +7, 최대 HP +14(중갑).
+  - id: sc_storm_bow
+    name: 폭풍 기사의 장궁
+    kind: weapon
+    weaponType: bow
+    range: 6
+    isUnique: true
+    rangedPowerBonus: 6
+    dexBonus: 2
+    shootPierceCount: 1
+    minDepth: 99
+    description: 사거리 6, 원거리 위력 +6, 민첩 +2, 관통 +1.
+  - id: sc_viper_cloak
+    name: 독사 여왕의 망토
+    kind: armor
+    armorWeight: light
+    isUnique: true
+    defenseBonus: 4
+    poisonResist: 4
+    fireResist: 2
+    maxStaminaBonus: 5
+    minDepth: 99
+    description: 방어 +4, 독 저항 +4, 화염 저항 +2, 최대 STA +5.
+  - id: sc_flame_staff
+    name: 화염 대공의 지팡이
+    kind: weapon
+    weaponType: staff
+    isUnique: true
+    spellPowerBonus: 6
+    aoeRadiusBonus: 1
+    fireResist: 3
+    minDepth: 99
+    description: 주문 위력 +6, 광역 반경 +1, 화염 저항 +3.
+  - id: sc_wraith_lantern
+    name: 망령왕의 등불
+    kind: weapon
+    weaponType: staff
+    isUnique: true
+    spellPowerBonus: 5
+    onKillGainMana: 4
+    onKillHealHp: 3
+    minDepth: 99
+    description: 주문 위력 +5, 처치 시 MP +4·HP +3.
+  - id: sc_golden_halberd
+    name: 황금 거인의 미늘창
+    kind: weapon
+    weaponType: melee
+    isUnique: true
+    meleePowerBonus: 7
+    strBonus: 2
+    dexBonus: 2
+    minDepth: 99
+    description: 근접 위력 +7, 힘 +2, 민첩 +2.
+
 affixes:
   - id: keen
     name: 예리한

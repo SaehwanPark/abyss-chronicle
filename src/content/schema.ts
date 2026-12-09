@@ -186,6 +186,7 @@ export const EncounterChoiceSchema = z.object({
   rewardPoolIds: z.array(z.string().min(1)).optional(),
   rewardCount: z.number().int().min(1).max(3).default(3),
   spawnEnemyIds: z.array(z.string().min(1)).optional(),
+  setEnhancedChallenge: z.boolean().optional(),
   xpReward: z.number().int().min(0),
 });
 
