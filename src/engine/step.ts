@@ -59,7 +59,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.4.1';
+export const ENGINE_VERSION = '1.5.0';
 export const SAVE_SCHEMA_VERSION = 6;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
