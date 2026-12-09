@@ -62,6 +62,18 @@ const POLICIES: readonly PolicyName[] = [
   'exploration_focused',
 ];
 const REPEAT_WEIGHTINGS: readonly RepeatWeighting[] = ['uniform', 'normal'];
+const FIRST_ROUTES: Readonly<Partial<Record<(typeof SCENARIOS)[number], Partial<Record<PolicyName, string>>>>> = {
+  forgotten_kingdom: {
+    aggressive: 'fk_mine_1',
+    defensive: 'fk_crypt_1',
+    exploration_focused: 'fk_mine_1',
+  },
+  seven_citadels: {
+    aggressive: 'sc_bone_1',
+    defensive: 'sc_steel_1',
+    exploration_focused: 'sc_viper_1',
+  },
+};
 
 function sortedQuantiles(values: readonly number[]): Quantiles {
   if (values.length === 0) return { q1: 0, median: 0, q3: 0 };
@@ -197,6 +209,13 @@ function fixedOfferFixture(content: ContentPack, sampleCount: number) {
 
 function summarizeRuns(runs: readonly QaRun[]) {
   const playtestRuns = runs.map((entry) => entry.run);
+  const routeGroups = new Map<string, RunMetric[]>();
+  for (const run of playtestRuns) {
+    const key = run.visitedNodeIds[1] ?? (run.visitedNodeIds.length === 0 ? '선형' : '시작 노드');
+    const route = routeGroups.get(key) ?? [];
+    route.push(run);
+    routeGroups.set(key, route);
+  }
   const experience = playtestRuns.reduce<MutableExperience>(
     (total, run) => {
       for (const key of Object.keys(total) as (keyof PlaytestExperienceMetric)[]) {
@@ -392,6 +411,14 @@ function summarizeRuns(runs: readonly QaRun[]) {
       firstLimited: playtestRuns.find((run) => run.status === 'playing'),
     },
     byClassPolicy,
+    byFirstRoute: Object.fromEntries(
+      [...routeGroups].map(([route, runs]) => [route, {
+        runs: runs.length,
+        wins: runs.filter((run) => run.status === 'victory').length,
+        defeats: runs.filter((run) => run.status === 'defeat').length,
+        limited: runs.filter((run) => run.status === 'playing').length,
+      }]),
+    ),
   };
 }
 
@@ -638,6 +665,7 @@ function runQaBatch(): void {
                   {
                     majorRewardRepeatWeighting: repeatWeighting,
                     forgePolicy: 'opportunistic',
+                    firstRouteNodeId: FIRST_ROUTES[scenarioId]?.[policy],
                   },
                 );
                 allRuns.push({
@@ -678,6 +706,7 @@ function runQaBatch(): void {
                 {
                   majorRewardRepeatWeighting: 'uniform',
                   forgePolicy: 'opportunistic',
+                  firstRouteNodeId: FIRST_ROUTES[scenarioId]?.[policy],
                 },
               );
               allRuns.push({
@@ -715,6 +744,7 @@ function runQaBatch(): void {
       scenarioIds: scenarios,
       classes: CLASSES,
       policies: POLICIES,
+      firstRoutes: FIRST_ROUTES,
       evaluationSeeds: seeds.evaluation,
       holdoutSeeds: seeds.holdout,
       maxSteps,

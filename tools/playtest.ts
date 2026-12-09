@@ -26,6 +26,7 @@ export type PolicyName =
 export interface PlaytestRunOptions {
   readonly majorRewardRepeatWeighting?: 'normal' | 'uniform' | undefined;
   readonly forgePolicy?: 'skip' | 'opportunistic' | undefined;
+  readonly firstRouteNodeId?: string | undefined;
 }
 
 interface PolicyOptions extends PlaytestRunOptions {
@@ -1123,6 +1124,34 @@ export function chooseActionForPolicy(
   }
 
   // 거점(Hub)에서는 인장 4개 이상이면 마왕의 성으로, 아니면 미방문 성채 포탈 선택
+  const firstRoute =
+    obs.visitedNodeIds.length === 1 ? options.firstRouteNodeId : undefined;
+  const firstPortal = firstRoute
+    ? obs.visiblePortals.find((portal) => portal.targetNodeId === firstRoute)
+    : undefined;
+  if (firstRoute) {
+    if (firstPortal && !obs.gateSealed) {
+      if (obs.isHub || obs.portalHere?.id === firstPortal.id) {
+        const travel = session.act({
+          type: 'travel_portal',
+          portalId: firstPortal.id,
+          confirmOneWay: firstPortal.bidirectional ? undefined : true,
+        });
+        if (travel.ok) return 'acted';
+      }
+      const next = findKnownPath(obs, firstPortal.pos)?.[0];
+      const dir = next && directionBetween(obs.player.pos, next);
+      if (dir && session.act({ type: 'move', dir }).ok) return 'acted';
+    }
+    // 평가 경로의 반대편 출구를 먼저 발견해도 같은 시작 분기를 유지한다.
+    if (session.autoExplore(15).stepsTaken > 0) return 'auto_explore';
+    const frontier = findKnownExplorationPath(obs)?.[0];
+    const dir = frontier && directionBetween(obs.player.pos, frontier);
+    if (dir && session.act({ type: 'move', dir }).ok) return 'acted';
+    session.act({ type: 'wait' });
+    return 'acted';
+  }
+
   if (obs.isHub && obs.visiblePortals.length > 0) {
     const unlocked = obs.visiblePortals.filter(
       (p) =>
