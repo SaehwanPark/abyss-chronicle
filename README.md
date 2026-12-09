@@ -2,7 +2,9 @@
 
 전통적 로그라이크의 전술적 깊이와 현대적인 조작 경험, 데이터 주도형 콘텐츠를 결합하는 오픈소스 브라우저 던전 탐색 RPG.
 
-[English README](README.en.md) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md) · [콘텐츠 저작 가이드](docs/CONTENT_AUTHORING.md) · [애셋 출처](docs/ASSET_PROVENANCE.md)
+[English README](README.en.md) · [바로 플레이 (GitHub Pages)](https://saehwanpark.github.io/gulmasil/) · [릴리스](https://github.com/SaehwanPark/gulmasil/releases) · [프로젝트 제안서](docs/PROJECT_PROPOSAL.md) · [개발 지침](AGENTS.md) · [변경 이력](CHANGELOG.md) · [콘텐츠 저작 가이드](docs/CONTENT_AUTHORING.md) · [애셋 출처](docs/ASSET_PROVENANCE.md)
+
+**바로 플레이:** 별도 설치 없이 [GitHub Pages](https://saehwanpark.github.io/gulmasil/)에서 브라우저로 즉시 실행할 수 있습니다. (오프라인 정적 번들은 [Releases](https://github.com/SaehwanPark/gulmasil/releases)에서 내려받을 수 있습니다.)
 
 **현재 상태: v1.4.0 (독립 3캠페인 확장 및 비선형 코어 통합).** 검증된 DCSS 32×32 CC0 타일셋(52 PNG), 기본 3구역 12층 캠페인(`deep_campaign`) 및 단기 시나리오와 함께 독립 3대 캠페인(**황금의 심연** `golden_abyss` 20층, **잊힌 왕국** `forgotten_kingdom` 14노드 분기·합류 그래프, **마왕의 일곱 성채** `seven_citadels` 17노드 4/7인장 정복)을 해금 없이 즉시 선택·플레이할 수 있습니다. 5직업, 활 기본 사격(`T`)·광역 타겟팅, 조우 주요 보상 후보·고유 장비 효과, 던전 내 상점·탐험 기록(`combat-v2` 및 정복 단계), 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
 
