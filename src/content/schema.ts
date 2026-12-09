@@ -165,6 +165,9 @@ export const ItemDefinitionSchema = z.object({
   onKillGainMana: z.number().int().min(1).optional(),
   poisonResist: z.number().int().min(1).optional(),
   fireResist: z.number().int().min(1).optional(),
+  extraMeleeHit: z.number().int().min(1).max(2).optional(),
+  shootPierceCount: z.number().int().min(1).max(3).optional(),
+  aoeRadiusBonus: z.number().int().min(1).max(2).optional(),
   minDepth: z.number().int().min(1),
   description: z.string().min(1),
 });
@@ -180,6 +183,8 @@ export const EncounterChoiceSchema = z.object({
   inflictStatusId: z.string().min(1).optional(),
   inflictStatusDuration: z.number().int().min(1).optional(),
   grantItemIds: z.array(z.string().min(1)).optional(),
+  rewardPoolIds: z.array(z.string().min(1)).optional(),
+  rewardCount: z.number().int().min(1).max(3).default(3),
   spawnEnemyIds: z.array(z.string().min(1)).optional(),
   xpReward: z.number().int().min(0),
 });
@@ -250,6 +255,8 @@ export const ScenarioDefinitionSchema = z.object({
   bossEnemyId: z.string().min(1).optional(),
   encounterIds: z.array(z.string().min(1)),
   zones: z.array(ScenarioZoneSchema).min(1).optional(),
+  xpMultiplier: z.number().positive().max(5).optional(),
+  goldMultiplier: z.number().positive().max(5).optional(),
 });
 
 export const SkillProgressionTierSchema = z.object({
@@ -567,6 +574,15 @@ export function buildContentPack(raw: RawContentFiles): ContentPack {
           throw new ContentValidationError(
             'scenarios.yaml',
             `encounters[${i}].choices[${j}].grantItemIds`,
+            `존재하지 않는 아이템 참조입니다: "${itemId}"`,
+          );
+        }
+      }
+      for (const itemId of ch.rewardPoolIds ?? []) {
+        if (!items.has(itemId)) {
+          throw new ContentValidationError(
+            'scenarios.yaml',
+            `encounters[${i}].choices[${j}].rewardPoolIds`,
             `존재하지 않는 아이템 참조입니다: "${itemId}"`,
           );
         }

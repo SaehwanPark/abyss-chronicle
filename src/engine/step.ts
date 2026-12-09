@@ -1,5 +1,5 @@
 import type { ContentPack } from '../content/schema.ts';
-import { computeFov, hasLineOfSight, mergeExplored } from './fov.ts';
+import { computeFov, getLineCoords, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
 import { createRng, nextFloat, nextInt, pick, type RngState } from './rng.ts';
@@ -7,6 +7,7 @@ import {
   createBaseItemInstance,
   getItemSellPrice,
   rollEquipmentInstance,
+  selectMajorRewardCandidates,
 } from './loot.ts';
 import {
   applyEquipmentOnKill,
@@ -15,6 +16,8 @@ import {
   computeCombatDamage,
   computeDerivedResourceCaps,
   effectiveDefense,
+  getEffectiveSkillAoe,
+  getPlayerShootRange,
   inferSkillDelivery,
   isActorStunned,
   resolveKnockback,
@@ -146,6 +149,7 @@ function resolvePlayerEnemyKill(ctx: {
   pendingBossReward: PendingBossReward | undefined;
   content: ContentPack;
   classId: string;
+  scenarioId?: string | undefined;
   turnEvents: GameEvent[];
 }): {
   readonly player: Actor;
@@ -170,12 +174,16 @@ function resolvePlayerEnemyKill(ctx: {
     ctx.pendingBossReward,
     turnEvents,
   );
+  const scenario = ctx.scenarioId ? content.scenarios.get(ctx.scenarioId) : undefined;
+  const goldMult = scenario?.goldMultiplier ?? 1;
+  const xpMult = scenario?.xpMultiplier ?? 1;
   const enemies = ctx.enemies.filter((e) => e.hp > 0);
   let player = dead.isRespawned ? ctx.player : applyEquipmentOnKill(ctx.player);
-  player = awardGold(player, dead, turnEvents);
-  const xpAmount = dead.isRespawned
+  player = awardGold(player, dead, turnEvents, goldMult);
+  const baseXp = dead.isRespawned
     ? Math.max(1, Math.round((dead.xpValue ?? 10) * 0.35))
     : (dead.xpValue ?? 10);
+  const xpAmount = Math.max(1, Math.round(baseXp * xpMult));
   player = awardXp(player, xpAmount, turnEvents, content, classId);
   return {
     player,
@@ -283,9 +291,10 @@ function awardGold(
   player: Actor,
   dead: Actor,
   events: GameEvent[],
+  multiplier = 1,
 ): Actor {
   if (dead.isSummoned || dead.isRespawned || (dead.xpValue ?? 0) <= 0) return player;
-  const amount = Math.max(5, Math.round((dead.xpValue ?? 10) * 0.6));
+  const amount = Math.max(5, Math.round((dead.xpValue ?? 10) * 0.6 * multiplier));
   const totalGold = (player.gold ?? 0) + amount;
   events.push({ type: 'gold_gained', amount, totalGold });
   return { ...player, gold: totalGold };
@@ -1937,6 +1946,29 @@ export function stepGame(
           spawnIdx += 1;
         }
       }
+      if (choice.rewardPoolIds && choice.rewardPoolIds.length > 0 && !pendingBossReward) {
+        const rewardSelection = selectMajorRewardCandidates({
+          rng,
+          content,
+          poolIds: choice.rewardPoolIds,
+          count: choice.rewardCount ?? 3,
+          classId: state.classId,
+          idPrefix: `enc-reward-${enc.id}-${state.turn}`,
+        });
+        rng = rewardSelection.nextRng;
+        if (rewardSelection.choices.length > 0) {
+          pendingBossReward = {
+            bossId: enc.id,
+            bossName: enc.name,
+            choices: rewardSelection.choices,
+          };
+          turnEvents.push({
+            type: 'boss_reward_offered',
+            bossId: enc.id,
+            bossName: enc.name,
+          });
+        }
+      }
       if (choice.xpReward > 0) {
         player = awardXp(player, choice.xpReward, turnEvents, content, state.classId);
       }
@@ -2103,10 +2135,14 @@ export function stepGame(
           return reject('no_target', '지정한 위치에 적이 없습니다.');
         }
       }
+      const effectiveSkill = {
+        ...skillDef,
+        aoe: getEffectiveSkillAoe(skillDef.aoe, player.equippedWeapon),
+      };
       const areaRes = resolveSkillAreaAndTargets({
         map: floor.map,
         playerPos: player.pos,
-        skill: skillDef,
+        skill: effectiveSkill,
         targetPos: action.target,
         enemies,
       });
@@ -2116,10 +2152,14 @@ export function stepGame(
         skillDef.aoe.shape === 'visible_multi'
           ? enemies.filter((e) => e.hp > 0 && Boolean(state.visible[e.pos.y]?.[e.pos.x]))
           : enemies;
+      const effectiveSkill = {
+        ...skillDef,
+        aoe: getEffectiveSkillAoe(skillDef.aoe, player.equippedWeapon),
+      };
       const areaRes = resolveSkillAreaAndTargets({
         map: floor.map,
         playerPos: player.pos,
-        skill: skillDef,
+        skill: effectiveSkill,
         enemies: candidatePool,
       });
       resolvedTargetIds = areaRes.targetEnemies.map((e) => e.id);
@@ -2249,6 +2289,7 @@ export function stepGame(
           pendingBossReward,
           content,
           classId: state.classId,
+          scenarioId: state.scenarioId,
           turnEvents,
         });
         player = killRes.player;
@@ -2263,49 +2304,81 @@ export function stepGame(
     if (!check.ok) {
       return reject(check.reason, check.message);
     }
-    const target = enemies[check.enemyIndex]!;
-    const damage = computeCombatDamage({
-      attacker: player,
-      defender: target,
-      content,
-      delivery: 'ranged',
-      damageType: 'physical',
-      powerMultiplier: 1,
-    });
-    const nextHp = Math.max(0, target.hp - damage);
-    enemies[check.enemyIndex] = { ...target, hp: nextHp };
-    turnEvents.push({
-      type: 'attacked',
-      attackerId: player.id,
-      attackerName: player.name,
-      targetId: target.id,
-      targetName: target.name,
-      damage,
-      targetHpAfter: nextHp,
-      isRanged: true,
-    });
-    if (nextHp <= 0) {
-      const killRes = resolvePlayerEnemyKill({
-        dead: enemies[check.enemyIndex]!,
-        player,
-        enemies,
-        groundItems,
-        rng,
-        defeatedBossIds,
-        pendingBossReward,
+    const pierceCount = player.equippedWeapon?.shootPierceCount ?? 0;
+    const shootTargetIds: string[] = [enemies[check.enemyIndex]!.id];
+    if (pierceCount > 0) {
+      const shootRange = getPlayerShootRange(player);
+      const dx = action.target.x - player.pos.x;
+      const dy = action.target.y - player.pos.y;
+      const maxD = Math.max(Math.abs(dx), Math.abs(dy), 1);
+      const rayEnd: Coord = {
+        x: player.pos.x + Math.round((dx / maxD) * shootRange),
+        y: player.pos.y + Math.round((dy / maxD) * shootRange),
+      };
+      const line = getLineCoords(player.pos, rayEnd);
+      for (const coord of line) {
+        if (sameCoord(coord, player.pos)) continue;
+        if (chebyshevDistance(player.pos, coord) > shootRange) break;
+        const tile = floor.map.tiles[coord.y]?.[coord.x];
+        if (!tile || tile === 'wall') break;
+        const hitEnemy = enemies.find(
+          (e) => e.hp > 0 && sameCoord(e.pos, coord),
+        );
+        if (hitEnemy && !shootTargetIds.includes(hitEnemy.id)) {
+          shootTargetIds.push(hitEnemy.id);
+          if (shootTargetIds.length >= 1 + pierceCount) break;
+        }
+      }
+    }
+
+    for (const targetId of shootTargetIds) {
+      const enemyIdx = enemies.findIndex((e) => e.id === targetId && e.hp > 0);
+      if (enemyIdx === -1) continue;
+      const target = enemies[enemyIdx]!;
+      const damage = computeCombatDamage({
+        attacker: player,
+        defender: target,
         content,
-        classId: state.classId,
-        turnEvents,
+        delivery: 'ranged',
+        damageType: 'physical',
+        powerMultiplier: 1,
       });
-      player = killRes.player;
-      enemies = killRes.enemies;
-      rng = killRes.rng;
-      defeatedBossIds = killRes.defeatedBossIds;
-      pendingBossReward = killRes.pendingBossReward;
-    } else {
-      const hitRes = applyEquippedWeaponOnHit(player, enemies[check.enemyIndex]!, rng, turnEvents);
-      enemies[check.enemyIndex] = hitRes.target;
-      rng = hitRes.rng;
+      const nextHp = Math.max(0, target.hp - damage);
+      enemies[enemyIdx] = { ...target, hp: nextHp };
+      turnEvents.push({
+        type: 'attacked',
+        attackerId: player.id,
+        attackerName: player.name,
+        targetId: target.id,
+        targetName: target.name,
+        damage,
+        targetHpAfter: nextHp,
+        isRanged: true,
+      });
+      if (nextHp <= 0) {
+        const killRes = resolvePlayerEnemyKill({
+          dead: enemies[enemyIdx]!,
+          player,
+          enemies,
+          groundItems,
+          rng,
+          defeatedBossIds,
+          pendingBossReward,
+          content,
+          classId: state.classId,
+          scenarioId: state.scenarioId,
+          turnEvents,
+        });
+        player = killRes.player;
+        enemies = killRes.enemies;
+        rng = killRes.rng;
+        defeatedBossIds = killRes.defeatedBossIds;
+        pendingBossReward = killRes.pendingBossReward;
+      } else {
+        const hitRes = applyEquippedWeaponOnHit(player, enemies[enemyIdx]!, rng, turnEvents);
+        enemies[enemyIdx] = hitRes.target;
+        rng = hitRes.rng;
+      }
     }
   } else if (action.type === 'move') {
     const dest = offsetCoord(player.pos, action.dir);
@@ -2346,6 +2419,7 @@ export function stepGame(
           pendingBossReward,
           content,
           classId: state.classId,
+          scenarioId: state.scenarioId,
           turnEvents,
         });
         player = killRes.player;
@@ -2357,6 +2431,55 @@ export function stepGame(
         const hitRes = applyEquippedWeaponOnHit(player, enemies[targetIndex]!, rng, turnEvents);
         enemies[targetIndex] = hitRes.target;
         rng = hitRes.rng;
+
+        // 고유 무기 근접 부가 타격 (재귀 금지, 추가 비용/턴 없음, 처치 시 즉시 중단)
+        const extraHits = player.equippedWeapon?.extraMeleeHit ?? 0;
+        for (let h = 0; h < extraHits; h += 1) {
+          const curIdx = enemies.findIndex((e) => e.id === target.id && e.hp > 0);
+          if (curIdx === -1) break;
+          const curTarget = enemies[curIdx]!;
+          const bonusDamage = computeDamage(player, curTarget, content);
+          const bonusNextHp = Math.max(0, curTarget.hp - bonusDamage);
+          enemies[curIdx] = { ...curTarget, hp: bonusNextHp };
+          turnEvents.push({
+            type: 'attacked',
+            attackerId: player.id,
+            attackerName: player.name,
+            targetId: curTarget.id,
+            targetName: curTarget.name,
+            damage: bonusDamage,
+            targetHpAfter: bonusNextHp,
+          });
+          if (bonusNextHp <= 0) {
+            const killRes = resolvePlayerEnemyKill({
+              dead: enemies[curIdx]!,
+              player,
+              enemies,
+              groundItems,
+              rng,
+              defeatedBossIds,
+              pendingBossReward,
+              content,
+              classId: state.classId,
+              scenarioId: state.scenarioId,
+              turnEvents,
+            });
+            player = killRes.player;
+            enemies = killRes.enemies;
+            rng = killRes.rng;
+            defeatedBossIds = killRes.defeatedBossIds;
+            pendingBossReward = killRes.pendingBossReward;
+            break;
+          }
+          const bonusHitRes = applyEquippedWeaponOnHit(
+            player,
+            enemies[curIdx]!,
+            rng,
+            turnEvents,
+          );
+          enemies[curIdx] = bonusHitRes.target;
+          rng = bonusHitRes.rng;
+        }
       }
     } else {
       const from = player.pos;
