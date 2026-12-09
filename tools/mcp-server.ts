@@ -24,6 +24,10 @@ function compactObservation(session: GameSession) {
     deathCause: obs.deathCause,
     observedBoss: obs.observedBoss,
     runSummary: obs.runSummary,
+    equipmentPreviews: obs.equipmentPreviews,
+    visibleShop: obs.visibleShop,
+    shopHere: obs.shopHere,
+    pendingBossReward: obs.pendingBossReward,
     mapSize: { width: obs.mapWidth, height: obs.mapHeight },
     player: {
       ...obs.player,

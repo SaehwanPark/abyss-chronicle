@@ -10,6 +10,7 @@ import type {
   DamageType,
   DeathCause,
   DungeonMap,
+  EquipmentItemInstance,
   FloorState,
   GameEvent,
   ItemInstance,
@@ -20,6 +21,12 @@ import type {
 import { chebyshevDistance, DIRECTIONS, inBounds, offsetCoord, sameCoord } from './types.ts';
 
 export const DEFAULT_BOW_RANGE = 5;
+
+export function isEquipmentItemInstance(
+  item: ItemInstance,
+): item is EquipmentItemInstance {
+  return item.kind === 'weapon' || item.kind === 'armor';
+}
 
 export function effectiveStats(actor: Actor): ActorStats {
   const base = actor.stats ?? { str: 0, dex: 0, int: 0 };
@@ -148,6 +155,30 @@ export function computeDerivedResourceCaps(actor: Actor): {
       0,
       baseMana + (actor.stats ? Math.floor(stats.int / 2) : 0) + equipMana,
     ),
+  };
+}
+
+/**
+ * Returns the player state immediately after a legal equipment swap.
+ * Resource caps are recalculated from base values, and current resources only clamp down.
+ */
+export function equipEquipmentOnActor(
+  actor: Actor,
+  item: EquipmentItemInstance,
+): Actor {
+  const withEquipment =
+    item.kind === 'weapon'
+      ? { ...actor, equippedWeapon: item }
+      : { ...actor, equippedArmor: item };
+  const caps = computeDerivedResourceCaps(withEquipment);
+  return {
+    ...withEquipment,
+    maxHp: caps.maxHp,
+    hp: Math.min(actor.hp, caps.maxHp),
+    maxMana: caps.maxMana,
+    mana: Math.min(actor.mana, caps.maxMana),
+    maxStamina: caps.maxStamina,
+    stamina: Math.min(actor.stamina, caps.maxStamina),
   };
 }
 

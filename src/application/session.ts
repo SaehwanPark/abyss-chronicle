@@ -28,8 +28,10 @@ import {
   getPlayerShootRange,
   hasLineOfSight,
   inBounds,
+  isEquipmentItemInstance,
   MAX_INVENTORY_SIZE,
   offsetCoord,
+  previewEquipmentChange,
   resolveSkillAreaAndTargets,
   sameCoord,
   serializeSave,
@@ -40,6 +42,8 @@ import {
   type BiomeKind,
   type Coord,
   type DeathCause,
+  type EquipmentChangePreview,
+  type EquipmentItemInstance,
   type FloorEncounter,
   type FloorPortal,
   type FloorShop,
@@ -153,6 +157,7 @@ export interface PlayerObservation {
   readonly visible: readonly (readonly boolean[])[];
   readonly player: Actor;
   readonly stats: ActorStats;
+  readonly equipmentPreviews: readonly EquipmentChangePreview[];
   readonly effectiveAttack: number;
   readonly effectiveMeleePower: number;
   readonly effectiveRangedPower: number;
@@ -438,6 +443,22 @@ export function projectObservation(
   const canSwapSkills =
     state.status === 'playing' && visibleEnemies.length === 0;
 
+  const equipmentCandidates: ItemInstance[] = [
+    ...state.player.inventory,
+    ...visibleGroundItems.map((ground) => ground.item),
+    ...(visibleShop?.stock.filter((entry) => !entry.sold).map((entry) => entry.item) ?? []),
+    ...(state.pendingBossReward?.choices ?? []),
+  ];
+  const uniqueEquipmentCandidates = new Map<string, EquipmentItemInstance>();
+  for (const item of equipmentCandidates) {
+    if (isEquipmentItemInstance(item)) {
+      uniqueEquipmentCandidates.set(item.id, item);
+    }
+  }
+  const equipmentPreviews = [...uniqueEquipmentCandidates.values()].map((item) =>
+    previewEquipmentChange(state.player, item, content),
+  );
+
   if (state.status === 'playing') {
     for (const dir of DIRECTIONS) {
       const dest = offsetCoord(state.player.pos, dir);
@@ -690,6 +711,7 @@ export function projectObservation(
     visible: state.visible,
     player: state.player,
     stats: effectiveStats(state.player),
+    equipmentPreviews,
     effectiveAttack: effectiveAttack(state.player),
     effectiveMeleePower: effectiveMeleePower(state.player),
     effectiveRangedPower: effectiveRangedPower(state.player),

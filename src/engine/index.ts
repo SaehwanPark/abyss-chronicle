@@ -1,5 +1,13 @@
 export { computeFov, getLineCoords, hasLineOfSight, mergeExplored } from './fov.ts';
 export {
+  previewEquipmentChange,
+  type EquipmentChangePreview,
+  type EquipmentEffectChange,
+  type EquipmentEffectSummary,
+  type EquipmentPreviewSnapshot,
+  type EquipmentSkillPreview,
+} from './equipmentPreview.ts';
+export {
   compareEquipment,
   createBaseItemInstance,
   getItemBuyPrice,
@@ -62,10 +70,12 @@ export {
   effectiveRangedPower,
   effectiveSpellPower,
   effectiveStats,
+  equipEquipmentOnActor,
   getActorTier,
   getEffectiveSkillAoe,
   getPlayerShootRange,
   inferSkillDelivery,
+  isEquipmentItemInstance,
   isActorStunned,
   resolveKnockback,
   resolveSkillAreaAndTargets,
@@ -108,6 +118,7 @@ export {
   type GameStepResult,
   type GroundItem,
   type ItemInstance,
+  type EquipmentItemInstance,
   type ItemKind,
   type ItemRarity,
   type ObservedBossSnapshot,

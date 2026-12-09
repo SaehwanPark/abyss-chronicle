@@ -7,7 +7,6 @@ import { getNodeContentPack } from '../src/content/nodePack.ts';
 import type { ContentPack } from '../src/content/schema.ts';
 import {
   chebyshevDistance,
-  compareEquipment,
   directionBetween,
   DIRECTIONS,
   formatDeathCause,
@@ -68,27 +67,26 @@ function scoreEquipmentUpgrade(
   candidate: NonNullable<PlayerObservation['player']['equippedWeapon']>,
   obs: PlayerObservation,
 ): number {
-  const equipped =
-    candidate.kind === 'weapon'
-      ? obs.player.equippedWeapon
-      : obs.player.equippedArmor;
-  const cmp = compareEquipment(candidate, equipped);
   if (obs.classId === 'ranger') {
     if (candidate.kind === 'weapon' && candidate.weaponType !== 'bow') return -999;
+    const preview = obs.equipmentPreviews.find((item) => item.itemId === candidate.id);
+    if (!preview) return -999;
     return (
-      cmp.rangedPowerDiff * 10 +
-      cmp.defenseDiff * 3 +
-      cmp.maxStaminaDiff * 2 +
-      cmp.maxHpDiff
+      (preview.after.rangedPower - preview.before.rangedPower) * 10 +
+      (preview.after.defense - preview.before.defense) * 3 +
+      (preview.after.maxStamina - preview.before.maxStamina) * 2 +
+      (preview.after.maxHp - preview.before.maxHp)
     );
   }
   if (obs.classId === 'pyromancer') {
     if (candidate.kind === 'weapon' && candidate.weaponType !== 'staff') return -999;
+    const preview = obs.equipmentPreviews.find((item) => item.itemId === candidate.id);
+    if (!preview) return -999;
     return (
-      cmp.spellPowerDiff * 10 +
-      cmp.maxManaDiff * 2 +
-      cmp.defenseDiff * 3 +
-      cmp.maxHpDiff
+      (preview.after.spellPower - preview.before.spellPower) * 10 +
+      (preview.after.maxMana - preview.before.maxMana) * 2 +
+      (preview.after.defense - preview.before.defense) * 3 +
+      (preview.after.maxHp - preview.before.maxHp)
     );
   }
   if (
@@ -97,11 +95,14 @@ function scoreEquipmentUpgrade(
   ) {
     return -999;
   }
+  const preview = obs.equipmentPreviews.find((item) => item.itemId === candidate.id);
+  if (!preview) return -999;
   return (
-    cmp.meleePowerDiff * 10 +
-    cmp.defenseDiff * 5 +
-    cmp.maxHpDiff * 2 +
-    cmp.spellPowerDiff * (obs.classId === 'paladin' ? 2 : 0)
+    (preview.after.meleePower - preview.before.meleePower) * 10 +
+    (preview.after.defense - preview.before.defense) * 5 +
+    (preview.after.maxHp - preview.before.maxHp) * 2 +
+    (preview.after.spellPower - preview.before.spellPower) *
+      (obs.classId === 'paladin' ? 2 : 0)
   );
 }
 

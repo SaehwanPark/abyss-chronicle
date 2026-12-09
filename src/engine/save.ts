@@ -38,6 +38,9 @@ const ItemInstanceSchema = z.object({
   onKillGainMana: z.number().optional(),
   poisonResist: z.number().optional(),
   fireResist: z.number().optional(),
+  extraMeleeHit: z.number().optional(),
+  shootPierceCount: z.number().optional(),
+  aoeRadiusBonus: z.number().optional(),
   description: z.string(),
 });
 

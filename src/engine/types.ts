@@ -105,6 +105,11 @@ export interface ItemInstance {
   readonly description: string;
 }
 
+/** A weapon or armor instance that can replace one currently equipped slot. */
+export type EquipmentItemInstance = ItemInstance & {
+  readonly kind: 'weapon' | 'armor';
+};
+
 /** 바닥에 놓인 아이템 */
 export interface GroundItem {
   readonly item: ItemInstance;
