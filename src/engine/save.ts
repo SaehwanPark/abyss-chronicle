@@ -203,6 +203,23 @@ const FloorEncounterSchema = z.object({
   description: z.string(),
   pos: CoordSchema,
   resolved: z.boolean(),
+  riskHint: z.string().optional(),
+  rewardCategory: z.string().optional(),
+});
+
+const FloorPortalSchema = z.object({
+  id: z.string(),
+  edgeId: z.string(),
+  label: z.string(),
+  pos: CoordSchema,
+  targetNodeId: z.string(),
+  bidirectional: z.boolean(),
+  oneWayWarning: z.string().optional(),
+  requiredSealCount: z.number().int().optional(),
+  requiredBossIds: z.array(z.string()).optional(),
+  themeHint: z.string().optional(),
+  riskHint: z.string().optional(),
+  rewardHint: z.string().optional(),
 });
 
 const ShopStockEntrySchema = z.object({
@@ -223,6 +240,12 @@ const FloorStateSchema = z.object({
   biome: z.enum(['crypt', 'fungal_cavern', 'obsidian_sanctum']),
   zoneId: z.string().optional(),
   zoneName: z.string().optional(),
+  nodeId: z.string().optional(),
+  isHub: z.boolean().optional(),
+  grantsSealId: z.string().optional(),
+  citadelId: z.string().optional(),
+  citadelStage: z.number().int().min(1).optional(),
+  portals: z.array(FloorPortalSchema).optional(),
   gateBossId: z.string().optional(),
   initialEnemyBudget: z.number().int().min(0).optional(),
   respawnEnabled: z.boolean().optional(),
@@ -274,6 +297,10 @@ const SaveStateSchema = z.object({
   currentFloor: z.number().int().min(1),
   maxFloorReached: z.number().int().min(1),
   defeatedBossIds: z.array(z.string()),
+  collectedSeals: z.array(z.string()).optional(),
+  citadelStages: z.record(z.string(), z.number().int().min(1)).optional(),
+  visitedNodeIds: z.array(z.string()).optional(),
+  enhancedFinalChallenge: z.boolean().optional(),
   deathCause: DeathCauseSchema.optional(),
   observedBoss: ObservedBossSchema.optional(),
   unlimitedInventory: z.boolean().optional(),

@@ -52,6 +52,9 @@ export interface RunRecord {
   readonly finalSkills: readonly SkillSummary[];
   readonly recentEvents: readonly GameEvent[];
   readonly milestones: readonly string[];
+  readonly collectedSealsCount?: number | undefined;
+  readonly visitedNodesCount?: number | undefined;
+  readonly conquestTier?: 'normal' | 'full_conquest' | 'enhanced_conquest' | undefined;
 }
 
 export interface RunHistoryStore {
@@ -165,6 +168,9 @@ const RunRecordSchema = z.object({
   finalSkills: z.array(z.object({ id: z.string(), name: z.string() })),
   recentEvents: z.array(z.record(z.string(), z.unknown())),
   milestones: z.array(z.string()),
+  collectedSealsCount: z.number().int().min(0).optional(),
+  visitedNodesCount: z.number().int().min(1).optional(),
+  conquestTier: z.enum(['normal', 'full_conquest', 'enhanced_conquest']).optional(),
 });
 
 const RunHistoryStoreSchema = z.object({
@@ -263,6 +269,20 @@ export function buildRunRecord(
     name: content.skills.get(id)?.name ?? id,
   }));
 
+  const sealCount = state.collectedSeals?.length ?? 0;
+  const totalSealNodes =
+    content.scenarios
+      .get(state.scenarioId)
+      ?.graph?.nodes.filter((n) => Boolean(n.grantsSealId)).length ?? 0;
+  const conquestTier =
+    state.status !== 'victory'
+      ? undefined
+      : state.enhancedFinalChallenge
+        ? 'enhanced_conquest'
+        : totalSealNodes > 0 && sealCount >= totalSealNodes
+          ? 'full_conquest'
+          : 'normal';
+
   return {
     schemaVersion: HISTORY_SCHEMA_VERSION,
     runId: state.runId,
@@ -289,6 +309,9 @@ export function buildRunRecord(
     finalSkills,
     recentEvents: state.eventLog.slice(-15),
     milestones: extractMilestones(state),
+    collectedSealsCount: state.collectedSeals ? sealCount : undefined,
+    visitedNodesCount: state.visitedNodeIds?.length,
+    conquestTier,
   };
 }
 

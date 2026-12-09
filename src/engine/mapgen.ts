@@ -145,6 +145,8 @@ export interface FloorGenProfile {
   readonly zoneId?: string | undefined;
   readonly encounterBudget?: number | undefined;
   readonly encounterCounts?: ReadonlyMap<string, number> | undefined;
+  readonly isGraphNode?: boolean | undefined;
+  readonly isExitNode?: boolean | undefined;
 }
 
 export class MapGenerationError extends Error {
@@ -196,6 +198,7 @@ export function generateFloor(
       candidate,
       placeRelic,
       bossEnemyId,
+      Boolean(profile?.isGraphNode),
     );
     if (!validationError) {
       return candidate;
@@ -211,13 +214,21 @@ function validateGeneratedFloor(
   floor: GeneratedFloor,
   placeRelic: boolean,
   bossEnemyId?: string,
+  isGraphNode = false,
 ): string | null {
   const reachable = computeReachableDistances(
     floor.map.tiles,
     floor.map.startPos,
   );
   const exitTarget = floor.map.stairsDownPos ?? floor.map.exitPos;
-  if (!exitTarget || !reachable.has(`${exitTarget.x},${exitTarget.y}`)) {
+  if (isGraphNode) {
+    if (floor.map.exitPos && !reachable.has(`${floor.map.exitPos.x},${floor.map.exitPos.y}`)) {
+      return '시작 지점에서 탈출 계단까지 도달할 수 없습니다.';
+    }
+    if (reachable.size < 4) {
+      return '그래프 노드에 유효한 이동 가능 공간이 부족합니다.';
+    }
+  } else if (!exitTarget || !reachable.has(`${exitTarget.x},${exitTarget.y}`)) {
     return '시작 지점에서 다음 층/탈출 계단까지 도달할 수 없습니다.';
   }
   if (
@@ -326,7 +337,7 @@ function generateFloorAttempt(
   const startPos = startRoom.center;
 
   let stairsUpPos: Coord | undefined;
-  if (depth > 1) {
+  if (!profile?.isGraphNode && depth > 1) {
     stairsUpPos = startPos;
     const startRow = tiles[startPos.y];
     if (startRow) {
@@ -347,7 +358,14 @@ function generateFloorAttempt(
   let stairsDownPos: Coord | undefined;
   let exitPos: Coord | undefined;
   const targetRow = tiles[targetPos.y];
-  if (depth < totalFloors) {
+  if (profile?.isGraphNode) {
+    if (profile.isExitNode) {
+      exitPos = targetPos;
+      if (targetRow) {
+        targetRow[targetPos.x] = 'stairs_exit';
+      }
+    }
+  } else if (depth < totalFloors) {
     stairsDownPos = targetPos;
     if (targetRow) {
       targetRow[targetPos.x] = 'stairs_down';
