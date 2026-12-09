@@ -367,6 +367,29 @@ button.highlight-btn {
   max-width: 980px;
 }
 
+.forge-modal {
+  max-width: 1100px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.forge-offers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.forge-offers > section {
+  min-width: 0;
+}
+
+.forge-offers .modal-item-list {
+  max-height: none;
+  overflow: visible;
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -930,8 +953,17 @@ button.highlight-btn {
   }
 
   .inventory-modal,
-  .shop-modal {
+  .shop-modal,
+  .forge-modal {
     padding: 12px;
+  }
+
+  .forge-modal {
+    max-height: calc(100vh - 16px);
+  }
+
+  .forge-offers {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .shop-modal .morgue-grid {

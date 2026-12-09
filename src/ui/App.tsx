@@ -158,6 +158,7 @@ export function App() {
   const wasHelpOpenRef = useRef(false);
   const inventoryButtonRef = useRef<HTMLButtonElement | null>(null);
   const shopButtonRef = useRef<HTMLButtonElement | null>(null);
+  const forgeButtonRef = useRef<HTMLButtonElement | null>(null);
   const bossRewardButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousModeKindRef = useRef<InteractionMode['kind']>(mode.kind);
   const knownEntityKeysRef = useRef<Set<string>>(new Set());
@@ -308,6 +309,8 @@ export function App() {
       inventoryButtonRef.current?.focus();
     } else if (previousModeKind === 'shop' && mode.kind !== 'shop') {
       shopButtonRef.current?.focus();
+    } else if (previousModeKind === 'forge' && mode.kind !== 'forge') {
+      forgeButtonRef.current?.focus();
     } else if (previousModeKind === 'boss_reward' && mode.kind !== 'boss_reward') {
       (bossRewardButtonRef.current ?? inventoryButtonRef.current)?.focus();
     }
@@ -1500,6 +1503,7 @@ export function App() {
               )}
               {observation.forgeHere && (
                 <button
+                  ref={forgeButtonRef}
                   type="button"
                   className="highlight-btn"
                   disabled={observation.status !== 'playing'}
