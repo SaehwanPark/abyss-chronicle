@@ -22,6 +22,7 @@ export type InteractionMode =
   | { readonly kind: 'level_map'; readonly cursor: Coord }
   | { readonly kind: 'inventory'; readonly selectedItemId?: string | undefined }
   | { readonly kind: 'encounter'; readonly selectedChoiceId?: string | undefined }
+  | { readonly kind: 'portal'; readonly selectedPortalId?: string | undefined }
   | { readonly kind: 'character' }
   | { readonly kind: 'skills' }
   | { readonly kind: 'boss_reward' }
@@ -288,6 +289,29 @@ export function resolveKeyIntent(
 
   if (mode.kind === 'encounter') {
     if (!event.repeat && (event.code === 'Escape' || event.code === 'KeyF')) {
+      return { kind: 'cancel' };
+    }
+    if (!event.repeat && event.key === '?') {
+      return { kind: 'open_help' };
+    }
+    if (event.code === 'ArrowUp' || event.code === 'KeyK') {
+      return { kind: 'modal_nav', delta: -1 };
+    }
+    if (event.code === 'ArrowDown' || event.code === 'KeyJ') {
+      return { kind: 'modal_nav', delta: 1 };
+    }
+    if (!event.repeat && /^(Digit|Numpad)[1-9]$/.test(event.code)) {
+      const idx = Number(event.code.slice(-1)) - 1;
+      return { kind: 'modal_confirm_index', index: idx };
+    }
+    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+      return { kind: 'modal_confirm' };
+    }
+    return { kind: 'none' };
+  }
+
+  if (mode.kind === 'portal') {
+    if (!event.repeat && event.code === 'Escape') {
       return { kind: 'cancel' };
     }
     if (!event.repeat && event.key === '?') {
