@@ -348,6 +348,7 @@ describe('코어 C2: 주요 보상·고유 장비 효과·장기 성장 계약 (
     const itemsDoc = parse(raw.itemsYaml) as {
       version: number;
       items: Array<Record<string, unknown>>;
+      affixes: Array<Record<string, unknown>>;
     };
     const uniqueItems = [
       {
@@ -391,6 +392,7 @@ describe('코어 C2: 주요 보상·고유 장비 효과·장기 성장 계약 (
       itemsYaml: stringify({
         version: itemsDoc.version,
         items: [...itemsDoc.items, ...uniqueItems],
+        affixes: itemsDoc.affixes,
       }),
     });
 

@@ -1153,18 +1153,21 @@ encounters:
     weight: 3
     maxOccurrences: 2
     roomRole: any
-    rewardCategory: "무상 무기/방어구 후보"
+    rewardCategory: "초기 단계별 장비 후보"
     choices:
       - id: open_lucky_vault
         label: "금고를 연다 (0 비용, 3후보 중 1선택)"
         hpCost: 0
         staminaCost: 0
-        rewardPoolIds:
-          - iron_sword
-          - hunting_bow
-          - apprentice_staff
-          - rusty_dagger
-          - chain_mail
+        majorRewardOptions:
+          - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+          - { itemId: short_sword, rarity: magic, minStage: 1 }
+          - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+          - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+          - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+          - { itemId: leather_armor, rarity: magic, minStage: 1 }
+          - { itemId: iron_sword, rarity: rare, minStage: 2 }
+          - { itemId: oak_staff, rarity: rare, minStage: 2 }
         rewardCount: 3
         xpReward: 15
       - id: ignore
@@ -1180,19 +1183,22 @@ encounters:
     weight: 2.5
     maxOccurrences: 3
     roomRole: open
-    rewardCategory: "희귀/고유 장비 후보"
+    rewardCategory: "단계별 희귀 장비 후보"
     choices:
       - id: choose_twin_chest
         label: "보물함을 연다 (3후보 중 1선택)"
         hpCost: 0
         staminaCost: 0
-        rewardPoolIds:
-          - composite_bow
-          - oak_staff
-          - battle_axe
-          - ga_merchant_cloak
-          - ga_mana_cycle_staff
-          - ga_midas_dagger
+        majorRewardOptions:
+          - { itemId: composite_bow, rarity: rare, minStage: 4 }
+          - { itemId: battle_axe, rarity: rare, minStage: 5 }
+          - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+          - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+          - { itemId: plate_armor, rarity: rare, minStage: 5 }
+          - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+          - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+          - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+          - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
         rewardCount: 3
         xpReward: 25
       - id: ignore
@@ -1203,27 +1209,32 @@ encounters:
 
   - id: ga_greed_altar
     name: "탐욕의 제단"
-    description: "황금 제단을 깨우면 수호자 무리가 나타나지만, 격파 시 강력한 고유 장비 후보를 얻습니다."
+    description: "황금 제단을 깨우면 수호자 무리가 나타납니다. 격파하면 단계별 희귀 장비와 마력 순환 지팡이를 포함한 고유 장비 후보를 얻습니다."
     floorRange: [6, 18]
     weight: 1.5
     maxOccurrences: 2
     roomRole: alcove
     riskHint: "약탈자·수호자 2체 출현"
-    rewardCategory: "고유 장비 후보"
+    rewardCategory: "위험 조우 단계별 희귀·고유 장비 후보"
     choices:
       - id: challenge_greed
-        label: "제단을 깨운다 (수호자 2체 출현, 고유 장비 후보 선택)"
+        label: "제단을 깨운다 (수호자 2체 출현, 희귀·고유 장비 후보 선택)"
         hpCost: 0
         staminaCost: 0
         spawnEnemyIds:
           - ga_gold_raider
           - ga_vault_sentry
-        rewardPoolIds:
-          - ga_giant_axe
-          - ga_storm_longbow
-          - ga_sun_staff
-          - ga_immortal_plate
-          - ga_arcane_vestment
+        majorRewardOptions:
+          - { itemId: ga_mana_cycle_staff, rarity: unique, minStage: 6 }
+          - { itemId: composite_bow, rarity: rare, minStage: 4 }
+          - { itemId: battle_axe, rarity: rare, minStage: 5 }
+          - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+          - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+          - { itemId: plate_armor, rarity: rare, minStage: 5 }
+          - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+          - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+          - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+          - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
         rewardCount: 3
         xpReward: 40
       - id: ignore
@@ -1240,21 +1251,23 @@ encounters:
     maxOccurrences: 2
     roomRole: side
     riskHint: "화상 3턴 + 수호자 1체"
-    rewardCategory: "최상급 고유 장비"
+    rewardCategory: "후반 희귀 장비 후보"
     choices:
       - id: claim_cursed_royal
-        label: "봉인을 푼다 (화상 3턴, 금고 파수병 출현, 고유 장비 후보)"
+        label: "봉인을 푼다 (화상 3턴, 금고 파수병 출현, 후반 희귀 장비 후보)"
         hpCost: 0
         staminaCost: 0
         inflictStatusId: burning
         inflictStatusDuration: 3
         spawnEnemyIds:
           - ga_vault_sentry
-        rewardPoolIds:
-          - ga_sun_staff
-          - ga_storm_longbow
-          - ga_giant_axe
-          - ga_immortal_plate
+        majorRewardOptions:
+          - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+          - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+          - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+          - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
+          - { itemId: battle_axe, rarity: rare, minStage: 5 }
+          - { itemId: scholar_robe, rarity: rare, minStage: 5 }
         rewardCount: 3
         xpReward: 50
       - id: ignore
@@ -1294,19 +1307,25 @@ encounters:
     maxOccurrences: 1
     roomRole: alcove
     riskHint: "왕의 사냥개 출현 (후퇴 가능)"
-    rewardCategory: "왕실 고유 장비 후보"
+    rewardCategory: "추적 보상 단계별 희귀·고유 장비"
     choices:
       - id: confront_hound
-        label: "흔적을 추적한다 (왕의 사냥개 출현, 고유 장비 후보)"
+        label: "흔적을 추적한다 (왕의 사냥개 출현, 희귀·고유 장비 후보)"
         hpCost: 0
         staminaCost: 0
         spawnEnemyIds:
           - fk_kings_hound_beast
-        rewardPoolIds:
-          - fk_royal_greatsword
-          - fk_silver_longbow
-          - fk_cathedral_scepter
-          - fk_garden_cloak
+        majorRewardOptions:
+          - { itemId: fk_royal_greatsword, rarity: unique, minStage: 2 }
+          - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+          - { itemId: short_sword, rarity: rare, minStage: 1 }
+          - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+          - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+          - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+          - { itemId: leather_armor, rarity: common, minStage: 1 }
+          - { itemId: iron_sword, rarity: rare, minStage: 2 }
+          - { itemId: oak_staff, rarity: rare, minStage: 2 }
+          - { itemId: chain_mail, rarity: rare, minStage: 2 }
         rewardCount: 3
         xpReward: 40
       - id: ignore
@@ -1322,19 +1341,31 @@ encounters:
     weight: 2
     maxOccurrences: 2
     roomRole: any
-    rewardCategory: "직업 적합 무기/갑옷"
+    rewardCategory: "진행 단계별 마법·희귀 장비"
     choices:
       - id: search_armory
         label: "무기고를 수색한다 (3후보 중 1선택)"
         hpCost: 0
         staminaCost: 0
-        rewardPoolIds:
-          - iron_sword
-          - hunting_bow
-          - apprentice_staff
-          - chain_mail
-          - composite_bow
-          - oak_staff
+        majorRewardOptions:
+          - { itemId: rusty_dagger, rarity: magic, minStage: 1 }
+          - { itemId: short_sword, rarity: magic, minStage: 1 }
+          - { itemId: hunting_bow, rarity: magic, minStage: 1 }
+          - { itemId: apprentice_staff, rarity: magic, minStage: 1 }
+          - { itemId: apprentice_robe, rarity: magic, minStage: 1 }
+          - { itemId: leather_armor, rarity: magic, minStage: 1 }
+          - { itemId: iron_sword, rarity: rare, minStage: 2 }
+          - { itemId: oak_staff, rarity: rare, minStage: 2 }
+          - { itemId: chain_mail, rarity: rare, minStage: 2 }
+          - { itemId: steel_spear, rarity: rare, minStage: 4 }
+          - { itemId: composite_bow, rarity: rare, minStage: 4 }
+          - { itemId: battle_axe, rarity: rare, minStage: 5 }
+          - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+          - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+          - { itemId: plate_armor, rarity: rare, minStage: 5 }
+          - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+          - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+          - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
         rewardCount: 3
         xpReward: 15
       - id: ignore
@@ -1373,17 +1404,20 @@ encounters:
     zoneIds: [fk_sunken_temple]
     weight: 3
     maxOccurrences: 1
-    rewardCategory: "고유 장비 후보"
+    rewardCategory: "깊은 단계 희귀 장비 후보"
     choices:
       - id: claim_temple
         label: "유물을 회수한다 (3후보 중 1선택)"
         hpCost: 0
         staminaCost: 0
-        rewardPoolIds:
-          - fk_cathedral_scepter
-          - fk_garden_cloak
-          - fk_silver_longbow
-          - fk_royal_guard_mail
+        majorRewardOptions:
+          - { itemId: battle_axe, rarity: rare, minStage: 5 }
+          - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+          - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+          - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+          - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+          - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+          - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
         rewardCount: 3
         xpReward: 35
       - id: ignore
@@ -1394,22 +1428,26 @@ encounters:
 
   - id: fk_secret_vault_chest
     name: "왕국 비밀 금고"
-    description: "왕실 수호자들만이 알던 비밀 금고입니다."
+    description: "정예 수호병이 지키는 왕실 비밀 금고입니다. 왕실 근위 갑옷을 포함한 단계별 장비 후보가 들어 있습니다."
     floorRange: [1, 20]
     zoneIds: [fk_secret_vault]
     weight: 3
     maxOccurrences: 1
-    rewardCategory: "왕실 고유 장비"
+    rewardCategory: "왕실 고유·희귀 장비 후보"
     choices:
       - id: open_secret_vault
         label: "금고를 연다 (3후보 중 1선택)"
         hpCost: 0
         staminaCost: 0
-        rewardPoolIds:
-          - fk_royal_greatsword
-          - fk_royal_guard_mail
-          - fk_kings_vestment
-          - fk_silver_longbow
+        majorRewardOptions:
+          - { itemId: fk_royal_guard_mail, rarity: unique, minStage: 8 }
+          - { itemId: battle_axe, rarity: rare, minStage: 5 }
+          - { itemId: scholar_robe, rarity: rare, minStage: 5 }
+          - { itemId: ranger_cloak, rarity: rare, minStage: 5 }
+          - { itemId: crimson_staff, rarity: rare, minStage: 6 }
+          - { itemId: heavy_crossbow, rarity: rare, minStage: 7 }
+          - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
+          - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
         rewardCount: 3
         xpReward: 40
       - id: ignore
