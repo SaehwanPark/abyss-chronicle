@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { GameEventSchema } from './events.ts';
+import { DeathCauseSchema, ObservedBossSchema } from './stateSchemas.ts';
 import type { ContentPack } from '../content/schema.ts';
 import type {
   DeathCause,
@@ -67,67 +69,6 @@ export interface RankingOptions {
   readonly fixedBossOrder?: boolean | undefined;
 }
 
-const StatusSourceSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('actor'),
-    actorId: z.string(),
-    actorName: z.string(),
-  }),
-  z.object({
-    kind: z.literal('terrain'),
-    terrain: z.enum(['fire_trap', 'poison_cloud', 'spike_trap']),
-  }),
-  z.object({
-    kind: z.literal('encounter'),
-    encounterId: z.string(),
-    encounterName: z.string(),
-    choiceId: z.string(),
-    choiceLabel: z.string(),
-  }),
-  z.object({
-    kind: z.literal('skill'),
-    skillId: z.string(),
-    skillName: z.string(),
-  }),
-  z.object({ kind: z.literal('unknown') }),
-]);
-
-const DeathCauseSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('direct_attack'),
-    attackerId: z.string(),
-    attackerName: z.string(),
-    isRanged: z.boolean(),
-    damage: z.number().int(),
-  }),
-  z.object({
-    kind: z.literal('status_effect'),
-    statusId: z.string(),
-    statusName: z.string(),
-    damage: z.number().int(),
-    source: StatusSourceSchema,
-  }),
-  z.object({
-    kind: z.literal('terrain'),
-    terrain: z.enum(['fire_trap', 'poison_cloud', 'spike_trap']),
-    damage: z.number().int(),
-  }),
-  z.object({
-    kind: z.literal('encounter'),
-    encounterId: z.string(),
-    encounterName: z.string(),
-    choiceId: z.string(),
-    choiceLabel: z.string(),
-    damage: z.number().int(),
-  }),
-  z.object({
-    kind: z.literal('recoil'),
-    sourceLabel: z.string(),
-    damage: z.number().int(),
-  }),
-  z.object({ kind: z.literal('unknown') }),
-]);
-
 const EquipmentSummarySchema = z.object({
   defId: z.string(),
   name: z.string(),
@@ -151,14 +92,7 @@ const RunRecordSchema = z.object({
   turn: z.number().int().min(0),
   outcome: z.enum(['victory', 'defeat', 'abandoned']),
   deathCause: DeathCauseSchema.optional(),
-  observedBoss: z
-    .object({
-      id: z.string(),
-      name: z.string(),
-      hp: z.number().int().min(0),
-      maxHp: z.number().int().min(1),
-    })
-    .optional(),
+  observedBoss: ObservedBossSchema.optional(),
   seed: z.string(),
   contentVersion: z.string(),
   engineVersion: z.string(),
@@ -166,7 +100,7 @@ const RunRecordSchema = z.object({
   finalWeapon: EquipmentSummarySchema.nullable(),
   finalArmor: EquipmentSummarySchema.nullable(),
   finalSkills: z.array(z.object({ id: z.string(), name: z.string() })),
-  recentEvents: z.array(z.record(z.string(), z.unknown())),
+  recentEvents: z.array(GameEventSchema),
   milestones: z.array(z.string()),
   collectedSealsCount: z.number().int().min(0).optional(),
   visitedNodesCount: z.number().int().min(1).optional(),
@@ -473,6 +407,6 @@ export function deserializeRunHistory(raw: string): LoadHistoryResult {
 
   return {
     ok: true,
-    store: parsed.data as unknown as RunHistoryStore,
+    store: parsed.data,
   };
 }

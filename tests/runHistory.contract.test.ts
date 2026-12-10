@@ -48,6 +48,21 @@ function makeRecord(overrides: Partial<RunRecord> & { runId: string }): RunRecor
 }
 
 describe('Campaign A: 탐험 기록, 사망 원인 및 TOP 10 계약', () => {
+  it('v1 기록은 유효한 이벤트를 복원하고 필드가 빠진 이벤트를 거부한다', () => {
+    const record = makeRecord({
+      runId: 'stored-event',
+      recentEvents: [
+        { type: 'waited', actorId: 'player' },
+        { type: 'attacked', attackerId: 'enemy', attackerName: '적', targetId: 'player',
+          targetName: '전사', damage: 0, targetHpAfter: 12, isRanged: false },
+      ],
+    });
+    const store = { schemaVersion: HISTORY_SCHEMA_VERSION, records: [record] };
+    expect(deserializeRunHistory(serializeRunHistory(store))).toEqual({ ok: true, store });
+    const invalid = { ...record, recentEvents: [{ type: 'attacked' }] };
+    expect(deserializeRunHistory(JSON.stringify({ ...store, records: [invalid] })).ok).toBe(false);
+  });
+
   it('직접 공격에 의한 사망 원인을 구조화해 기록한다', () => {
     const base = createNewRun('death-direct', content);
     const floor = base.floors[0]!;
