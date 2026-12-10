@@ -1,0 +1,488 @@
+e2e/equipment-preview.spec.ts	non-null-assertion	armor	content.items.get('leather_armor')!
+e2e/equipment-preview.spec.ts	non-null-assertion	bow	content.items.get('hunting_bow')!
+e2e/equipment-preview.spec.ts	non-null-assertion	duplicate	content.items.get('queen_venom_fang')!
+e2e/equipment-preview.spec.ts	non-null-assertion	floor	base.floors[floorIndex]!
+e2e/equipment-preview.spec.ts	non-null-assertion	manaPotion	content.items.get('mana_potion')!
+e2e/equipment-preview.spec.ts	non-null-assertion	potion	content.items.get('healing_potion')!
+e2e/equipment-preview.spec.ts	non-null-assertion	rewardChoice	content.items.get('queen_venom_fang')!
+e2e/equipment-preview.spec.ts	non-null-assertion	template	templates[index % templates.length]!
+e2e/forge-ux.spec.ts	non-null-assertion	armor	content.items.get('leather_armor')!
+e2e/forge-ux.spec.ts	non-null-assertion	armor	content.items.get('leather_armor')!
+e2e/forge-ux.spec.ts	non-null-assertion	state	content.items.get('guardian_halberd')!
+e2e/forge-ux.spec.ts	non-null-assertion	대장간 패널은 긴 한글 이름과 다양한 화면 크기에서 잘리지 않는다	viewports[0]!
+e2e/smoke.spec.ts	non-null-assertion	inventory keyboard navigation scrolls selected item into view when items overflow	metrics!
+e2e/smoke.spec.ts	non-null-assertion	inventory keyboard navigation scrolls selected item into view when items overflow	metrics!
+e2e/smoke.spec.ts	non-null-assertion	inventory keyboard navigation scrolls selected item into view when items overflow	metrics!
+e2e/smoke.spec.ts	non-null-assertion	inventory keyboard navigation scrolls selected item into view when items overflow	metrics!
+e2e/smoke.spec.ts	non-null-assertion	inventory keyboard navigation scrolls selected item into view when items overflow	metrics!
+e2e/smoke.spec.ts	non-null-assertion	inventory keyboard navigation scrolls selected item into view when items overflow	metrics!
+e2e/smoke.spec.ts	non-null-assertion	renders turn 0 map and player without any input or duplicate canvas	box!
+e2e/smoke.spec.ts	non-null-assertion	renders turn 0 map and player without any input or duplicate canvas	box!
+src/application/session.ts	non-null-assertion	current	queue.shift()!
+src/application/session.ts	non-null-assertion	projectObservation	itemsHere[0]!
+src/application/session.ts	non-null-assertion	projectObservation	pendingSkillChoices[0]!
+src/application/session.ts	non-null-assertion	projectObservation	pendingSkillChoices[0]!
+src/application/session.ts	non-null-assertion	visibleTelegraphs	e.pendingTelegraph!
+src/application/session.ts	non-null-assertion	visibleTelegraphs	e.pendingTelegraph!
+src/application/session.ts	non-null-assertion	visibleTelegraphs	e.pendingTelegraph!
+src/application/session.ts	non-null-assertion	visibleTelegraphs	e.pendingTelegraph!
+src/content/schema.ts	non-null-assertion	affix	itemsDoc.affixes!
+src/content/schema.ts	non-null-assertion	affix	itemsDoc.affixes![i]!
+src/content/schema.ts	non-null-assertion	ch	enc.choices[j]!
+src/content/schema.ts	non-null-assertion	cls	classesDoc.classes[i]!
+src/content/schema.ts	non-null-assertion	cur	queue.shift()!
+src/content/schema.ts	non-null-assertion	curNode	nodeMap.get(cur.nodeId)!
+src/content/schema.ts	non-null-assertion	edge	sc.graph.edges[eIdx]!
+src/content/schema.ts	non-null-assertion	effect	skill.effects[j]!
+src/content/schema.ts	non-null-assertion	enc	scenariosDoc.encounters[i]!
+src/content/schema.ts	non-null-assertion	enemy	enemiesDoc.enemies[i]!
+src/content/schema.ts	non-null-assertion	item	items[i]!
+src/content/schema.ts	non-null-assertion	nextNode	nodeMap.get(nextEdge.to)!
+src/content/schema.ts	non-null-assertion	node	sc.graph.nodes[nIdx]!
+src/content/schema.ts	non-null-assertion	option	options[i]!
+src/content/schema.ts	non-null-assertion	sc	scenariosDoc.scenarios[i]!
+src/content/schema.ts	non-null-assertion	skill	skillsDoc.skills[i]!
+src/content/schema.ts	non-null-assertion	startNode	nodeMap.get(sc.graph.startNodeId)!
+src/content/schema.ts	non-null-assertion	tier	cls.skillProgression!
+src/content/schema.ts	non-null-assertion	tier	cls.skillProgression![tIdx]!
+src/content/schema.ts	non-null-assertion	zone	sc.zones[zIdx]!
+src/content/schema.ts	nullable-fallback	path	issue?.path.join('.') || '<root>'
+src/engine/fov.ts	non-null-assertion	isRayClear	line[i]!
+src/engine/loot.ts	non-null-assertion	isStrictlyInferiorEquipment	alternativeValues[idx]!
+src/engine/loot.ts	non-null-assertion	isStrictlyInferiorEquipment	alternativeValues[idx]!
+src/engine/loot.ts	non-null-assertion	pickWeightedAffix	candidates[candidates.length - 1]!
+src/engine/loot.ts	non-null-assertion	pickWeightedCandidate	candidates[candidates.length - 1]!
+src/engine/loot.ts	non-null-assertion	pickWeightedCandidate	candidates[idx]!
+src/engine/loot.ts	non-null-assertion	pickWeightedCandidate	weights[idx]!
+src/engine/mapgen.ts	non-null-assertion	bossRoom	rooms[rooms.length - 2]!
+src/engine/mapgen.ts	non-null-assertion	def	selectedEncDefs[idx]!
+src/engine/mapgen.ts	non-null-assertion	generateFloorAttempt	remainingPool.splice(pickedIdx, 1)[0]!
+src/engine/mapgen.ts	non-null-assertion	generateFloorAttempt	remainingPool[i]!
+src/engine/mapgen.ts	non-null-assertion	startRoom	rooms[0]!
+src/engine/step.ts	non-null-assertion	bonusHitRes	enemies[curIdx]!
+src/engine/step.ts	non-null-assertion	buildGraphNodeFloor	tiles[pos.y]!
+src/engine/step.ts	non-null-assertion	clearedLastSeen	enemies[i]!
+src/engine/step.ts	non-null-assertion	curTarget	enemies[curIdx]!
+src/engine/step.ts	non-null-assertion	currentTier	pending[0]!
+src/engine/step.ts	non-null-assertion	directEnemy	action.target!
+src/engine/step.ts	non-null-assertion	enc	encounters[encIdx]!
+src/engine/step.ts	non-null-assertion	entry	shop.stock[entryIdx]!
+src/engine/step.ts	non-null-assertion	firstFloor	floors[0]!
+src/engine/step.ts	non-null-assertion	graph	scenario.graph!
+src/engine/step.ts	non-null-assertion	hitRes	enemies[enemyIdx]!
+src/engine/step.ts	non-null-assertion	hitRes	enemies[targetIndex]!
+src/engine/step.ts	non-null-assertion	item	player.inventory[idx]!
+src/engine/step.ts	non-null-assertion	item	player.inventory[idx]!
+src/engine/step.ts	non-null-assertion	item	player.inventory[idx]!
+src/engine/step.ts	non-null-assertion	itemToSell	state.player.inventory[invIdx]!
+src/engine/step.ts	non-null-assertion	killRes	enemies[curIdx]!
+src/engine/step.ts	non-null-assertion	killRes	enemies[currentIdx]!
+src/engine/step.ts	non-null-assertion	killRes	enemies[enemyIdx]!
+src/engine/step.ts	non-null-assertion	killRes	enemies[targetIndex]!
+src/engine/step.ts	non-null-assertion	movedEnemy	enemies[i]!
+src/engine/step.ts	non-null-assertion	picked	groundItems[idx]!
+src/engine/step.ts	non-null-assertion	pickedDef	gearDefs[Math.floor(idxRoll.value * gearDefs.length) % gearDefs.length]!
+src/engine/step.ts	non-null-assertion	pos	cluster[k]!
+src/engine/step.ts	non-null-assertion	shootTargetIds	enemies[check.enemyIndex]!
+src/engine/step.ts	non-null-assertion	spec	portalSpecs[pIdx]!
+src/engine/step.ts	non-null-assertion	startNode	scenario.graph!
+src/engine/step.ts	non-null-assertion	startNode	scenario.graph.nodes.find( (n) => n.id === scenario.graph!.startNodeId, )!
+src/engine/step.ts	non-null-assertion	stepGame	enemies[currentIdx]!
+src/engine/step.ts	non-null-assertion	stepGame	enemies[currentIdx]!
+src/engine/step.ts	non-null-assertion	target	enemies[enemyIdx]!
+src/engine/step.ts	non-null-assertion	target	enemies[targetIndex]!
+src/engine/step.ts	non-null-assertion	targetFloor	state.floors[existingIdx]!
+src/engine/step.ts	non-null-assertion	tmp	nextEquipped[action.slotIndex]!
+src/engine/tactics.ts	non-null-assertion	pos	DIRECTIONS[i]!
+src/engine/tactics.ts	non-null-assertion	stepPos	line[i]!
+src/platform/audio.ts	unsafe-assertion	AudioCtx	window as unknown as { webkitAudioContext?: typeof AudioContext }
+src/renderer/DungeonCanvas.tsx	unsafe-assertion	entries	Object.entries(DCSS_TEXTURE_PATHS) as [TextureKey, string][]
+src/renderer/visualRegistry.ts	nullable-fallback	resolveActorTextureKey	(classId && CLASS_TEXTURE_KEYS[classId]) || 'class_warrior'
+src/ui/App.tsx	non-null-assertion	executeSingleAction	logged[logged.length - 1]!
+src/ui/App.tsx	non-null-assertion	onKeyDown	choices[nextIdx]!
+src/ui/App.tsx	non-null-assertion	onKeyDown	items[nextIdx]!
+src/ui/App.tsx	non-null-assertion	onKeyDown	list[nextIdx]!
+src/ui/App.tsx	non-null-assertion	onKeyDown	portals[nextIdx]!
+src/ui/App.tsx	unsafe-assertion	activeIndex	activeElement as HTMLElement
+src/ui/App.tsx	unsafe-assertion	targetEl	e.target as HTMLElement | null
+src/ui/ItemPresentation.tsx	unsafe-assertion	metrics	Object.keys(METRIC_LABELS) as EquipmentMetric[]
+src/ui/inputMode.ts	non-null-assertion	cycleExamineCursor	targets[(idx + delta + targets.length) % targets.length]!
+src/ui/inputMode.ts	non-null-assertion	cycleExamineCursor	targets[0]!
+src/ui/inputMode.ts	non-null-assertion	cycleExamineCursor	targets[targets.length - 1]!
+src/ui/inputMode.ts	non-null-assertion	cycleTargetCursor	candidates[0]!
+src/ui/inputMode.ts	non-null-assertion	cycleTargetCursor	candidates[candidates.length - 1]!
+src/ui/inputMode.ts	non-null-assertion	cycleTargetCursor	candidates[nextIdx]!
+src/ui/inputMode.ts	non-null-assertion	getInitialTargetCursor	candidates[0]!
+src/ui/messageLog.ts	non-null-assertion	first	visibleItems[0]!
+tests/aoeCombat.contract.test.ts	non-null-assertion	nova	obs.skills.find((s) => s.id === 'flame_nova')!
+tests/aoeCombat.contract.test.ts	non-null-assertion	skillDef	content.skills.get('piercing_shot')!
+tests/bossRoleHud.contract.test.ts	non-null-assertion	boss	floor.enemies[0]!
+tests/bossRoleHud.contract.test.ts	non-null-assertion	boss	floor.enemies[0]!
+tests/bossRoleHud.contract.test.ts	non-null-assertion	bossDef	content.enemies.get('abyss_warden')!
+tests/bossRoleHud.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/bossRoleHud.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/bossRoleHud.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/bossRoleHud.contract.test.ts	non-null-assertion	rewardId	killRes.state.pendingBossReward!
+tests/bossRoleHud.contract.test.ts	non-null-assertion	rewardId	killRes.state.pendingBossReward!.choices[0]!
+tests/c1RelationalEncounters.contract.test.ts	non-null-assertion	beforeEnemyCount	state0.floors[0]!
+tests/c1RelationalEncounters.contract.test.ts	non-null-assertion	enc	state0.floors[0]!
+tests/c1RelationalEncounters.contract.test.ts	non-null-assertion	enc	state0.floors[0]!.encounters.find((e) => e.defId === 'c1_altar_spawn')!
+tests/c1RelationalEncounters.contract.test.ts	non-null-assertion	도전 제단 확정 시 적 출현·퇴로 보존·1회 지급이 보장되며, 미탐색 조우는 관찰에 누출되지 않는다	res.state.floors[0]!
+tests/c1RelationalEncounters.contract.test.ts	non-null-assertion	도전 제단 확정 시 적 출현·퇴로 보존·1회 지급이 보장되며, 미탐색 조우는 관찰에 누출되지 않는다	state0.floors[0]!
+tests/c1RelationalEncounters.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/c1RelationalEncounters.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/c1RelationalEncounters.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: unknown[]; encounters: unknown[]; }
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	boss	floor.enemies[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	chosenId	pending!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	chosenId	pending!.choices[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	dummy1	floor0.enemies[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	dummy2	floor0.enemies[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	enc	sRanger.floors[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	enc	sRanger.floors[0]!.encounters.find((e) => e.defId === 'c2_twin_chest')!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	filler	pack.items.get('healing_potion')!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	floor0	baseState.floors[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	guardian	doc.enemies.find((enemy) => enemy.id === 'crypt_guardian')!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	pierceBow	pack.items.get('c2_pierce_bow')!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	placed	run.floors[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	placed	run.floors[0]!.encounters.find( (entry) => entry.defId === 'c2_major_reward_options', )!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	pyroFloorTiles	pyroBase.floors[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	pyroReady	pyroBase.floors[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	pyroReady	pyroBase.floors[0]!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	sunStaff	pack.items.get('c2_sun_staff')!
+tests/c2RewardsAndUniques.contract.test.ts	non-null-assertion	twinAxe	pack.items.get('c2_twin_axe')!
+tests/c2RewardsAndUniques.contract.test.ts	unsafe-assertion	doc	parse(raw.enemiesYaml) as { version: number; enemies: Array<Record<string, unknown>>; }
+tests/c2RewardsAndUniques.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/c2RewardsAndUniques.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/c2RewardsAndUniques.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/c2RewardsAndUniques.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: unknown[]; encounters: unknown[]; }
+tests/c2RewardsAndUniques.contract.test.ts	unsafe-assertion	itemsDoc	parse(raw.itemsYaml) as { version: number; items: Array<Record<string, unknown>>; affixes: Array<Record<string, unknown>>; }
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	droppedItem!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	loaded.state.floors[1]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	loaded.state.floors[2]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	restoredOldSave.state.floors[1]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	sC1.state.floors[1]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	sC1.state.floors[1]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	sC1.state.floors[1]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	sC2.state.floors[2]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	7중 4인장 그래프·성채 진입 단계 확정·일방향 확인·재방문 상태 보존 및 저장/복원이 동작한다	sC2.state.floors[2]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	backPortal	sC1.state.floors[1]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	backPortal	sC1.state.floors[1]!.portals!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	backPortal	sC1.state.floors[1]!.portals!.find((p) => p.targetNodeId === 'hub')!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	c1Portal	obs0.visiblePortals.find((p) => p.targetNodeId === 'citadel_1')!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	citadelFloor	sC1.state.floors[1]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	demonPortal	obs0.visiblePortals.find((p) => p.targetNodeId === 'demon_throne')!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	droppedItem	legacyDrop.state.floors[1]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	item	pack.items.get(groundItem.item.defId)!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	legacyElite	citadelFloor.enemies[0]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	oneWayPortal	obs0.visiblePortals.find((p) => p.targetNodeId === 'oneway_vault')!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	pC1	state1.floors[0]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	pC1	state1.floors[0]!.portals!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	pC1	state1.floors[0]!.portals!.find((p) => p.targetNodeId === 'citadel_1')!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	pC2	backHub.state.floors[0]!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	pC2	backHub.state.floors[0]!.portals!
+tests/c3NonlinearGraph.contract.test.ts	non-null-assertion	pC2	backHub.state.floors[0]!.portals!.find((p) => p.targetNodeId === 'citadel_2')!
+tests/c3NonlinearGraph.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: unknown[]; }
+tests/c3NonlinearGraph.contract.test.ts	unsafe-assertion	doc	parse(raw.scenariosYaml) as { version: number; scenarios: unknown[]; encounters: unknown[]; }
+tests/c3NonlinearGraph.contract.test.ts	unsafe-assertion	parsed	JSON.parse(serializeSave(linear)) as Record<string, unknown>
+tests/campaignRewardDesign.contract.test.ts	non-null-assertion	firstDefinition	selected.choices[0]!
+tests/campaignRewardDesign.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/campaignRewardDesign.contract.test.ts	non-null-assertion	guaranteedStatusBow	scStormBow!
+tests/campaignRewardDesign.contract.test.ts	non-null-assertion	selected	players.get(classId)!
+tests/campaignRewardDesign.contract.test.ts	non-null-assertion	stormBow	scStormBow!
+tests/campaignRewardDesign.contract.test.ts	non-null-assertion	target	floor.enemies[0]!
+tests/classesGear.contract.test.ts	non-null-assertion	bowDef	content.items.get('hunting_bow')!
+tests/classesGear.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/classesGear.contract.test.ts	non-null-assertion	floor2	run.floors[1]!
+tests/classesGear.contract.test.ts	non-null-assertion	plate	content.items.get('plate_armor')!
+tests/combatModel.contract.test.ts	non-null-assertion	bow	content.items.get('hunting_bow')!
+tests/combatModel.contract.test.ts	non-null-assertion	bow	content.items.get('hunting_bow')!
+tests/combatModel.contract.test.ts	non-null-assertion	bow	content.items.get('hunting_bow')!
+tests/combatModel.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/combatModel.contract.test.ts	non-null-assertion	noBowRes	floor.enemies[0]!
+tests/combatModel.contract.test.ts	non-null-assertion	staff	content.items.get('oak_staff')!
+tests/combatModel.contract.test.ts	non-null-assertion	staff	content.items.get('oak_staff')!
+tests/combatModel.contract.test.ts	non-null-assertion	staff	content.items.get('oak_staff')!
+tests/combatModel.contract.test.ts	non-null-assertion	기본 사격은 0 STA·1턴·사거리/시야/차단 판정을 따르고, 무효 사격은 턴/자원/RNG를 소비하지 않는다	tiles[3]!
+tests/combatModel.contract.test.ts	unsafe-assertion	parsed	JSON.parse(raw) as Record<string, unknown>
+tests/equipmentPreview.contract.test.ts	non-null-assertion	bow	content.items.get('hunting_bow')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	candidate	content.items.get('hunting_bow')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	candidate	content.items.get('leather_armor')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	dagger	content.items.get('rusty_dagger')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	floor	base.floors[floorIndex]!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	heavyArmor	content.items.get('plate_armor')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	hiddenShopItem	content.items.get('hunting_bow')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	inventoryItem	content.items.get('iron_sword')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	items	content.items.get('healing_potion')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	items	content.items.get('iron_sword')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	items	content.items.get('leather_armor')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	items	content.items.get('mana_potion')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	legacyWeapon	content.items.get('short_sword')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	lightArmor	content.items.get('leather_armor')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	meleeWeapon	content.items.get('short_sword')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	oldArmor	content.items.get('leather_armor')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	oldWeapon	content.items.get('iron_sword')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	potion	content.items.get('healing_potion')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	rewardItem	content.items.get('plate_armor')!
+tests/equipmentPreview.contract.test.ts	non-null-assertion	uniqueWeapon	content.items.get('iron_sword')!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	FOV 밖 기탐색 안전 방에 60턴 주기로 유한 재출현하며 예산 상한과 비누출·저장 영속성을 지킨다	state.floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	FOV 밖 기탐색 안전 방에 60턴 주기로 유한 재출현하며 예산 상한과 비누출·저장 영속성을 지킨다	state.floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	FOV 밖 기탐색 안전 방에 60턴 주기로 유한 재출현하며 예산 상한과 비누출·저장 영속성을 지킨다	state.floors[0]!.respawnMaxTotal!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	afterFloor1	session.exportState().floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	floor1	base.floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	floor1	base.floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	floor1CounterBefore	killRes.state.floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	respawnedGoblin	floor1.enemies[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	stairsPos	killRes.state.floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	stairsPos	killRes.state.floors[0]!.map.stairsDownPos!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	vampireWeapon	content.items.get('short_sword')!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	단기 시나리오(crypt_relic)와 보스 층에서는 재출현이 비활성이고 심층 캠페인 일반 층에서만 동작한다	deepRun.floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	단기 시나리오(crypt_relic)와 보스 층에서는 재출현이 비활성이고 심층 캠페인 일반 층에서만 동작한다	deepRun.floors[3]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	단기 시나리오(crypt_relic)와 보스 층에서는 재출현이 비활성이고 심층 캠페인 일반 층에서만 동작한다	shortRun.floors[0]!
+tests/finiteRespawn.contract.test.ts	non-null-assertion	재출현 적은 XP 35%·골드 0·처치 회복 불가로 무한 파밍을 방지하고 계단 이동 시 오프층 시계가 동결된다	floor2State.floors[0]!
+tests/fixtures/forgottenKingdomA0.ts	unsafe-assertion	baseScenariosDoc	parse( readFileSync(resolve(baseDir, 'scenarios.yaml'), 'utf8'), ) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/fixtures/goldenAbyssB0.ts	unsafe-assertion	baseScenariosDoc	parse( readFileSync(resolve(baseDir, 'scenarios.yaml'), 'utf8'), ) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/fixtures/sevenCitadelsD0.ts	unsafe-assertion	baseScenariosDoc	parse( readFileSync(resolve(baseDir, 'scenarios.yaml'), 'utf8'), ) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/forgeEconomy.contract.test.ts	non-null-assertion	away	state.floors[0]!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	choices	content.items.get('leather_armor')!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	choices	content.items.get('short_sword')!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	chosen	offer.choices[0]!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	chosen	offer.choices[0]!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	chosen	offer.choices[0]!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	chosen	offer.choices[0]!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	filler	content.items.get('healing_potion')!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	floor	state.floors[floorIndex]!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	offer	forge.offers.find((entry) => entry.tier === 'magic')!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	offer	forge.offers.find((entry) => entry.tier === 'magic')!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	offer	forge.offers.find((entry) => entry.tier === 'rare')!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	offer	forge.offers.find((entry) => entry.tier === 'unique')!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	세션 경계는 재련 명령의 입력을 검증하고 미발견 대장간 후보는 관찰에 섞지 않는다	explored[forge.pos.y]!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	세션 경계는 재련 명령의 입력을 검증하고 미발견 대장간 후보는 관찰에 섞지 않는다	forge.offers[0]!
+tests/forgeEconomy.contract.test.ts	non-null-assertion	세션 경계는 재련 명령의 입력을 검증하고 미발견 대장간 후보는 관찰에 섞지 않는다	forge.offers[0]!.choices[0]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	backMinePortal	inTemple.state.floors[2]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	backMinePortal	inTemple.state.floors[2]!.portals!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	backMinePortal	inTemple.state.floors[2]!.portals!.find((p) => p.targetNodeId === 'a0_mine')!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toCrypt	sCrypt0.floors[0]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toCrypt	sCrypt0.floors[0]!.portals!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toCrypt	sCrypt0.floors[0]!.portals!.find((p) => p.targetNodeId === 'a0_crypt')!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toGate	backMine.state.floors[1]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toGate	backMine.state.floors[1]!.portals!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toGate	backMine.state.floors[1]!.portals!.find((p) => p.targetNodeId === 'a0_gate')!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toMine	runMine.floors[0]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toMine	runMine.floors[0]!.portals!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toMine	runMine.floors[0]!.portals!.find((p) => p.targetNodeId === 'a0_mine')!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toTemple	inMine.state.floors[1]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toTemple	inMine.state.floors[1]!.portals!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	toTemple	inMine.state.floors[1]!.portals!.find((p) => p.targetNodeId === 'a0_side_temple')!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inCrypt.state.floors[1]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inCrypt.state.floors[1]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inGate.state.floors[3]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inGate.state.floors[3]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inGate.state.floors[3]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inMine.state.floors[1]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inMine.state.floors[1]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inMine.state.floors[1]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inMine.state.floors[1]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inTemple.state.floors[2]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inTemple.state.floors[2]!
+tests/forgottenKingdomA0.contract.test.ts	non-null-assertion	입구에서 광산/묘지 양쪽 주 경로로 분기해 왕도의 관문으로 합류·탈출할 수 있다	inTemple.state.floors[2]!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	curFloor	state.floors[state.currentFloor - 1]!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	def	pack.items.get(itemId)!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	exitPos	loaded.state.floors[loaded.state.currentFloor - 1]!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	exitPos	loaded.state.floors[loaded.state.currentFloor - 1]!.map.exitPos!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	portal	curFloor.portals!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	portal	curFloor.portals!.find((p) => p.targetNodeId === targetNodeId)!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	입구→광산→호수(침수 사원 왕복)→관문→대성당→왕의 성채 경로와 저장/복원이 동작한다	state.floors[0]!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	입구→광산→호수(침수 사원 왕복)→관문→대성당→왕의 성채 경로와 저장/복원이 동작한다	state.floors[state.currentFloor - 1]!
+tests/forgottenKingdomA1.contract.test.ts	non-null-assertion	입구→광산→호수(침수 사원 왕복)→관문→대성당→왕의 성채 경로와 저장/복원이 동작한다	state.floors[state.currentFloor - 1]!
+tests/goldenAbyssB0.contract.test.ts	non-null-assertion	f1	initialState.floors[0]!
+tests/goldenAbyssB0.contract.test.ts	non-null-assertion	f3	claimed.state.floors[2]!
+tests/goldenAbyssB0.contract.test.ts	non-null-assertion	greed	f3.encounters.find((e) => e.defId === 'b0_greed_cache')!
+tests/goldenAbyssB0.contract.test.ts	non-null-assertion	vault	f1.encounters.find((e) => e.defId === 'b0_lucky_vault')!
+tests/goldenAbyssB1.contract.test.ts	non-null-assertion	atExit	state.floors[19]!
+tests/goldenAbyssB1.contract.test.ts	non-null-assertion	atExit	state.floors[19]!.map.exitPos!
+tests/goldenAbyssB1.contract.test.ts	non-null-assertion	boss	state.floors[19]!
+tests/goldenAbyssB1.contract.test.ts	non-null-assertion	boss	state.floors[19]!.enemies.find((e) => e.isBoss)!
+tests/goldenAbyssB1.contract.test.ts	non-null-assertion	def	pack.items.get(itemId)!
+tests/inputMode.contract.test.ts	non-null-assertion	candidates	skill!
+tests/inputMode.contract.test.ts	non-null-assertion	init	skill!
+tests/inputMode.contract.test.ts	non-null-assertion	invalidCheck	skill!
+tests/inputMode.contract.test.ts	non-null-assertion	next	skill!
+tests/inputMode.contract.test.ts	non-null-assertion	prev	next!
+tests/inputMode.contract.test.ts	non-null-assertion	prev	skill!
+tests/lootAffix.contract.test.ts	non-null-assertion	armorDef	content.items.get('leather_armor')!
+tests/lootAffix.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/lootAffix.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/lootAffix.contract.test.ts	non-null-assertion	hitEnemy	hitRes.state.floors[0]!
+tests/lootAffix.contract.test.ts	non-null-assertion	hitEnemy	hitRes.state.floors[0]!.enemies.find( (e) => e.id === 'tough-orc', )!
+tests/lootAffix.contract.test.ts	non-null-assertion	killRes	rigged.floors[0]!
+tests/lootAffix.contract.test.ts	non-null-assertion	swordDef	content.items.get('iron_sword')!
+tests/lootAffix.contract.test.ts	non-null-assertion	swordDef	content.items.get('iron_sword')!
+tests/lootAffix.contract.test.ts	non-null-assertion	swordDef	content.items.get('iron_sword')!
+tests/lootAffix.contract.test.ts	non-null-assertion	toughEnemy	floor.enemies[0]!
+tests/lootAffix.contract.test.ts	non-null-assertion	typedAffix	content.affixes.get('titan_prefix')!
+tests/lootAffix.contract.test.ts	non-null-assertion	weakEnemy	floor.enemies[0]!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	base	content.items.get('hunting_bow')!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	boss	floor.enemies[0]!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	bow	content.items.get('hunting_bow')!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	clearedState	loaded.state.floors[0]!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	currentRewardItem	content.items.get('iron_sword')!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	def	content.items.get('iron_sword')!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	encounter	floor.encounters.find( (entry) => entry.defId === riskEncounter.id, )!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	owned	content.items.get('hunting_bow')!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	repeatedOnly	content.items.get('hunting_bow')!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	riskItemId	claimedEarlier.state.pendingBossReward!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	riskItemId	claimedEarlier.state.pendingBossReward!.choices[0]!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	secondFloor	activated.state.floors[1]!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	unique	content.items.get('ga_storm_longbow')!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	waitedOnAnotherFloor	activated.state.floors[0]!
+tests/majorRewardSelection.contract.test.ts	non-null-assertion	구형 저장은 확인 가능한 현재 보유품만 활용하고 과거 획득 이력을 만들지 않는다	loaded.state.rewardHistory!
+tests/majorRewardSelection.contract.test.ts	unsafe-assertion	enemyDoc	parse(raw.enemiesYaml) as { version: number; enemies: Array<Record<string, unknown>>; }
+tests/majorRewardSelection.contract.test.ts	unsafe-assertion	scenarioDoc	parse(raw.scenariosYaml) as { version: number; scenarios: Array<Record<string, unknown>>; encounters: Array<Record<string, unknown>>; }
+tests/messageLog.contract.test.ts	non-null-assertion	explored이지만 현재 시야(visible) 밖인 아이템/유물은 발견 메시지 및 주변 시야 요약에 누출하지 않는다	allHiddenVisible[p.y]!
+tests/packsAndBosses.contract.test.ts	non-null-assertion	bossAfter1	getCurrentFloorState(r1.state).enemies[0]!
+tests/packsAndBosses.contract.test.ts	non-null-assertion	bossAfter2	getCurrentFloorState(r2.state).enemies[0]!
+tests/packsAndBosses.contract.test.ts	non-null-assertion	f1	run.floors[0]!
+tests/packsAndBosses.contract.test.ts	non-null-assertion	f5	run.floors[4]!
+tests/packsAndBosses.contract.test.ts	non-null-assertion	f9	run.floors[8]!
+tests/packsAndBosses.contract.test.ts	non-null-assertion	guardianDef	content.enemies.get('crypt_guardian')!
+tests/packsAndBosses.contract.test.ts	non-null-assertion	queenDef	content.enemies.get('fungal_queen')!
+tests/packsAndBosses.contract.test.ts	non-null-assertion	updatedQueen	getCurrentFloorState(res.state).enemies[0]!
+tests/phase0.contract.test.ts	non-null-assertion	<module>	path!
+tests/phase0.contract.test.ts	non-null-assertion	dir	directionBetween(curState.player.pos, nextStep)!
+tests/phase0.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/phase0.contract.test.ts	non-null-assertion	exitPos	initialFloor.map.exitPos!
+tests/phase0.contract.test.ts	non-null-assertion	nextStep	curPath!
+tests/phase0.contract.test.ts	non-null-assertion	nextStep	curPath![0]!
+tests/phase0.contract.test.ts	non-null-assertion	path	floor.map.exitPos!
+tests/phase0.contract.test.ts	non-null-assertion	시선(hasLineOfSight)은 양방향 대칭이며 모서리 접근 시 적이 부자연스럽게 사라지지 않는다	tiles[5]!
+tests/phase1.contract.test.ts	non-null-assertion	dir	directionBetween(cur.player.pos, nextStep)!
+tests/phase1.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/phase1.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/phase1.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/phase1.contract.test.ts	non-null-assertion	enemyVisibleState	startPos!
+tests/phase1.contract.test.ts	non-null-assertion	enemyVisibleState	startPos!
+tests/phase1.contract.test.ts	non-null-assertion	groundItem	floor.groundItems[0]!
+tests/phase1.contract.test.ts	non-null-assertion	nextStep	pathTo(cur, goal)[0]!
+tests/phase1.contract.test.ts	non-null-assertion	targets	floor.map.exitPos!
+tests/phase1.contract.test.ts	non-null-assertion	targets	floor.map.exitPos!
+tests/phase1.contract.test.ts	non-null-assertion	targets	floor.map.stairsDownPos!
+tests/phase1.contract.test.ts	non-null-assertion	trapOffsetState	startPos!
+tests/phase1.contract.test.ts	non-null-assertion	trapOffsetState	startPos!
+tests/phase2.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/phase2.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/phase2.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/phase2.contract.test.ts	non-null-assertion	movedEnemy	getCurrentFloorState(res.state).enemies[0]!
+tests/phase2.contract.test.ts	non-null-assertion	방패 밀치기(shield_bash) 넉백으로 적을 화염 함정(fire_trap)에 밀어넣으면 지형 효과가 발동한다	tiles[5]!
+tests/phase2.contract.test.ts	non-null-assertion	방패 밀치기(shield_bash) 넉백으로 적을 화염 함정(fire_trap)에 밀어넣으면 지형 효과가 발동한다	tiles[5]!
+tests/phase2.contract.test.ts	non-null-assertion	방패 밀치기(shield_bash) 넉백으로 적을 화염 함정(fire_trap)에 밀어넣으면 지형 효과가 발동한다	tiles[5]!
+tests/phase2.contract.test.ts	non-null-assertion	벽 너머 적에게 원거리 스킬 시전 시 시선(LOS) 차단으로 거부된다	tiles[5]!
+tests/phase2.contract.test.ts	non-null-assertion	벽 너머 적에게 원거리 스킬 시전 시 시선(LOS) 차단으로 거부된다	tiles[5]!
+tests/phase2.contract.test.ts	non-null-assertion	벽 너머 적에게 원거리 스킬 시전 시 시선(LOS) 차단으로 거부된다	tiles[5]!
+tests/phase2.contract.test.ts	non-null-assertion	원거리 스킬(firebolt) 사용 시 마나/쿨다운이 적용되고 쿨다운 중 재사용은 거부된다	tiles[5]!
+tests/phase2.contract.test.ts	unsafe-assertion	cve	err as ContentValidationError
+tests/phase3.contract.test.ts	non-null-assertion	atExitWithRelic	floor3.map.exitPos!
+tests/phase3.contract.test.ts	non-null-assertion	atExitWithoutRelic	floor3.map.exitPos!
+tests/phase3.contract.test.ts	non-null-assertion	atRelic	floor3.relicPos!
+tests/phase3.contract.test.ts	non-null-assertion	atShrine	shrine!
+tests/phase3.contract.test.ts	non-null-assertion	floor1	base.floors[0]!
+tests/phase3.contract.test.ts	non-null-assertion	floor3	base.floors[2]!
+tests/phase4.contract.test.ts	non-null-assertion	boss	state.floors[2]!
+tests/phase4.contract.test.ts	non-null-assertion	층별 바이옴이 올바르게 할당되고 3층에 보스(abyss_warden)가 스폰된다	boss!
+tests/phase4.contract.test.ts	non-null-assertion	층별 바이옴이 올바르게 할당되고 3층에 보스(abyss_warden)가 스폰된다	state.floors[0]!
+tests/phase4.contract.test.ts	non-null-assertion	층별 바이옴이 올바르게 할당되고 3층에 보스(abyss_warden)가 스폰된다	state.floors[1]!
+tests/phase4.contract.test.ts	non-null-assertion	층별 바이옴이 올바르게 할당되고 3층에 보스(abyss_warden)가 스폰된다	state.floors[2]!
+tests/runHistory.contract.test.ts	non-null-assertion	enemy	floor.enemies[0]!
+tests/runHistory.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/runHistory.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/runHistory.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/runHistory.contract.test.ts	non-null-assertion	hiddenBoss	floor.enemies[0]!
+tests/runHistory.contract.test.ts	non-null-assertion	명시적 포기는 0턴이며 TOP 10 순위에서 제외된다	res.observation.runSummary!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	backFromBone	inBoneA.state.floors[1]!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	backFromBone	inBoneA.state.floors[1]!.portals!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	backFromBone	inBoneA.state.floors[1]!.portals!.find((p) => p.targetNodeId === 'd0_hub')!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	pBoneA	runA.floors[0]!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	pBoneA	runA.floors[0]!.portals!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	pBoneA	runA.floors[0]!.portals!.find((p) => p.targetNodeId === 'd0_bone')!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	pDemon	loaded.state.floors[0]!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	pDemon	loaded.state.floors[0]!.portals!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	pDemon	loaded.state.floors[0]!.portals!.find((p) => p.targetNodeId === 'd0_demon_castle')!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	pSteelB	obsB0.visiblePortals.find((p) => p.targetNodeId === 'd0_steel')!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	성채 공략 순서 변경(뼈→강철 vs 강철→뼈)·미완 성채 재진입 단계 보존·인장 멱등이 동작한다	inBoneA.state.floors[1]!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	성채 공략 순서 변경(뼈→강철 vs 강철→뼈)·미완 성채 재진입 단계 보존·인장 멱등이 동작한다	reenterBone.state.floors[1]!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	성채 공략 순서 변경(뼈→강철 vs 강철→뼈)·미완 성채 재진입 단계 보존·인장 멱등이 동작한다	runA.floors[0]!
+tests/sevenCitadelsD0.contract.test.ts	non-null-assertion	성채 공략 순서 변경(뼈→강철 vs 강철→뼈)·미완 성채 재진입 단계 보존·인장 멱등이 동작한다	runA.floors[0]!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	4인장 정상 승리·7인장 완전 정복·선택 강화 마왕 성취가 구분 기록된다	run.floors[0]!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	4인장 정상 승리·7인장 완전 정복·선택 강화 마왕 성취가 구분 기록된다	run.floors[0]!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	bossAfter	enhanced.state.floors[2]!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	bossAfter	enhanced.state.floors[2]!.enemies.find((e) => e.isBoss)!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	bossBefore	inThrone.state.floors[2]!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	bossBefore	inThrone.state.floors[2]!.enemies.find((e) => e.isBoss)!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	def	pack.items.get(itemId)!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	demonPortal	run.floors[0]!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	demonPortal	run.floors[0]!.portals!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	demonPortal	run.floors[0]!.portals!.find((p) => p.targetNodeId === 'sc_demon_gate')!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	shrine	inThrone.state.floors[2]!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	shrine	inThrone.state.floors[2]!.encounters.find( (e) => e.defId === 'sc_enhanced_demon_shrine', )!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	thronePortal	inGate.state.floors[1]!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	thronePortal	inGate.state.floors[1]!.portals!
+tests/sevenCitadelsD1.contract.test.ts	non-null-assertion	thronePortal	inGate.state.floors[1]!.portals!.find((p) => p.targetNodeId === 'sc_demon_throne')!
+tests/shopEconomy.contract.test.ts	non-null-assertion	enemy	floor2.enemies[0]!
+tests/shopEconomy.contract.test.ts	non-null-assertion	firstItem	shop.stock[0]!
+tests/shopEconomy.contract.test.ts	non-null-assertion	floor2	base.floors[1]!
+tests/shopEconomy.contract.test.ts	non-null-assertion	offShop	base.floors[0]!
+tests/shopEconomy.contract.test.ts	non-null-assertion	onShopDanger	base.floors[0]!
+tests/shopEconomy.contract.test.ts	non-null-assertion	shop	floor2.shop!
+tests/shopEconomy.contract.test.ts	non-null-assertion	구매/판매 시 잔액 부족·품절·가방 가득 참·교전 중·위치 이탈은 0턴/무변경 거부된다	bought.state.floors[1]!
+tests/shopEconomy.contract.test.ts	non-null-assertion	구매/판매 시 잔액 부족·품절·가방 가득 참·교전 중·위치 이탈은 0턴/무변경 거부된다	bought.state.floors[1]!.shop!
+tests/shopEconomy.contract.test.ts	non-null-assertion	구매/판매 시 잔액 부족·품절·가방 가득 참·교전 중·위치 이탈은 0턴/무변경 거부된다	bought.state.floors[1]!.shop!.stock[0]!
+tests/shopEconomy.contract.test.ts	non-null-assertion	구매/판매 시 잔액 부족·품절·가방 가득 참·교전 중·위치 이탈은 0턴/무변경 거부된다	loaded.state.floors[1]!
+tests/shopEconomy.contract.test.ts	non-null-assertion	구매/판매 시 잔액 부족·품절·가방 가득 참·교전 중·위치 이탈은 0턴/무변경 거부된다	loaded.state.floors[1]!.shop!
+tests/shopEconomy.contract.test.ts	non-null-assertion	구매/판매 시 잔액 부족·품절·가방 가득 참·교전 중·위치 이탈은 0턴/무변경 거부된다	loaded.state.floors[1]!.shop!.stock[0]!
+tests/skillProgression.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/skillProgression.contract.test.ts	non-null-assertion	floor	base.floors[0]!
+tests/skillProgression.contract.test.ts	non-null-assertion	safeCooldown	learnedState.player.skills[0]!
+tests/skillProgression.contract.test.ts	non-null-assertion	visibleEnemy	floor.enemies[0]!
+tests/skillProgression.contract.test.ts	non-null-assertion	xpPinata	floor.enemies[0]!
+tests/uiStress.contract.test.ts	non-null-assertion	candidates	rangedSkill!
+tests/uiStress.contract.test.ts	non-null-assertion	다수 적(12명)·긴 한글 이름·다수 아이템 환경에서도 시야 요약은 축약되고 타겟 후보는 결정적이다	candidates[i - 1]!
+tests/uiStress.contract.test.ts	non-null-assertion	다수 적(12명)·긴 한글 이름·다수 아이템 환경에서도 시야 요약은 축약되고 타겟 후보는 결정적이다	candidates[i]!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	boss	floor4.enemies.find((e) => e.id === floor4.gateBossId)!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	floor4	base.floors[3]!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	scenario	content.scenarios.get('deep_campaign')!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	stairsPos	floor4.map.stairsDownPos!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	zone1	scenario.zones!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	zone1	scenario.zones![0]!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	zone2	scenario.zones!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	zone2	scenario.zones![1]!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	zone3	scenario.zones!
+tests/zoneMapgen.contract.test.ts	non-null-assertion	zone3	scenario.zones![2]!
+tools/cli.ts	non-null-assertion	main	args[i + 1]!
+tools/cli.ts	non-null-assertion	main	args[i + 1]!
+tools/cli.ts	non-null-assertion	main	args[i + 1]!
+tools/cli.ts	non-null-assertion	main	args[i + 1]!
+tools/loot-qa.ts	non-null-assertion	after	treatment.get(key)!
+tools/loot-qa.ts	non-null-assertion	at	sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * quantile))]!
+tools/loot-qa.ts	non-null-assertion	before	base.get(key)!
+tools/loot-qa.ts	non-null-assertion	byClassPolicy	runs[0]!
+tools/loot-qa.ts	non-null-assertion	deltas	treatment.get(key)!
+tools/loot-qa.ts	non-null-assertion	deltas	treatment.get(key)!
+tools/loot-qa.ts	non-null-assertion	raw	classesYaml!
+tools/loot-qa.ts	non-null-assertion	raw	enemiesYaml!
+tools/loot-qa.ts	non-null-assertion	raw	itemsYaml!
+tools/loot-qa.ts	non-null-assertion	raw	scenariosYaml!
+tools/loot-qa.ts	non-null-assertion	raw	skillsYaml!
+tools/loot-qa.ts	non-null-assertion	raw	statusesYaml!
+tools/loot-qa.ts	non-null-assertion	runQaBatch	args[++index]!
+tools/loot-qa.ts	non-null-assertion	summarizeRuns	runs[0]!
+tools/loot-qa.ts	unsafe-assertion	experience	Object.keys(total) as (keyof PlaytestExperienceMetric)[]
+tools/playtest.ts	non-null-assertion	bestReward	[...obs.pendingBossReward.choices].sort( (a, b) => scoreEquipmentUpgrade(b, obs) - scoreEquipmentUpgrade(a, obs), )[0]!
+tools/playtest.ts	non-null-assertion	chosen	obs.encounterChoicesHere[0]!
+tools/playtest.ts	non-null-assertion	chosen	obs.encounterChoicesHere[0]!
+tools/playtest.ts	non-null-assertion	current	queue.shift()!
+tools/playtest.ts	non-null-assertion	nearest	[...obs.visibleEnemies].sort( (a, b) => chebyshevDistance(obs.player.pos, a.pos) - chebyshevDistance(obs.player.pos, b.pos), )[0]!
+tools/playtest.ts	non-null-assertion	runBatchCli	args[i + 1]!
+tools/playtest.ts	non-null-assertion	runBatchCli	args[i + 1]!
+tools/playtest.ts	unsafe-assertion	sumExperienceMetrics	Object.keys(acc) as (keyof PlaytestExperienceMetric)[]
