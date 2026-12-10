@@ -70,10 +70,50 @@ it('숨은 이동 횟수는 관찰 및 탐험 기록의 최근 공개 이벤트�
   const withoutMovement = { ...base, eventLog: publicEvents };
   const withMovement = {
     ...base,
-    eventLog: [...publicEvents.slice(0, -1), ...Array.from({ length: 15 }, () => hiddenMove), ...publicEvents.slice(-1)],
+    eventLog: [
+      ...publicEvents.slice(0, -1),
+      ...Array.from({ length: 15 }, () => hiddenMove),
+      ...publicEvents.slice(-1),
+    ],
   };
   expect(projectObservation(withMovement, content)).toEqual(projectObservation(withoutMovement, content));
   expect(projectObservation(withMovement, content).recentEvents).toEqual(publicEvents.slice(-14));
   expect(buildRunRecord({ ...withMovement, status: 'victory' }, content)?.recentEvents)
     .toEqual(publicEvents.slice(-15));
+});
+
+it('서로 다른 MCP 서버의 세션 조회와 종료는 각 서버의 런에만 적용된다', async () => {
+  const [ownerTransport, ownerServerTransport] = InMemoryTransport.createLinkedPair();
+  const [otherTransport, otherServerTransport] = InMemoryTransport.createLinkedPair();
+  const ownerServer = createGulmasilMcpServer();
+  const otherServer = createGulmasilMcpServer();
+  const owner = new Client({ name: 'session-owner', version: '1.0.0' });
+  const other = new Client({ name: 'independent-session', version: '1.0.0' });
+
+  await ownerServer.connect(ownerServerTransport);
+  await otherServer.connect(otherServerTransport);
+  await owner.connect(ownerTransport);
+  await other.connect(otherTransport);
+  try {
+    const started = response.parse(await owner.callTool({
+      name: 'new_run',
+      arguments: { seed: 'server-session-scope' },
+    }));
+    const payload = started.content[0];
+    if (!payload) throw new Error('MCP 세션 식별자가 없습니다.');
+    const { sessionId } = z.object({ sessionId: z.string() }).parse(JSON.parse(payload.text));
+    const args = { sessionId };
+
+    const foreign = await other.callTool({ name: 'observe', arguments: args });
+    expect(foreign.isError).toBe(true);
+    const ended = response.parse(await other.callTool({ name: 'end_run', arguments: args }));
+    const result = ended.content[0];
+    if (!result) throw new Error('MCP 세션 종료 응답이 없습니다.');
+    expect(z.object({ ended: z.boolean() }).parse(JSON.parse(result.text)).ended).toBe(false);
+
+    const stillActive = await owner.callTool({ name: 'observe', arguments: args });
+    expect(stillActive.isError).toBeUndefined();
+  } finally {
+    await Promise.all([owner.close(), other.close(), ownerServer.close(), otherServer.close()]);
+  }
 });
