@@ -42,7 +42,6 @@ import {
 } from './tactics.ts';
 import type {
   Actor,
-  ActorKind,
   BiomeKind,
   Coord,
   DeathCause,
@@ -67,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.8.3';
+export const ENGINE_VERSION = '1.8.4';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1486,7 +1485,7 @@ function runEnemyTurns(
           };
           enemies.push({
             id: `${enemy.id}-summon-${state.turn}-${count}`,
-            kind: summonDef.id as ActorKind,
+            kind: summonDef.id,
             name: `[소환] ${summonDef.name}`,
             pos: summonPos,
             hp: summonDef.maxHp,
@@ -1812,7 +1811,7 @@ function maybeRespawnMinions(
     const seq = respawnCount + k + 1;
     spawned.push({
       id: `f${floor.depth}-respawn-${seq}`,
-      kind: def.id as ActorKind,
+      kind: def.id,
       name: `${def.name} (배회)`,
       pos,
       hp: def.maxHp,
@@ -2634,7 +2633,7 @@ export function stepGame(
             ...enemies,
             {
               id: enemyInstanceId,
-              kind: enemyDef.id as ActorKind,
+              kind: enemyDef.id,
               name: enemyDef.name,
               pos,
               hp: enemyDef.maxHp,

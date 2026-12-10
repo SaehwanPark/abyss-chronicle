@@ -626,8 +626,14 @@ function runQaBatch(): void {
       holdoutSeeds = Math.max(0, Number(args[++index]) || 0);
     } else if (arg === '--max-steps' && args[index + 1]) {
       maxSteps = Math.max(50, Number(args[++index]) || 3500);
-    } else if (arg === '--scenario' && args[index + 1]) {
-      selectedScenario = args[++index] as (typeof SCENARIOS)[number];
+    } else if (arg === '--scenario') {
+      const value = args[++index];
+      selectedScenario = SCENARIOS.find((scenario) => scenario === value);
+      if (selectedScenario === undefined) {
+        process.stderr.write(`--scenario: ${SCENARIOS.join(', ')} 중 하나를 지정하세요.\n`);
+        process.exitCode = 2;
+        return;
+      }
     } else if (arg === '--fixture-samples' && args[index + 1]) {
       fixtureSamples = Math.max(1, Number(args[++index]) || 1000);
     } else if (arg === '--include-l0-content') {

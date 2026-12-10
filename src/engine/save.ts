@@ -1,12 +1,16 @@
 import { z } from 'zod';
+import { GameEventSchema } from './events.ts';
+import {
+  ActorStatsSchema,
+  CoordSchema,
+  DeathCauseSchema,
+  ForgeTierSchema,
+  ObservedBossSchema,
+  StatusSourceSchema,
+} from './stateSchemas.ts';
 import { createEmptyMajorRewardHistory } from './loot.ts';
 import { SAVE_SCHEMA_VERSION } from './step.ts';
 import type { GameState } from './types.ts';
-
-const CoordSchema = z.object({
-  x: z.number().int(),
-  y: z.number().int(),
-});
 
 const ItemInstanceSchema = z.object({
   id: z.string(),
@@ -52,7 +56,6 @@ const PendingBossRewardSchema = z.object({
   shardAlternative: z.number().int().positive().optional(),
 });
 
-const ForgeTierSchema = z.enum(['magic', 'rare', 'unique']);
 const ForgeTierOfferSchema = z.object({
   tier: ForgeTierSchema,
   cost: z.number().int().positive(),
@@ -85,78 +88,10 @@ const QueuedMajorRewardSchema = z.object({
   requiredEnemyIds: z.array(z.string()).optional(),
 });
 
-const StatusSourceSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('actor'),
-    actorId: z.string(),
-    actorName: z.string(),
-  }),
-  z.object({
-    kind: z.literal('terrain'),
-    terrain: z.enum(['fire_trap', 'poison_cloud', 'spike_trap']),
-  }),
-  z.object({
-    kind: z.literal('encounter'),
-    encounterId: z.string(),
-    encounterName: z.string(),
-    choiceId: z.string(),
-    choiceLabel: z.string(),
-  }),
-  z.object({
-    kind: z.literal('skill'),
-    skillId: z.string(),
-    skillName: z.string(),
-  }),
-  z.object({ kind: z.literal('unknown') }),
-]);
-
 const ActiveStatusSchema = z.object({
   statusId: z.string(),
   remainingTurns: z.number().int().min(1),
   source: StatusSourceSchema.optional(),
-});
-
-const DeathCauseSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('direct_attack'),
-    attackerId: z.string(),
-    attackerName: z.string(),
-    isRanged: z.boolean(),
-    damage: z.number().int(),
-  }),
-  z.object({
-    kind: z.literal('status_effect'),
-    statusId: z.string(),
-    statusName: z.string(),
-    damage: z.number().int(),
-    source: StatusSourceSchema,
-  }),
-  z.object({
-    kind: z.literal('terrain'),
-    terrain: z.enum(['fire_trap', 'poison_cloud', 'spike_trap']),
-    damage: z.number().int(),
-  }),
-  z.object({
-    kind: z.literal('encounter'),
-    encounterId: z.string(),
-    encounterName: z.string(),
-    choiceId: z.string(),
-    choiceLabel: z.string(),
-    damage: z.number().int(),
-  }),
-  z.object({
-    kind: z.literal('recoil'),
-    sourceLabel: z.string(),
-    damage: z.number().int(),
-  }),
-  z.object({ kind: z.literal('unknown') }),
-]);
-
-const ObservedBossSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  hp: z.number().int().min(0),
-  maxHp: z.number().int().min(1),
 });
 
 const ActorSchema = z.object({
@@ -173,13 +108,7 @@ const ActorSchema = z.object({
   baseMaxHp: z.number().int().min(1).optional(),
   baseMaxStamina: z.number().int().min(0).optional(),
   baseMaxMana: z.number().int().min(0).optional(),
-  stats: z
-    .object({
-      str: z.number().int().min(0),
-      dex: z.number().int().min(0),
-      int: z.number().int().min(0),
-    })
-    .optional(),
+  stats: ActorStatsSchema.optional(),
   attack: z.number().int(),
   defense: z.number().int(),
   fireResist: z.number().int().optional(),
@@ -358,7 +287,7 @@ const SaveStateSchema = z.object({
   floors: z.array(FloorStateSchema).min(1),
   player: ActorSchema,
   visible: z.array(z.array(z.boolean())),
-  eventLog: z.array(z.record(z.string(), z.unknown())),
+  eventLog: z.array(GameEventSchema),
 });
 
 export type LoadSaveResult =
@@ -368,6 +297,13 @@ export type LoadSaveResult =
 /** 게임 상태를 JSON 문자열로 직렬화합니다. */
 export function serializeSave(state: GameState): string {
   return JSON.stringify(state);
+}
+
+function matchesGridDimensions(
+  grid: readonly (readonly unknown[])[],
+  { width, height }: { readonly width: number; readonly height: number },
+): boolean {
+  return grid.length === height && grid.every((row) => row.length === width);
 }
 
 /**
@@ -398,11 +334,22 @@ export function deserializeSave(raw: string): LoadSaveResult {
     };
   }
 
-  if (parsed.data.currentFloor > parsed.data.floors.length) {
+  const floor = parsed.data.floors[parsed.data.currentFloor - 1];
+  if (!floor) {
     return {
       ok: false,
       message: '저장된 현재 층 번호가 유효 범위를 벗어났습니다.',
     };
+  }
+
+  for (const savedFloor of parsed.data.floors) {
+    const { map, explored } = savedFloor;
+    if (!matchesGridDimensions(map.tiles, map) || !matchesGridDimensions(explored, map)) {
+      return { ok: false, message: '저장된 지도와 탐색 격자의 크기가 일치하지 않습니다.' };
+    }
+  }
+  if (!matchesGridDimensions(parsed.data.visible, floor.map)) {
+    return { ok: false, message: '저장된 가시성 격자의 크기가 현재 층과 일치하지 않습니다.' };
   }
 
   return {
@@ -413,6 +360,6 @@ export function deserializeSave(raw: string): LoadSaveResult {
       reforgeEnabled: canMigrateFromPrevious ? false : parsed.data.reforgeEnabled,
       reforgeShards: canMigrateFromPrevious ? 0 : parsed.data.reforgeShards,
       rewardHistory: parsed.data.rewardHistory ?? createEmptyMajorRewardHistory(),
-    } as unknown as GameState,
+    },
   };
 }

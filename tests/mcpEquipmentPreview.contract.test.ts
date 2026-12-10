@@ -89,16 +89,16 @@ describe('MCP equipment preview observation', () => {
       }));
       const hubText = hubResult.content[0]?.text;
       if (!hubText) throw new Error('성채 거점 관찰이 누락되었습니다.');
-      const hubPayload = JSON.parse(hubText);
+      const hubPayload: unknown = JSON.parse(hubText);
       const { observation: hub } = z.object({
-        observation: EquipmentPreviewObservationSchema,
+        observation: EquipmentPreviewObservationSchema.loose(),
       }).parse(hubPayload);
       expect(hub.currentNodeId).toBe('sc_hub');
       expect(hub.reforgeShards).toBe(0);
       expect(hub.visiblePortals).toContainEqual({ id: 'sc_hub-portal-1-sc_steel_1' });
       expect(hub.forgeHere).toBeNull();
-      expect(hubPayload.observation).not.toHaveProperty('rewardHistory');
-      expect(hubPayload.observation).not.toHaveProperty('pendingMajorRewards');
+      expect(hub).not.toHaveProperty('rewardHistory');
+      expect(hub).not.toHaveProperty('pendingMajorRewards');
     } finally {
       await Promise.all([client.close(), server.close()]);
     }

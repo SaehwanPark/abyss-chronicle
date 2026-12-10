@@ -1,4 +1,37 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  deserializeSave,
+  getCurrentFloorState,
+  serializeSave,
+  type FloorState,
+  type GameState,
+} from '../src/engine/index.ts';
+
+const SAVE_KEY = 'gulmasil:save:v1';
+
+async function readBrowserSave(page: Page): Promise<GameState> {
+  const raw = await page.evaluate((key) => window.localStorage.getItem(key), SAVE_KEY);
+  if (!raw) throw new Error('missing save');
+  const loaded = deserializeSave(raw);
+  if (!loaded.ok) throw new Error(loaded.message);
+  return loaded.state;
+}
+
+async function writeBrowserSave(page: Page, state: GameState): Promise<void> {
+  await page.evaluate(
+    ({ key, raw }) => window.localStorage.setItem(key, raw),
+    { key: SAVE_KEY, raw: serializeSave(state) },
+  );
+}
+
+function withCurrentFloor(state: GameState, replacement: FloorState): GameState {
+  return {
+    ...state,
+    floors: state.floors.map((floor, index) =>
+      index === state.currentFloor - 1 ? replacement : floor,
+    ),
+  };
+}
 
 test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
   test('renders turn 0 map and player without any input or duplicate canvas', async ({
@@ -155,35 +188,31 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.keyboard.press('KeyM');
     await page.getByRole('button', { name: '브라우저 저장' }).click();
     await page.getByRole('button', { name: '닫기 (Esc)' }).click();
-    await page.evaluate(() => {
-      const raw = window.localStorage.getItem('gulmasil:save:v1');
-      if (!raw) throw new Error('missing save');
-      const state = JSON.parse(raw);
-      const floor = state.floors.find(
-        (candidate: { depth: number }) => candidate.depth === state.currentFloor,
+    const state = await readBrowserSave(page);
+    const floor = getCurrentFloorState(state);
+    const player = state.player.pos;
+    const directions = [
+      { dx: 1, dy: 0 },
+      { dx: -1, dy: 0 },
+      { dx: 0, dy: 1 },
+      { dx: 0, dy: -1 },
+    ];
+    const adjacent = directions.find(({ dx, dy }) => {
+      const x = player.x + dx;
+      const y = player.y + dy;
+      const occupied = floor.enemies.some(
+        (enemy) =>
+          enemy.pos.x === x && enemy.pos.y === y,
       );
-      if (!floor) throw new Error('missing current floor');
-      const player = state.player.pos;
-      const directions = [
-        { dx: 1, dy: 0 },
-        { dx: -1, dy: 0 },
-        { dx: 0, dy: 1 },
-        { dx: 0, dy: -1 },
-      ];
-      const adjacent = directions.find(({ dx, dy }) => {
-        const x = player.x + dx;
-        const y = player.y + dy;
-        const occupied = floor.enemies.some(
-          (enemy: { pos: { x: number; y: number } }) =>
-            enemy.pos.x === x && enemy.pos.y === y,
-        );
-        return floor.map.tiles[y]?.[x] === 'floor' && !occupied;
-      });
-      const enemy = floor.enemies[0];
-      if (!adjacent || !enemy) throw new Error('no adjacent target available');
-      enemy.pos = { x: player.x + adjacent.dx, y: player.y + adjacent.dy };
-      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
+      return floor.map.tiles[y]?.[x] === 'floor' && !occupied;
     });
+    const [enemy, ...remainingEnemies] = floor.enemies;
+    if (!adjacent || !enemy) throw new Error('no adjacent target available');
+    const pos = { x: player.x + adjacent.dx, y: player.y + adjacent.dy };
+    await writeBrowserSave(page, withCurrentFloor(state, {
+      ...floor,
+      enemies: [{ ...enemy, pos }, ...remainingEnemies],
+    }));
 
     await page.keyboard.press('KeyM');
     await page.getByRole('button', { name: '저장 불러오기' }).click();
@@ -222,18 +251,10 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.keyboard.press('KeyM');
     await page.getByRole('button', { name: '브라우저 저장' }).click();
     await page.getByRole('button', { name: '닫기 (Esc)' }).click();
-    await page.evaluate(() => {
-      const raw = window.localStorage.getItem('gulmasil:save:v1');
-      if (!raw) throw new Error('missing save');
-      const state = JSON.parse(raw);
-      const floor = state.floors.find(
-        (candidate: { depth: number }) => candidate.depth === state.currentFloor,
-      );
-      const stairs = floor?.map.stairsDownPos;
-      if (!floor || !stairs) throw new Error('missing down stairs');
-      state.player.pos = stairs;
-      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
-    });
+    const state = await readBrowserSave(page);
+    const stairs = getCurrentFloorState(state).map.stairsDownPos;
+    if (!stairs) throw new Error('missing down stairs');
+    await writeBrowserSave(page, { ...state, player: { ...state.player, pos: stairs } });
 
     await page.keyboard.press('KeyM');
     await page.getByRole('button', { name: '저장 불러오기' }).click();
@@ -412,34 +433,31 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.getByRole('button', { name: '브라우저 저장' }).click();
     await page.getByRole('button', { name: '닫기 (Esc)' }).click();
 
-    const moveKey = await page.evaluate(() => {
-      const raw = window.localStorage.getItem('gulmasil:save:v1');
-      if (!raw) throw new Error('missing save');
-      const state = JSON.parse(raw);
-      const floor = state.floors.find(
-        (f: { depth: number }) => f.depth === state.currentFloor,
+    const state = await readBrowserSave(page);
+    const floor = getCurrentFloorState(state);
+    const p = state.player.pos;
+    const dirs = [
+      { key: 'ArrowRight', dx: 1, dy: 0 },
+      { key: 'ArrowLeft', dx: -1, dy: 0 },
+      { key: 'ArrowDown', dx: 0, dy: 1 },
+      { key: 'ArrowUp', dx: 0, dy: -1 },
+    ];
+    const chosen = dirs.find((d) => {
+      const nx = p.x + d.dx;
+      const ny = p.y + d.dy;
+      const tile = floor.map.tiles[ny]?.[nx];
+      const hasEnemy = floor.enemies.some(
+        (e) =>
+          e.pos.x === nx && e.pos.y === ny,
       );
-      if (!floor) throw new Error('missing current floor');
-      const p = state.player.pos;
-      const dirs = [
-        { key: 'ArrowRight', dx: 1, dy: 0 },
-        { key: 'ArrowLeft', dx: -1, dy: 0 },
-        { key: 'ArrowDown', dx: 0, dy: 1 },
-        { key: 'ArrowUp', dx: 0, dy: -1 },
-      ];
-      const chosen = dirs.find((d) => {
-        const nx = p.x + d.dx;
-        const ny = p.y + d.dy;
-        const tile = floor.map.tiles[ny]?.[nx];
-        const hasEnemy = floor.enemies.some(
-          (e: { pos: { x: number; y: number } }) =>
-            e.pos.x === nx && e.pos.y === ny,
-        );
-        return tile === 'floor' && !hasEnemy;
-      });
-      if (!chosen) throw new Error('no adjacent floor tile');
-      const targetPos = { x: p.x + chosen.dx, y: p.y + chosen.dy };
-      floor.encounters = [
+      return tile === 'floor' && !hasEnemy;
+    });
+    if (!chosen) throw new Error('no adjacent floor tile');
+    const targetPos = { x: p.x + chosen.dx, y: p.y + chosen.dy };
+    const moveKey = chosen.key;
+    await writeBrowserSave(page, withCurrentFloor(state, {
+      ...floor,
+      encounters: [
         {
           id: 'e2e-enc-1',
           defId: 'blood_shrine',
@@ -448,10 +466,8 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
           pos: targetPos,
           resolved: false,
         },
-      ];
-      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
-      return chosen.key;
-    });
+      ],
+    }));
 
     // Load modified save
     await page.keyboard.press('KeyM');
@@ -510,19 +526,20 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.getByRole('button', { name: '브라우저 저장' }).click();
     await page.getByRole('button', { name: '닫기 (Esc)' }).click();
 
-    await page.evaluate(() => {
-      const raw = window.localStorage.getItem('gulmasil:save:v1');
-      if (!raw) throw new Error('missing save');
-      const state = JSON.parse(raw);
-      state.player.inventory = Array.from({ length: 10 }, (_, idx) => ({
-        id: `scroll-item-${idx}`,
-        defId: 'healing_potion',
-        name: `치유 물약 #${idx + 1}`,
-        kind: 'consumable',
-        healAmount: 10,
-        description: `테스트 아이템 ${idx + 1}`,
-      }));
-      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
+    const state = await readBrowserSave(page);
+    await writeBrowserSave(page, {
+      ...state,
+      player: {
+        ...state.player,
+        inventory: Array.from({ length: 10 }, (_, idx) => ({
+          id: `scroll-item-${idx}`,
+          defId: 'healing_potion',
+          name: `치유 물약 #${idx + 1}`,
+          kind: 'consumable',
+          healAmount: 10,
+          description: `테스트 아이템 ${idx + 1}`,
+        })),
+      },
     });
 
     await page.keyboard.press('KeyM');
@@ -584,24 +601,24 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.getByRole('button', { name: '브라우저 저장 (진행 유지)' }).click();
     await page.getByRole('button', { name: '닫기 (Esc)' }).click();
 
-    await page.evaluate(() => {
-      const raw = window.localStorage.getItem('gulmasil:save:v1');
-      if (!raw) throw new Error('missing save');
-      const state = JSON.parse(raw);
-      state.player.hp = 1;
-      state.player.statuses = [
-        {
-          statusId: 'poisoned',
-          remainingTurns: 2,
-          source: {
-            kind: 'actor',
-            actorId: 'goblin_archer-1',
-            actorName: '고블린 궁수',
+    const state = await readBrowserSave(page);
+    await writeBrowserSave(page, {
+      ...withCurrentFloor(state, { ...getCurrentFloorState(state), enemies: [] }),
+      player: {
+        ...state.player,
+        hp: 1,
+        statuses: [
+          {
+            statusId: 'poisoned',
+            remainingTurns: 2,
+            source: {
+              kind: 'actor',
+              actorId: 'goblin_archer-1',
+              actorName: '고블린 궁수',
+            },
           },
-        },
-      ];
-      state.floors[0].enemies = [];
-      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
+        ],
+      },
     });
 
     await page.keyboard.press('KeyM');
