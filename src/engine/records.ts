@@ -195,6 +195,19 @@ export function isPlayerTrailEvent(event: GameEvent): boolean {
   return event.type !== 'moved' || event.actorId === 'player';
 }
 
+/** 숨은 적 이동은 최근 공개 사건의 개수나 순서를 바꾸지 않는다. */
+export function recentPlayerTrailEvents(
+  events: readonly GameEvent[],
+  limit: number,
+): readonly GameEvent[] {
+  const recent: GameEvent[] = [];
+  for (let index = events.length - 1; index >= 0 && recent.length < limit; index -= 1) {
+    const event = events[index];
+    if (event && isPlayerTrailEvent(event)) recent.push(event);
+  }
+  return recent.reverse();
+}
+
 /** 비교 규칙이 같은 실행만 한 순위표에 넣습니다. */
 export function getRunRankingGroup(run: Pick<GameState, 'scenarioId' | 'reforgeEnabled'>): string {
   return `${run.scenarioId}:combat-v2:rewards-v2${run.reforgeEnabled ? ':forge-v1' : ''}`;
@@ -251,7 +264,7 @@ export function buildRunRecord(
     finalWeapon: summarizeEquipment(state.player.equippedWeapon),
     finalArmor: summarizeEquipment(state.player.equippedArmor),
     finalSkills,
-    recentEvents: state.eventLog.slice(-15).filter(isPlayerTrailEvent),
+    recentEvents: recentPlayerTrailEvents(state.eventLog, 15),
     milestones: extractMilestones(state),
     collectedSealsCount: state.collectedSeals ? sealCount : undefined,
     visitedNodesCount: state.visitedNodeIds?.length,

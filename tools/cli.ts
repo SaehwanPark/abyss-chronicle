@@ -1,51 +1,11 @@
-import { GameSession, type PlayerObservation } from '../src/application/session.ts';
+import { GameSession } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import {
   formatDeathCause,
   type Direction,
   type GameAction,
 } from '../src/engine/index.ts';
-
-function renderAsciiMap(obs: PlayerObservation): string {
-  const lines: string[] = [];
-  for (let y = 0; y < obs.mapHeight; y += 1) {
-    let rowStr = '';
-    for (let x = 0; x < obs.mapWidth; x += 1) {
-      if (obs.player.pos.x === x && obs.player.pos.y === y) {
-        rowStr += '@';
-        continue;
-      }
-      const enemy = obs.visibleEnemies.find(
-        (e) => e.pos.x === x && e.pos.y === y,
-      );
-      if (enemy) {
-        rowStr += 'g';
-        continue;
-      }
-      const item = obs.visibleGroundItems.find(
-        (g) => g.pos.x === x && g.pos.y === y,
-      );
-      if (item) {
-        rowStr += item.item.kind === 'consumable' ? '!' : '/';
-        continue;
-      }
-      const tile = obs.tiles[y]?.[x];
-      if (tile === 'unknown') {
-        rowStr += ' ';
-      } else if (tile === 'wall') {
-        rowStr += '#';
-      } else if (tile === 'stairs_exit' || tile === 'stairs_down') {
-        rowStr += '>';
-      } else if (tile === 'stairs_up') {
-        rowStr += '<';
-      } else {
-        rowStr += obs.visible[y]?.[x] ? '.' : ',';
-      }
-    }
-    lines.push(rowStr);
-  }
-  return lines.join('\n');
-}
+import { renderPlayerAsciiMap } from './player-ascii-map.ts';
 
 function parseCommandToken(token: string): GameAction | null {
   const t = token.trim().toLowerCase();
@@ -161,7 +121,7 @@ function main(): void {
       `[종료 요약] 결과=${obs.runSummary.outcome} | 직업=${obs.runSummary.className} Lv.${obs.runSummary.level}${causeText}\n`,
     );
   }
-  process.stdout.write(renderAsciiMap(obs) + '\n');
+  process.stdout.write(renderPlayerAsciiMap(obs, '/') + '\n');
   if (rejections.length > 0) {
     process.stdout.write(`거부된 명령: ${JSON.stringify(rejections)}\n`);
   }
