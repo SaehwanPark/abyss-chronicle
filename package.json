@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "quality": "tsx tools/check-quality.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "cli": "tsx tools/cli.ts",
