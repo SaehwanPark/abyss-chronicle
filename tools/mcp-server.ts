@@ -4,13 +4,7 @@ import { z } from 'zod';
 import { GameActionSchema, GameSession } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import { isPlayerTrailEvent } from '../src/engine/index.ts';
-
-const sessions = new Map<string, GameSession>();
-let nextSessionCounter = 1;
-
-function getOrFail(sessionId: string): GameSession | null {
-  return sessions.get(sessionId) ?? null;
-}
+import { renderPlayerAsciiMap } from './player-ascii-map.ts';
 
 function compactObservation(obs: ReturnType<GameSession['observe']>) {
   return {
@@ -65,32 +59,13 @@ function compactObservation(obs: ReturnType<GameSession['observe']>) {
     onExit: obs.onExit,
     recentEvents: obs.recentEvents,
     legalActions: obs.legalActions,
-    asciiMap: obs.tiles
-      .map((row, y) =>
-        row
-          .map((tile, x) => {
-            if (obs.player.pos.x === x && obs.player.pos.y === y) return '@';
-            if (obs.visibleEnemies.some((e) => e.pos.x === x && e.pos.y === y)) {
-              return 'g';
-            }
-            if (
-              obs.visibleGroundItems.some((g) => g.pos.x === x && g.pos.y === y)
-            ) {
-              return '!';
-            }
-            if (tile === 'unknown') return ' ';
-            if (tile === 'wall') return '#';
-            if (tile === 'stairs_exit' || tile === 'stairs_down') return '>';
-            if (tile === 'stairs_up') return '<';
-            return obs.visible[y]?.[x] ? '.' : ',';
-          })
-          .join(''),
-      )
-      .join('\n'),
+    asciiMap: renderPlayerAsciiMap(obs, '!'),
   };
 }
 
 export function createGulmasilMcpServer(): McpServer {
+  const sessions = new Map<string, GameSession>();
+  let nextSessionCounter = 1;
   const server = new McpServer({
     name: 'gulmasil',
     version: '0.1.0',
@@ -137,7 +112,7 @@ export function createGulmasilMcpServer(): McpServer {
       sessionId: z.string().min(1),
     },
     async ({ sessionId }) => {
-      const session = getOrFail(sessionId);
+      const session = sessions.get(sessionId);
       if (!session) {
         return {
           isError: true,
@@ -162,7 +137,7 @@ export function createGulmasilMcpServer(): McpServer {
       sessionId: z.string().min(1),
     },
     async ({ sessionId }) => {
-      const session = getOrFail(sessionId);
+      const session = sessions.get(sessionId);
       if (!session) {
         return {
           isError: true,
@@ -188,7 +163,7 @@ export function createGulmasilMcpServer(): McpServer {
       action: GameActionSchema,
     },
     async ({ sessionId, action }) => {
-      const session = getOrFail(sessionId);
+      const session = sessions.get(sessionId);
       if (!session) {
         return {
           isError: true,
@@ -225,7 +200,7 @@ export function createGulmasilMcpServer(): McpServer {
       cursor: z.number().int().min(0).default(0),
     },
     async ({ sessionId, cursor }) => {
-      const session = getOrFail(sessionId);
+      const session = sessions.get(sessionId);
       if (!session) {
         return {
           isError: true,

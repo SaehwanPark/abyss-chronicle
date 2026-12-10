@@ -42,6 +42,7 @@ export {
   getTopTenForGroup,
   HISTORY_SCHEMA_VERSION,
   isPlayerTrailEvent,
+  recentPlayerTrailEvents,
   MAX_HISTORY_RECORDS,
   serializeRunHistory,
   upsertRunRecord,

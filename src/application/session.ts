@@ -33,6 +33,7 @@ import {
   MAX_INVENTORY_SIZE,
   offsetCoord,
   previewEquipmentChange,
+  recentPlayerTrailEvents,
   resolveSkillAreaAndTargets,
   sameCoord,
   serializeSave,
@@ -821,7 +822,7 @@ export function projectObservation(
     encounterChoicesHere,
     onExit,
     onStairs,
-    recentEvents: state.eventLog.slice(-recentEventLimit).filter(isPlayerTrailEvent),
+    recentEvents: recentPlayerTrailEvents(state.eventLog, recentEventLimit),
     legalActions,
   };
 }
