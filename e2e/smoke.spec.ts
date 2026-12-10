@@ -291,6 +291,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(page.locator('.level-map-modal')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('#level-map-title')).toBeVisible();
+    await expect(page.locator('.status-banner')).toContainText('알려진 안전한 경로');
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
     await page.keyboard.press('Escape');
     await expect(page.locator('#level-map-title')).toHaveCount(0);
@@ -322,6 +323,16 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.keyboard.press('KeyI');
     await expect(page.locator('#inventory-modal-title')).toBeVisible();
     const inventoryDialog = page.getByRole('dialog', { name: /가방/ });
+    await page.keyboard.press('Shift+Tab');
+    expect(
+      await inventoryDialog.evaluate((dialog) =>
+        dialog.contains(document.activeElement),
+      ),
+    ).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect(
+      inventoryDialog.getByRole('button', { name: '닫기 (Esc)' }),
+    ).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     expect(
       await inventoryDialog.evaluate((dialog) =>

@@ -127,6 +127,11 @@ button.highlight-btn {
   align-items: start;
 }
 
+.game-layout:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
 @media (max-width: 960px) {
   .game-layout {
     grid-template-columns: 1fr;

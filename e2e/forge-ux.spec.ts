@@ -287,7 +287,6 @@ test.describe('L5 대장간 시각·조작 계약', () => {
       rarity: 'rare' as const,
     };
     await loadSavedRun(page, makeForgeUiSave({ shards: 0, inventory: [armor] }));
-    const inventoryButton = page.getByRole('button', { name: /^\[I\] 가방/ });
     await page.keyboard.press('KeyI');
     const dialog = page.getByRole('dialog', { name: /가방/ });
     await expect(dialog).toBeVisible();

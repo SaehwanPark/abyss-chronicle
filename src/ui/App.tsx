@@ -80,6 +80,42 @@ import { ShopModal } from './ShopModal.tsx';
 import { SkillModal } from './SkillModal.tsx';
 import { getInventoryDisplayItems } from './ItemPresentation.tsx';
 
+const DIALOG_FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable="false"])';
+
+/** Keep browser-native and ARIA-managed tab stops inside the topmost modal. */
+function trapDialogTab(event: KeyboardEvent): void {
+  const dialogs = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]'),
+  ).filter((dialog) => dialog.getClientRects().length > 0);
+  const dialog = dialogs[dialogs.length - 1];
+  if (!dialog) return;
+
+  const focusable = Array.from(
+    dialog.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR),
+  ).filter(
+    (element) =>
+      (!element.hasAttribute('tabindex') || element.tabIndex >= 0) &&
+      element.getClientRects().length > 0 &&
+      !element.matches(':disabled') &&
+      !element.closest('[aria-hidden="true"]'),
+  );
+  if (focusable.length === 0) return;
+
+  const activeElement = document.activeElement;
+  const activeIndex = focusable.indexOf(activeElement as HTMLElement);
+  if (!dialog.contains(activeElement) || activeIndex < 0) {
+    event.preventDefault();
+    focusable[event.shiftKey ? focusable.length - 1 : 0]?.focus();
+  } else if (event.shiftKey && activeIndex === 0) {
+    event.preventDefault();
+    focusable[focusable.length - 1]?.focus();
+  } else if (!event.shiftKey && activeIndex === focusable.length - 1) {
+    event.preventDefault();
+    focusable[0]?.focus();
+  }
+}
+
 function createBrowserRunId(): string {
   if (
     typeof crypto !== 'undefined' &&
@@ -158,13 +194,8 @@ export function App() {
   const queuedActionRef = useRef<GameAction | null>(null);
   const soundRef = useRef<SoundController>(new SoundController());
   const [muted, setMuted] = useState<boolean>(() => soundRef.current.isMuted());
-  const helpBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeHelpBtnRef = useRef<HTMLButtonElement | null>(null);
-  const wasHelpOpenRef = useRef(false);
-  const inventoryButtonRef = useRef<HTMLButtonElement | null>(null);
-  const shopButtonRef = useRef<HTMLButtonElement | null>(null);
-  const forgeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const bossRewardButtonRef = useRef<HTMLButtonElement | null>(null);
+  const gameLayoutRef = useRef<HTMLElement | null>(null);
   const previousModeKindRef = useRef<InteractionMode['kind']>(mode.kind);
   const knownEntityKeysRef = useRef<Set<string>>(new Set());
   const nextLogIdRef = useRef(1);
@@ -302,22 +333,16 @@ export function App() {
   useEffect(() => {
     if (helpOpen) {
       closeHelpBtnRef.current?.focus();
-    } else if (wasHelpOpenRef.current) {
-      helpBtnRef.current?.focus();
     }
-    wasHelpOpenRef.current = helpOpen;
   }, [helpOpen]);
 
   useEffect(() => {
     const previousModeKind = previousModeKindRef.current;
-    if (previousModeKind === 'inventory' && mode.kind !== 'inventory') {
-      inventoryButtonRef.current?.focus();
-    } else if (previousModeKind === 'shop' && mode.kind !== 'shop') {
-      shopButtonRef.current?.focus();
-    } else if (previousModeKind === 'forge' && mode.kind !== 'forge') {
-      forgeButtonRef.current?.focus();
-    } else if (previousModeKind === 'boss_reward' && mode.kind !== 'boss_reward') {
-      (bossRewardButtonRef.current ?? inventoryButtonRef.current)?.focus();
+    if (
+      previousModeKind !== mode.kind &&
+      (mode.kind === 'play' || mode.kind === 'target' || mode.kind === 'examine')
+    ) {
+      gameLayoutRef.current?.focus({ preventScroll: true });
     }
     previousModeKindRef.current = mode.kind;
   }, [mode.kind]);
@@ -850,6 +875,18 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.code === 'Tab' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.isComposing &&
+        e.keyCode !== 229
+      ) {
+        trapDialogTab(e);
+        if (e.defaultPrevented) return;
+      }
+
       const targetEl = e.target as HTMLElement | null;
       const intent = resolveKeyIntent(mode, {
         code: e.code,
@@ -860,6 +897,7 @@ export function App() {
         altKey: e.altKey,
         repeat: e.repeat,
         isComposing: e.isComposing,
+        isContentEditable: targetEl?.isContentEditable ?? false,
         keyCode: e.keyCode,
         targetTagName: targetEl?.tagName ?? null,
       });
@@ -1302,7 +1340,6 @@ export function App() {
             메뉴 (M)
           </button>
           <button
-            ref={helpBtnRef}
             type="button"
             onClick={() => transitionMode({ kind: 'help', returnMode: mode })}
           >
@@ -1311,7 +1348,12 @@ export function App() {
         </div>
       </header>
 
-      <main className="game-layout">
+      <main
+        ref={gameLayoutRef}
+        className="game-layout"
+        tabIndex={-1}
+        aria-label="게임 화면"
+      >
         <section className="viewport-panel">
           <div className="status-banner" role="status" aria-live="polite">
             {statusMessage}
@@ -1487,7 +1529,6 @@ export function App() {
               )}
               {observation.shopHere && (
                 <button
-                  ref={shopButtonRef}
                   type="button"
                   className="highlight-btn"
                   disabled={observation.status !== 'playing'}
@@ -1498,7 +1539,6 @@ export function App() {
               )}
               {observation.forgeHere && (
                 <button
-                  ref={forgeButtonRef}
                   type="button"
                   className="highlight-btn"
                   disabled={observation.status !== 'playing'}
@@ -1524,7 +1564,6 @@ export function App() {
               )}
               {observation.pendingBossReward && (
                 <button
-                  ref={bossRewardButtonRef}
                   type="button"
                   className="highlight-btn"
                   disabled={observation.status !== 'playing'}
@@ -1751,7 +1790,6 @@ export function App() {
 
           <div className="hud-card quick-panel-row">
             <button
-              ref={inventoryButtonRef}
               type="button"
               onClick={() =>
                 transitionMode({

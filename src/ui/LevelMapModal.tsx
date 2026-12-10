@@ -23,7 +23,7 @@ export function LevelMapModal({
   onClose,
 }: LevelMapModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const modalCardRef = useRef<HTMLDivElement | null>(null);
 
   const cellSize = useMemo(() => {
     const maxW = 720;
@@ -72,7 +72,7 @@ export function LevelMapModal({
   }, [cursor, observation]);
 
   useEffect(() => {
-    closeBtnRef.current?.focus();
+    modalCardRef.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -161,14 +161,16 @@ export function LevelMapModal({
       onClick={onClose}
     >
       <div
+        ref={modalCardRef}
         className="modal-card level-map-modal"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <h2 id="level-map-title">
             전체 지도 — 지하 {observation.currentFloor}층 (0턴)
           </h2>
-          <button ref={closeBtnRef} type="button" onClick={onClose}>
+          <button type="button" onClick={onClose}>
             닫기 (Esc)
           </button>
         </div>
