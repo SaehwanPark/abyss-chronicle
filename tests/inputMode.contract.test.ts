@@ -65,6 +65,18 @@ describe('UI 입력 모드 및 타겟팅 계약 (#23)', () => {
       expectedKind: 'confirm_target',
     },
     {
+      name: '가방 상세 summary에 포커스한 Enter는 네이티브 펼치기 동작에 맡김',
+      mode: { kind: 'inventory' },
+      event: { code: 'Enter', key: 'Enter', targetTagName: 'SUMMARY' },
+      expectedKind: 'none',
+    },
+    {
+      name: '가방 상세 summary에 포커스한 Space도 네이티브 동작에 맡김',
+      mode: { kind: 'inventory' },
+      event: { code: 'Space', key: ' ', targetTagName: 'SUMMARY' },
+      expectedKind: 'none',
+    },
+    {
       name: 'target 모드에서 Esc는 취소',
       mode: { kind: 'target', skillId: 'fireball', cursor: { x: 5, y: 5 } },
       event: { code: 'Escape', key: 'Escape' },
@@ -98,6 +110,12 @@ describe('UI 입력 모드 및 타겟팅 계약 (#23)', () => {
       name: 'IME 조합 중 입력은 무시',
       mode: { kind: 'play' },
       event: { code: 'KeyW', key: 'ㅈ', isComposing: true },
+      expectedKind: 'none',
+    },
+    {
+      name: 'contenteditable에 포커스된 입력은 게임 단축키로 해석하지 않음',
+      mode: { kind: 'play' },
+      event: { code: 'KeyI', key: 'i', isContentEditable: true },
       expectedKind: 'none',
     },
     {

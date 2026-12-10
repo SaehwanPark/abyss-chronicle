@@ -146,7 +146,7 @@ test.describe('L5 대장간 시각·조작 계약', () => {
     await expect(dialog).toBeVisible();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '1');
     await page.keyboard.press('Escape');
-    await expect(forgeButton).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '1');
   });
 
@@ -200,7 +200,7 @@ test.describe('L5 대장간 시각·조작 계약', () => {
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(forgeButton).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
 
     await forgeButton.click();
     dialog = page.getByRole('dialog', { name: /대장간/ });
@@ -216,7 +216,7 @@ test.describe('L5 대장간 시각·조작 계약', () => {
     await expect(dialog).toContainText('남은 제작 0회');
     await expect(dialog.getByRole('button', { name: /제작,/ }).first()).toBeDisabled();
     await page.keyboard.press('Escape');
-    await expect(forgeButton).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
 
     await page.keyboard.press('KeyM');
     await page.getByRole('button', { name: '브라우저 저장' }).click();
@@ -297,7 +297,7 @@ test.describe('L5 대장간 시각·조작 계약', () => {
     await page.keyboard.press('KeyS');
 
     await expect(dialog).toHaveCount(0);
-    await expect(inventoryButton).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
     const shards = page.locator('.stat-row').filter({ hasText: '재련 조각' });
     await expect(shards.locator('strong')).toHaveText('4');
     await expect(page.locator('.dungeon-viewport-frame')).toHaveAttribute(
@@ -305,7 +305,7 @@ test.describe('L5 대장간 시각·조작 계약', () => {
       '0',
     );
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: /가방/ })).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
   });
 
   test('포인터로 같은 분해 확인을 완료할 수 있다', async ({ page }) => {
@@ -323,7 +323,7 @@ test.describe('L5 대장간 시각·조작 계약', () => {
     const shards = page.locator('.stat-row').filter({ hasText: '재련 조각' });
     await expect(shards.locator('strong')).toHaveText('4');
     await expect(dialog).toHaveCount(0);
-    await expect(inventoryButton).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
   });
 
   test('키보드만으로 가방 만석 보상을 조각으로 바꾸고 0턴을 유지한다', async ({ page }) => {

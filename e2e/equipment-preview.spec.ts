@@ -183,7 +183,10 @@ test.describe('L1 장착 프리뷰와 아이템 인터페이스', () => {
     await expect(options.nth(2)).toHaveClass(/selected/);
     await options.nth(3).click();
     await expect(options.nth(3)).toHaveClass(/selected/);
-    await dialog.locator('.modal-action-bar .item-preview-details > summary').click();
+    const details = dialog.locator('.modal-action-bar .item-preview-details');
+    await focusWithKeyboard(page, details.locator('summary'));
+    await page.keyboard.press('Enter');
+    await expect(details).toHaveAttribute('open', '');
     await expect(dialog.locator('.modal-action-bar')).toContainText('기본 사격 가능');
     await expect(dialog.locator('.modal-action-bar')).toContainText(/원거리 위력 \d+→\d+ \([+-]\d+\)/);
     await expect(dialog.locator('.modal-action-bar')).toContainText('상태 이상');
@@ -196,7 +199,7 @@ test.describe('L1 장착 프리뷰와 아이템 인터페이스', () => {
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator('.quick-panel-row button').first()).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
   });
 
@@ -356,12 +359,12 @@ test.describe('L1 장착 프리뷰와 아이템 인터페이스', () => {
     await expect(dialog).toContainText('효과');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(rewardButton).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
 
     await rewardButton.click();
     await dialog.getByRole('button', { name: '선택 획득' }).click();
     await expect(page.locator('.status-banner')).toContainText('보상');
-    await expect(page.locator('.quick-panel-row button').first()).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
   });
 
