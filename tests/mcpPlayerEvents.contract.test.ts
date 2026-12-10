@@ -2,6 +2,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
+import { projectObservation } from '../src/application/session.ts';
+import { getNodeContentPack } from '../src/content/nodePack.ts';
+import { buildRunRecord, createNewRun, type GameEvent } from '../src/engine/index.ts';
 import { createGulmasilMcpServer } from '../tools/mcp-server.ts';
 
 const response = z.object({ content: z.array(z.object({ text: z.string() })) });
@@ -47,4 +50,30 @@ it('MCP 행동과 이벤트 커서는 적의 시야 밖 이동 좌표를 제공�
   } finally {
     await Promise.all([client.close(), server.close()]);
   }
+});
+
+
+it('숨은 이동 횟수는 관찰 및 탐험 기록의 최근 공개 이벤트를 바꾸지 않는다', () => {
+  const content = getNodeContentPack();
+  const base = createNewRun('public-trail-limit', content, 1);
+  const publicEvents: readonly GameEvent[] = Array.from({ length: 16 }, (_, index) => ({
+    type: 'gold_gained',
+    amount: 1,
+    totalGold: index + 1,
+  }));
+  const hiddenMove = {
+    type: 'moved',
+    actorId: 'hidden-enemy',
+    from: { x: 1, y: 1 },
+    to: { x: 2, y: 1 },
+  } satisfies GameEvent;
+  const withoutMovement = { ...base, eventLog: publicEvents };
+  const withMovement = {
+    ...base,
+    eventLog: [...publicEvents.slice(0, -1), ...Array.from({ length: 15 }, () => hiddenMove), ...publicEvents.slice(-1)],
+  };
+  expect(projectObservation(withMovement, content)).toEqual(projectObservation(withoutMovement, content));
+  expect(projectObservation(withMovement, content).recentEvents).toEqual(publicEvents.slice(-14));
+  expect(buildRunRecord({ ...withMovement, status: 'victory' }, content)?.recentEvents)
+    .toEqual(publicEvents.slice(-15));
 });
