@@ -125,6 +125,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(page.locator('#help-modal-title')).toContainText('타겟팅 모드');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.game-layout')).toBeFocused();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
     // Esc cancels targeting mode with 0 turns
@@ -188,18 +189,65 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.getByRole('button', { name: '저장 불러오기' }).click();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
-    const inventoryButton = page.getByRole('button', { name: /^\[I\] 가방/ });
     await page.keyboard.press('KeyI');
     await expect(page.locator('#inventory-modal-title')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
-    await expect(inventoryButton).toBeFocused();
+    await expect(page.locator('.game-layout')).toBeFocused();
 
     await page.keyboard.press('Digit1');
     await expect(page.locator('.status-banner')).toContainText('타겟팅');
     await page.keyboard.press('Enter');
 
     await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '1');
+    expect(errors).toEqual([]);
+  });
+
+  test('Enter descends from stairs after inventory closes (#123)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+
+    await page.goto('/');
+    const viewport = page.locator('.dungeon-viewport-frame');
+    await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
+      timeout: 15_000,
+    });
+
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '브라우저 저장' }).click();
+    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('gulmasil:save:v1');
+      if (!raw) throw new Error('missing save');
+      const state = JSON.parse(raw);
+      const floor = state.floors.find(
+        (candidate: { depth: number }) => candidate.depth === state.currentFloor,
+      );
+      const stairs = floor?.map.stairsDownPos;
+      if (!floor || !stairs) throw new Error('missing down stairs');
+      state.player.pos = stairs;
+      window.localStorage.setItem('gulmasil:save:v1', JSON.stringify(state));
+    });
+
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: '저장 불러오기' }).click();
+    await expect(page.locator('.floor-badge')).toContainText('지하 1');
+
+    await page.keyboard.press('KeyI');
+    await expect(page.locator('#inventory-modal-title')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
+    await expect(page.locator('.game-layout')).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
+    await expect(page.locator('.floor-badge')).toContainText('지하 2');
     await expect(viewport).toHaveAttribute('data-rendered-turn', '1');
     expect(errors).toEqual([]);
   });
@@ -237,11 +285,17 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await page.keyboard.press('Escape');
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
-    // Shift+X opens level map modal, Esc closes with 0 turns
+    // Shift+X opens a keyboard-ready level map; Enter is resolved by the map mode.
     await page.keyboard.press('Shift+KeyX');
     await expect(page.locator('#level-map-title')).toBeVisible();
+    await expect(page.locator('.level-map-modal')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#level-map-title')).toBeVisible();
+    await expect(page.locator('.status-banner')).toContainText('알려진 안전한 경로');
+    await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
     await page.keyboard.press('Escape');
     await expect(page.locator('#level-map-title')).toHaveCount(0);
+    await expect(page.locator('.game-layout')).toBeFocused();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
     expect(errors).toEqual([]);
@@ -268,8 +322,26 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     // I opens inventory, Esc closes with 0 turns
     await page.keyboard.press('KeyI');
     await expect(page.locator('#inventory-modal-title')).toBeVisible();
+    const inventoryDialog = page.getByRole('dialog', { name: /가방/ });
+    await page.keyboard.press('Shift+Tab');
+    expect(
+      await inventoryDialog.evaluate((dialog) =>
+        dialog.contains(document.activeElement),
+      ),
+    ).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect(
+      inventoryDialog.getByRole('button', { name: '닫기 (Esc)' }),
+    ).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    expect(
+      await inventoryDialog.evaluate((dialog) =>
+        dialog.contains(document.activeElement),
+      ),
+    ).toBe(true);
     await page.keyboard.press('Escape');
     await expect(page.locator('#inventory-modal-title')).toHaveCount(0);
+    await expect(page.locator('.game-layout')).toBeFocused();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
     // V opens character details, Esc closes with 0 turns
@@ -277,6 +349,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(page.locator('#character-modal-title')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#character-modal-title')).toHaveCount(0);
+    await expect(page.locator('.game-layout')).toBeFocused();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
     // M opens game menu, Esc closes with 0 turns
@@ -284,6 +357,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(page.locator('#game-menu-title')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#game-menu-title')).toHaveCount(0);
+    await expect(page.locator('.game-layout')).toBeFocused();
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
     expect(errors).toEqual([]);

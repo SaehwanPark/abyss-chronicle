@@ -47,6 +47,7 @@ export interface KeyInputEvent {
   readonly altKey: boolean;
   readonly repeat: boolean;
   readonly isComposing?: boolean;
+  readonly isContentEditable?: boolean;
   readonly keyCode?: number;
   readonly targetTagName?: string | null;
 }
@@ -182,16 +183,17 @@ function isTextInputTag(tagName: string | null | undefined): boolean {
   return tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT';
 }
 
-function isInteractiveButtonTag(tagName: string | null | undefined): boolean {
-  return tagName === 'BUTTON' || tagName === 'A';
+function isNativeInteractiveTag(tagName: string | null | undefined): boolean {
+  return tagName === 'BUTTON' || tagName === 'A' || tagName === 'SUMMARY';
 }
 
 /**
- * IME 조합, 브라우저/OS 단축키(Ctrl/Meta/Alt), 텍스트 입력 필드를 필터링한다.
+ * IME 조합, 브라우저/OS 단축키(Ctrl/Meta/Alt), 텍스트·contenteditable 입력을 필터링한다.
  */
 export function shouldIgnoreKeyEvent(event: KeyInputEvent): boolean {
   if (event.isComposing || event.keyCode === 229) return true;
   if (event.ctrlKey || event.metaKey || event.altKey) return true;
+  if (event.isContentEditable) return true;
   if (isTextInputTag(event.targetTagName)) return true;
   return false;
 }
@@ -208,7 +210,7 @@ export function resolveKeyIntent(
     return { kind: 'none' };
   }
 
-  const buttonFocused = isInteractiveButtonTag(event.targetTagName);
+  const nativeControlFocused = isNativeInteractiveTag(event.targetTagName);
 
   if (mode.kind === 'help') {
     if (!event.repeat && (event.code === 'Escape' || event.key === '?')) {
@@ -266,7 +268,7 @@ export function resolveKeyIntent(
     if (dir) {
       return { kind: 'move_cursor', dir };
     }
-    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+    if (!event.repeat && event.code === 'Enter' && !nativeControlFocused) {
       return { kind: 'confirm_level_map' };
     }
     return { kind: 'none' };
@@ -289,7 +291,7 @@ export function resolveKeyIntent(
       const idx = event.code.charCodeAt(3) - 65;
       return { kind: 'modal_select_index', index: idx };
     }
-    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+    if (!event.repeat && event.code === 'Enter' && !nativeControlFocused) {
       return { kind: 'modal_confirm' };
     }
     if (!event.repeat && (event.code === 'Delete' || event.code === 'Backspace')) {
@@ -327,7 +329,7 @@ export function resolveKeyIntent(
       const idx = Number(event.code.slice(-1)) - 1;
       return { kind: 'modal_confirm_index', index: idx };
     }
-    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+    if (!event.repeat && event.code === 'Enter' && !nativeControlFocused) {
       return { kind: 'modal_confirm' };
     }
     return { kind: 'none' };
@@ -350,7 +352,7 @@ export function resolveKeyIntent(
       const idx = Number(event.code.slice(-1)) - 1;
       return { kind: 'modal_confirm_index', index: idx };
     }
-    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+    if (!event.repeat && event.code === 'Enter' && !nativeControlFocused) {
       return { kind: 'modal_confirm' };
     }
     return { kind: 'none' };
@@ -432,7 +434,7 @@ export function resolveKeyIntent(
     if (event.code === 'ArrowDown' || event.code === 'KeyJ') {
       return { kind: 'modal_nav', delta: 1 };
     }
-    if (!event.repeat && event.code === 'Enter' && !buttonFocused) {
+    if (!event.repeat && event.code === 'Enter' && !nativeControlFocused) {
       return { kind: 'modal_confirm' };
     }
     return { kind: 'none' };
@@ -472,7 +474,7 @@ export function resolveKeyIntent(
     !event.repeat &&
     (event.code === 'Period' ||
       event.code === 'Numpad5' ||
-      (event.code === 'Space' && !buttonFocused))
+      (event.code === 'Space' && !nativeControlFocused))
   ) {
     return { kind: 'game_action', action: { type: 'wait' } };
   }
@@ -512,7 +514,7 @@ export function resolveKeyIntent(
   }
   if (
     !event.repeat &&
-    (event.key === '>' || (event.code === 'Enter' && !buttonFocused))
+    (event.key === '>' || (event.code === 'Enter' && !nativeControlFocused))
   ) {
     return { kind: 'game_action', action: { type: 'descend' } };
   }

@@ -105,6 +105,7 @@ export function InventoryModal({
         <ul
           className="modal-item-list"
           role="listbox"
+          tabIndex={0}
           aria-label="가방 아이템"
           aria-activedescendant={
             activeItem ? `inventory-item-${activeItem.id}` : undefined
