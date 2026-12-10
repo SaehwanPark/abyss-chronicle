@@ -348,7 +348,8 @@ export function rollEquipmentInstance(
   instanceId: string,
   forcedRarity?: ItemRarity,
 ): { readonly item: ItemInstance; readonly nextRng: RngState } {
-  if (def.kind === 'consumable') {
+  const { kind } = def;
+  if (kind === 'consumable') {
     return {
       item: createBaseItemInstance(def, instanceId),
       nextRng: initialRng,
@@ -372,7 +373,7 @@ export function rollEquipmentInstance(
   const compatible = [...content.affixes.values()].filter(
     (a) =>
       a.minDepth <= depth &&
-      a.appliesTo.includes(def.kind as 'weapon' | 'armor') &&
+      a.appliesTo.includes(kind) &&
       (!a.weaponTypes || (def.weaponType && a.weaponTypes.includes(def.weaponType))),
   );
   const prefixes = compatible.filter((a) => a.slot === 'prefix');
