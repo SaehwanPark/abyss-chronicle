@@ -9,7 +9,6 @@ import type { RngState } from './rng.ts';
 import { createRng, nextInt, pick } from './rng.ts';
 import type {
   Actor,
-  ActorKind,
   Coord,
   DungeonMap,
   EliteTrait,
@@ -513,7 +512,7 @@ function generateFloorAttempt(
         : def.xpValue;
       enemies.push({
         id: `f${depth}-${def.id}-${index}`,
-        kind: def.id as ActorKind,
+        kind: def.id,
         name: displayName,
         pos: spawnPos,
         hp: maxHp,
@@ -652,7 +651,7 @@ function generateFloorAttempt(
         bossActorId = `f${depth}-boss-${bossDef.id}`;
         enemies.push({
           id: bossActorId,
-          kind: bossDef.id as ActorKind,
+          kind: bossDef.id,
           name: `[보스] ${bossDef.name}`,
           pos: bossPos,
           hp: bossDef.maxHp,

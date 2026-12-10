@@ -448,10 +448,30 @@ describe('Phase 1 던전 루프 계약', () => {
     expect(s1.exportState()).toEqual(s2.exportState());
 
     // 호환되지 않는 스키마 버전 거부
-    const parsed = JSON.parse(saved) as Record<string, unknown>;
-    parsed['schemaVersion'] = 999;
-    const badLoad = deserializeSave(JSON.stringify(parsed));
+    const badLoad = deserializeSave(JSON.stringify({ ...s1.exportState(), schemaVersion: 999 }));
     expect(badLoad.ok).toBe(false);
+  });
+
+  it.each([
+    ['필드가 없는 이벤트', { eventLog: [{ type: 'moved', actorId: 'player' }] }],
+    ['알 수 없는 이벤트', { eventLog: [{ type: 'missing_event' }] }],
+    ['높이가 다른 가시 그리드', { visible: [] }],
+  ])('손상된 저장을 거부하고 현재 런을 보존한다 (%s)', (_label, change) => {
+    const session = new GameSession('invalid-save-boundary', content, 1);
+    const savedState = session.exportState();
+    expect(session.loadSave(JSON.stringify({ ...savedState, ...change })).ok).toBe(false);
+    expect(session.exportState()).toEqual(savedState);
+  });
+
+  it('지도 및 탐색 행의 너비를 저장 층 치수로 검증한다', () => {
+    const base = createNewRun('invalid-grid-width', content, 1);
+    const floor = getCurrentFloorState(base);
+    for (const floors of [
+      [{ ...floor, map: { ...floor.map, tiles: floor.map.tiles.map(() => []) } }],
+      [{ ...floor, explored: floor.explored.map(() => []) }],
+    ]) {
+      expect(deserializeSave(JSON.stringify({ ...base, floors })).ok).toBe(false);
+    }
   });
 
   it('stepAutoAction과 배치 autoExplore의 결정성·이벤트·종료 사유가 일치한다', () => {
