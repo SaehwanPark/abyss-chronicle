@@ -14,8 +14,8 @@ describe('런타임 버전 계약', () => {
       'warrior',
     );
 
-    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    const lockfile = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+    const manifest: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const lockfile: unknown = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
     expect(manifest).toMatchObject({ version: ENGINE_VERSION });
     expect(lockfile).toMatchObject({
       version: ENGINE_VERSION,
