@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findKnownPath, GameSession } from '../src/application/session.ts';
+import { findKnownPath, GameSession, type PlayerObservation } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import {
   createNewRun,
@@ -17,6 +17,7 @@ import {
   type GroundItem,
   type GameState,
 } from '../src/engine/index.ts';
+import { chooseActionForPolicy } from '../tools/playtest.ts';
 
 const content = getNodeContentPack();
 
@@ -280,7 +281,7 @@ describe('Phase 1 던전 루프 계약', () => {
     expect(res.state.player.mana).toBe(res.state.player.maxMana);
   });
 
-  it('자동 탐색은 현재 시야의 아이템을 획득한 뒤 이어간다', () => {
+  it.each(['session', 'headless'] as const)('%s 자동 탐색은 현재 시야의 아이템을 획득한 뒤 이어간다', (entry) => {
     const seed = 'auto-pickup-seed';
     const initialState = createNewRun(seed, content, 1);
     const initialFloor = getCurrentFloorState(initialState);
@@ -321,16 +322,22 @@ describe('Phase 1 던전 루프 계약', () => {
     const pathToItem = findKnownPath(session.observe(), itemPos);
     if (!pathToItem) throw new Error('The visible item tile must be reachable');
 
-    const result = session.autoExplore(10);
-    expect(result.stepsTaken).toBeGreaterThan(pathToItem.length + 1);
-    expect(result.events).toContainEqual(
-      expect.objectContaining({
-        type: 'item_picked_up',
-        itemId: groundItem.item.id,
-      }),
-    );
+    const pickup: unknown = expect.objectContaining({ type: 'item_picked_up', itemId: groundItem.item.id });
+    let observation: PlayerObservation;
+    if (entry === 'headless') {
+      const cursor = session.getEvents(0).nextCursor;
+      expect(chooseActionForPolicy(session.observe(), 'exploration_focused', session)).toBe('auto_explore');
+      observation = session.observe();
+      expect(observation.turn - initialState.turn).toBeGreaterThan(pathToItem.length + 1);
+      expect(session.getEvents(cursor).events).toContainEqual(pickup);
+    } else {
+      const result = session.autoExplore(10);
+      observation = result.observation;
+      expect(result.stepsTaken).toBeGreaterThan(pathToItem.length + 1);
+      expect(result.events).toContainEqual(pickup);
+    }
     expect(
-      result.observation.player.inventory.some(
+      observation.player.inventory.some(
         (item) => item.id === groundItem.item.id,
       ),
     ).toBe(true);

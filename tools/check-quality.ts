@@ -172,6 +172,9 @@ function run(): void {
     'alwaysStrict', 'noImplicitAny', 'noImplicitThis', 'strictBindCallApply', 'strictBuiltinIteratorReturn',
     'strictFunctionTypes', 'strictNullChecks', 'strictPropertyInitialization', 'useUnknownInCatchVariables',
   ] as const;
+  if (parsed.options.noCheck) {
+    throw new Error('noCheck는 TypeScript 검사를 건너뜁니다.');
+  }
   if (!parsed.options.strict || !parsed.options.noUncheckedIndexedAccess ||
       !parsed.options.exactOptionalPropertyTypes ||
       requiredStrictFlags.some((flag) => parsed.options[flag] === false)) {
