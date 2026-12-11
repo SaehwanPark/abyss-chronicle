@@ -16,7 +16,7 @@
 npm install
 npm run dev        # 브라우저 개발 서버 실행 (Vite)
 npm run typecheck  # TypeScript 엄격 타입 검사
-npm run quality    # 타입 우회와 안전하지 않은 흐름 검사
+npm run quality    # TypeScript 품질과 핵심 문서 경로 검사
 npm test           # Vitest 계약 테스트 실행
 npm run test:e2e   # Playwright 브라우저 스모크 테스트 실행
 npm run build      # 프로덕션 정적 빌드 (dist/)

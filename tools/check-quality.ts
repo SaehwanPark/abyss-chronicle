@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { relative, sep } from 'node:path';
 import ts from 'typescript';
 
@@ -65,6 +65,16 @@ function scopeName(node: ts.Node, source: ts.SourceFile): string {
     }
   }
   return '<module>';
+}
+
+function checkSourceWhitespace(file: string, source: ts.SourceFile): void {
+  // Escapes can express these characters in strings without embedding them in source.
+  for (const match of source.text.matchAll(/[\t\u00a0]/g)) {
+    const { line, character } = source.getLineAndCharacterOfPosition(match.index);
+    const name = match[0] === '\t' ? '하드 탭' : '비분리 공백';
+    process.stderr.write(`${file}:${line + 1}:${character + 1}: ${name}을 사용하지 마세요.\n`);
+    process.exitCode = 1;
+  }
 }
 
 function checkFile(file: string, source: ts.SourceFile, checker: ts.TypeChecker): Finding[] {
@@ -162,6 +172,12 @@ function checkFile(file: string, source: ts.SourceFile, checker: ts.TypeChecker)
 
 function run(): void {
   const cwd = process.cwd();
+  // These are update targets in the development workflow, including in draft snapshots.
+  for (const path of ['README.md', 'README.en.md', 'CHANGELOG.md', 'docs/PROJECT_PROPOSAL.md', 'docs/UI_UX_DESIGN.md']) {
+    if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
+      throw new Error(`핵심 문서 갱신 경로가 누락됐습니다: ${path}`);
+    }
+  }
   const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile);
   if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, cwd);
@@ -172,6 +188,9 @@ function run(): void {
     'alwaysStrict', 'noImplicitAny', 'noImplicitThis', 'strictBindCallApply', 'strictBuiltinIteratorReturn',
     'strictFunctionTypes', 'strictNullChecks', 'strictPropertyInitialization', 'useUnknownInCatchVariables',
   ] as const;
+  if (parsed.options.noCheck) {
+    throw new Error('noCheck는 TypeScript 검사를 건너뜁니다.');
+  }
   if (!parsed.options.strict || !parsed.options.noUncheckedIndexedAccess ||
       !parsed.options.exactOptionalPropertyTypes ||
       requiredStrictFlags.some((flag) => parsed.options[flag] === false)) {
@@ -191,7 +210,9 @@ function run(): void {
   const findings = parsed.fileNames.flatMap((path) => {
     const source = program.getSourceFile(path);
     if (!source) throw new Error(`타입 검사 파일을 읽지 못했습니다: ${path}`);
-    return checkFile(relative(cwd, path).split(sep).join('/'), source, checker);
+    const file = relative(cwd, path).split(sep).join('/');
+    checkSourceWhitespace(file, source);
+    return checkFile(file, source, checker);
   });
 
   if (process.argv.includes('--list')) {
