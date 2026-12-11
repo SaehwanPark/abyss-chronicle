@@ -4,7 +4,7 @@ import { simulateRun } from '../tools/playtest.ts';
 describe('헤드리스 잊힌 왕국 분기', () => {
   it('수몰 사원에서 복귀한 뒤 같은 입구로 반복해서 들어가지 않는다', () => {
     const run = simulateRun(
-      'forgotten_kingdom-qa-p-holdout-2',
+      'forgotten_kingdom-issue136-search-3',
       'warrior',
       'aggressive',
       1600,
@@ -37,7 +37,7 @@ describe('헤드리스 잊힌 왕국 분기', () => {
 describe('헤드리스 일곱 성채 경로', () => {
   it('인장 넷을 모은 뒤 외성에서 거점으로 즉시 돌아가지 않고 옥좌를 탐색한다', () => {
     const run = simulateRun(
-      'seven_citadels-qa-p-eval-1',
+      'seven_citadels-issue136-search-1',
       'warrior',
       'defensive',
       1300,
