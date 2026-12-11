@@ -383,9 +383,6 @@ export function App() {
         if (stoppedReason === 'forge_spotted') {
           return '대장간을 발견하여 자동 탐색을 멈췄습니다!';
         }
-        if (stoppedReason === 'item_spotted') {
-          return '아이템을 발견하여 멈췄습니다! [줍기 (G)]로 획득하세요.';
-        }
         if (stoppedReason === 'fully_explored') {
           return '현재 층의 모든 구역을 탐색했습니다.';
         }

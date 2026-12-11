@@ -11,6 +11,7 @@ import {
   DIRECTIONS,
   formatDeathCause,
   itemPerformanceSignature,
+  MAX_INVENTORY_SIZE,
   offsetCoord,
   resolveSkillAreaAndTargets,
 } from '../src/engine/index.ts';
@@ -828,7 +829,15 @@ export function chooseActionForPolicy(
     if (exploration.stepsTaken > 0) return 'auto_explore';
   }
   const shopPurchase = (!hasHealingItem ? healStock : undefined) ?? shopUpgrade;
-  if (obs.shopHere && shopPurchase && obs.visibleEnemies.length === 0) {
+  if (
+    obs.shopHere &&
+    shopPurchase &&
+    obs.visibleEnemies.length === 0 &&
+    obs.legalActions.some(
+      ({ action }) =>
+        action.type === 'buy_item' && action.itemId === shopPurchase.item.id,
+    )
+  ) {
     session.act({ type: 'buy_item', itemId: shopPurchase.item.id });
     return 'acted';
   }
@@ -879,7 +888,9 @@ export function chooseActionForPolicy(
     !obs.shopHere &&
     !hasHealingItem &&
     healStock &&
-    obs.visibleEnemies.length === 0
+    obs.visibleEnemies.length === 0 &&
+    (obs.unlimitedInventory ||
+      obs.player.inventory.length < MAX_INVENTORY_SIZE)
   ) {
     const path = findKnownPath(obs, obs.visibleShop.pos);
     const next = path?.[0];

@@ -224,7 +224,6 @@ export type MultiStepStopReason =
   | 'arrived'
   | 'new_threat_spotted'
   | 'took_damage'
-  | 'item_spotted'
   | 'encounter_spotted'
   | 'shop_spotted'
   | 'forge_spotted'
@@ -254,6 +253,8 @@ export type AutoActionIntent =
 export interface AutoActionCursor {
   readonly intent: AutoActionIntent;
   readonly stepsTaken: number;
+  /** Keeps a previously seen pickup target while a safe route temporarily leaves current FOV. */
+  readonly pickupTarget?: Coord;
 }
 
 export type AutoStepOutcome =
@@ -853,6 +854,37 @@ export function findKnownPath(
   );
 }
 
+function hasInventoryCapacity(obs: PlayerObservation): boolean {
+  return (
+    obs.unlimitedInventory ||
+    obs.player.inventory.length < MAX_INVENTORY_SIZE
+  );
+}
+
+function isCurrentlyVisible(obs: PlayerObservation, pos: Coord): boolean {
+  return Boolean(obs.visible[pos.y]?.[pos.x]);
+}
+
+function findNearestVisiblePickupTarget(obs: PlayerObservation): Coord | null {
+  if (!hasInventoryCapacity(obs)) return null;
+
+  const candidates: { readonly pos: Coord; readonly pathLength: number }[] = [];
+  for (const ground of obs.visibleGroundItems) {
+    // 관찰 목록에는 탐험 기억도 있으므로, 자동 행동은 현재 FOV가 확인한 아이템만 따른다.
+    if (!isCurrentlyVisible(obs, ground.pos)) continue;
+    const path = findKnownPath(obs, ground.pos);
+    if (path) candidates.push({ pos: ground.pos, pathLength: path.length });
+  }
+
+  candidates.sort(
+    (a, b) =>
+      a.pathLength - b.pathLength ||
+      a.pos.y - b.pos.y ||
+      a.pos.x - b.pos.x,
+  );
+  return candidates[0]?.pos ?? null;
+}
+
 function findNearestExplorationTarget(obs: PlayerObservation): Coord | null {
   const visited = new Set<string>([`${obs.player.pos.x},${obs.player.pos.y}`]);
   const queue: Coord[] = [obs.player.pos];
@@ -1067,6 +1099,7 @@ export class GameSession {
       return stopBefore('step_limit');
     }
 
+    let pickupTarget: Coord | null = null;
     let action: GameAction;
     if (intent.kind === 'step_towards') {
       if (sameCoord(obs.player.pos, intent.target)) {
@@ -1091,19 +1124,26 @@ export class GameSession {
       if (obs.visibleEnemies.length > 0) {
         return stopBefore('new_threat_spotted');
       }
-      const target = findNearestExplorationTarget(obs);
-      if (!target) {
-        return stopBefore('fully_explored');
+      pickupTarget = hasInventoryCapacity(obs)
+        ? cursor.pickupTarget ?? findNearestVisiblePickupTarget(obs)
+        : null;
+      if (pickupTarget && sameCoord(pickupTarget, obs.player.pos)) {
+        action = { type: 'pickup' };
+      } else {
+        const target = pickupTarget ?? findNearestExplorationTarget(obs);
+        if (!target) {
+          return stopBefore('fully_explored');
+        }
+        const nextTile = findKnownPath(obs, target)?.[0];
+        if (!nextTile) {
+          return stopBefore('unreachable');
+        }
+        const dir = directionBetween(obs.player.pos, nextTile);
+        if (!dir) {
+          return stopBefore('unreachable');
+        }
+        action = { type: 'move', dir };
       }
-      const nextTile = findKnownPath(obs, target)?.[0];
-      if (!nextTile) {
-        return stopBefore('unreachable');
-      }
-      const dir = directionBetween(obs.player.pos, nextTile);
-      if (!dir) {
-        return stopBefore('unreachable');
-      }
-      action = { type: 'move', dir };
     } else {
       if (obs.visibleEnemies.length > 0) {
         return stopBefore('new_threat_spotted');
@@ -1161,9 +1201,6 @@ export class GameSession {
       if (res.observation.forgeHere || (!obs.visibleForge && res.observation.visibleForge)) {
         return stopAfter('forge_spotted');
       }
-      if (res.observation.itemsHere.length > 0) {
-        return stopAfter('item_spotted');
-      }
     } else {
       if (res.observation.visibleEnemies.length > 0) {
         return stopAfter('new_threat_spotted');
@@ -1179,7 +1216,15 @@ export class GameSession {
 
     return {
       done: false,
-      cursor: { intent, stepsTaken: nextStepsTaken },
+      cursor: {
+        intent,
+        stepsTaken: nextStepsTaken,
+        ...(intent.kind === 'auto_explore' &&
+        pickupTarget &&
+        action.type === 'move'
+          ? { pickupTarget }
+          : {}),
+      },
       events: res.events,
       observation: res.observation,
     };

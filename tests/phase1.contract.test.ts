@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GameSession } from '../src/application/session.ts';
+import { findKnownPath, GameSession } from '../src/application/session.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import {
   createNewRun,
@@ -10,9 +10,11 @@ import {
   effectiveStats,
   findPath,
   getCurrentFloorState,
+  MAX_INVENTORY_SIZE,
   sameCoord,
   stepGame,
   type Coord,
+  type GroundItem,
   type GameState,
 } from '../src/engine/index.ts';
 
@@ -32,6 +34,28 @@ function pathTo(state: GameState, goal: Coord): Coord[] {
   );
   if (!p) throw new Error('Path must exist');
   return p;
+}
+
+function autoExploreFixtureState(
+  state: GameState,
+  groundItems: readonly GroundItem[] = [],
+): GameState {
+  return {
+    ...state,
+    floors: state.floors.map((floor, index) =>
+      index === state.currentFloor - 1
+        ? {
+            ...floor,
+            groundItems,
+            enemies: [],
+            encounters: [],
+            shop: undefined,
+            forge: undefined,
+            relicPos: undefined,
+          }
+        : floor,
+    ),
+  };
 }
 
 describe('Phase 1 던전 루프 계약', () => {
@@ -256,13 +280,216 @@ describe('Phase 1 던전 루프 계약', () => {
     expect(res.state.player.mana).toBe(res.state.player.maxMana);
   });
 
+  it('자동 탐색은 현재 시야의 아이템을 획득한 뒤 이어간다', () => {
+    const seed = 'auto-pickup-seed';
+    const initialState = createNewRun(seed, content, 1);
+    const initialFloor = getCurrentFloorState(initialState);
+    const groundItem = initialFloor.groundItems[0];
+    if (!groundItem) throw new Error('The fixture floor needs a ground item');
+    const safeState = autoExploreFixtureState(initialState);
+    const initialSession = new GameSession(seed, content, 1);
+    expect(initialSession.loadSave(JSON.stringify(safeState)).ok).toBe(true);
+    const initialObservation = initialSession.observe();
+    const itemTargets: { readonly pos: Coord; readonly pathLength: number }[] = [];
+    for (let y = 0; y < initialObservation.mapHeight; y += 1) {
+      for (let x = 0; x < initialObservation.mapWidth; x += 1) {
+        const pos = { x, y };
+        if (
+          sameCoord(pos, initialObservation.player.pos) ||
+          !initialObservation.visible[y]?.[x]
+        ) {
+          continue;
+        }
+        const path = findKnownPath(initialObservation, pos);
+        if (path) itemTargets.push({ pos, pathLength: path.length });
+      }
+    }
+    itemTargets.sort(
+      (a, b) =>
+        a.pathLength - b.pathLength ||
+        a.pos.y - b.pos.y ||
+        a.pos.x - b.pos.x,
+    );
+    const itemPos = itemTargets[0]?.pos;
+    if (!itemPos) throw new Error('A visible reachable item tile is required');
+
+    const autoPickupState = autoExploreFixtureState(initialState, [
+      { ...groundItem, pos: itemPos },
+    ]);
+    const session = new GameSession(seed, content, 1);
+    expect(session.loadSave(JSON.stringify(autoPickupState)).ok).toBe(true);
+    const pathToItem = findKnownPath(session.observe(), itemPos);
+    if (!pathToItem) throw new Error('The visible item tile must be reachable');
+
+    const result = session.autoExplore(10);
+    expect(result.stepsTaken).toBeGreaterThan(pathToItem.length + 1);
+    expect(result.events).toContainEqual(
+      expect.objectContaining({
+        type: 'item_picked_up',
+        itemId: groundItem.item.id,
+      }),
+    );
+    expect(
+      result.observation.player.inventory.some(
+        (item) => item.id === groundItem.item.id,
+      ),
+    ).toBe(true);
+  });
+
+  it('자동 탐색은 현재 시야 밖에 기억된 아이템으로 방향을 바꾸지 않는다', () => {
+    const seed = 'auto-remembered-item-seed';
+    const initialState = createNewRun(seed, content, 1);
+    const groundItem = getCurrentFloorState(initialState).groundItems[0];
+    if (!groundItem) throw new Error('The fixture floor needs a ground item');
+    const safeState = autoExploreFixtureState(initialState);
+    const safeFloor = getCurrentFloorState(safeState);
+    const explored = safeFloor.explored.map((row) => row.map(() => true));
+    let frontierPos: Coord | undefined;
+    for (let y = 1; y < safeFloor.map.height - 1 && !frontierPos; y += 1) {
+      for (let x = 1; x < safeFloor.map.width - 1 && !frontierPos; x += 1) {
+        if (initialState.visible[y]?.[x]) continue;
+        let hasOtherWalkableNeighbor = false;
+        for (let dy = -1; dy <= 1 && !hasOtherWalkableNeighbor; dy += 1) {
+          for (let dx = -1; dx <= 1 && !hasOtherWalkableNeighbor; dx += 1) {
+            if (dx === 0 && dy === 0) continue;
+            const neighbor = { x: x + dx, y: y + dy };
+            if (sameCoord(neighbor, initialState.player.pos)) continue;
+            const tile = safeFloor.map.tiles[neighbor.y]?.[neighbor.x];
+            hasOtherWalkableNeighbor = Boolean(
+              tile &&
+                tile !== 'wall' &&
+                tile !== 'fire_trap' &&
+                tile !== 'poison_cloud' &&
+                tile !== 'spike_trap',
+            );
+          }
+        }
+        if (hasOtherWalkableNeighbor) frontierPos = { x, y };
+      }
+    }
+    if (!frontierPos) throw new Error('A safe unexplored frontier is required');
+    const frontierRow = explored[frontierPos.y];
+    if (!frontierRow) throw new Error('The frontier must be within the map');
+    frontierRow[frontierPos.x] = false;
+    const rememberedBaseState: GameState = {
+      ...safeState,
+      floors: safeState.floors.map((floor, index) =>
+        index === initialState.currentFloor - 1 ? { ...floor, explored } : floor,
+      ),
+    };
+    const baselineSession = new GameSession(seed, content, 1);
+    expect(
+      baselineSession.loadSave(JSON.stringify(rememberedBaseState)).ok,
+    ).toBe(true);
+    const initialObservation = baselineSession.observe();
+    const baselineStep = baselineSession.stepAutoAction(
+      baselineSession.createAutoCursor({ kind: 'auto_explore', maxSteps: 10 }),
+    );
+    expect(baselineStep.done).toBe(false);
+    if (baselineStep.done) return;
+
+    const rememberedTargets: { readonly pos: Coord; readonly pathLength: number }[] = [];
+    for (let y = 0; y < initialObservation.mapHeight; y += 1) {
+      for (let x = 0; x < initialObservation.mapWidth; x += 1) {
+        const pos = { x, y };
+        if (
+          sameCoord(pos, initialObservation.player.pos) ||
+          initialObservation.visible[y]?.[x] ||
+          initialObservation.tiles[y]?.[x] === 'unknown'
+        ) {
+          continue;
+        }
+        const path = findKnownPath(initialObservation, pos);
+        const firstStep = path?.[0];
+        if (
+          path &&
+          path.length > 0 &&
+          firstStep &&
+          !sameCoord(firstStep, baselineStep.observation.player.pos)
+        ) {
+          rememberedTargets.push({ pos, pathLength: path.length });
+        }
+      }
+    }
+    rememberedTargets.sort(
+      (a, b) =>
+        a.pathLength - b.pathLength ||
+        a.pos.y - b.pos.y ||
+        a.pos.x - b.pos.x,
+    );
+    const rememberedPos = rememberedTargets[0]?.pos;
+    if (!rememberedPos) throw new Error('A reachable remembered tile is required');
+
+    const rememberedState: GameState = {
+      ...rememberedBaseState,
+      floors: rememberedBaseState.floors.map((floor, index) =>
+        index === initialState.currentFloor - 1
+          ? { ...floor, groundItems: [{ ...groundItem, pos: rememberedPos }] }
+          : floor,
+      ),
+    };
+    const session = new GameSession(seed, content, 1);
+    expect(session.loadSave(JSON.stringify(rememberedState)).ok).toBe(true);
+    const rememberedObservation = session.observe();
+    expect(
+      rememberedObservation.visibleGroundItems.some((item) =>
+        sameCoord(item.pos, rememberedPos),
+      ),
+    ).toBe(true);
+    expect(rememberedObservation.visible[rememberedPos.y]?.[rememberedPos.x]).toBe(
+      false,
+    );
+
+    const result = session.stepAutoAction(
+      session.createAutoCursor({ kind: 'auto_explore', maxSteps: 10 }),
+    );
+    expect(result.observation.player.pos).toEqual(
+      baselineStep.observation.player.pos,
+    );
+    expect(result.events).not.toContainEqual(
+      expect.objectContaining({ type: 'item_picked_up' }),
+    );
+  });
+
+  it('가방이 가득 차면 아이템을 제외하고 탐색을 이어간다', () => {
+    const seed = 'auto-pickup-full-inventory-seed';
+    const initialState = createNewRun(seed, content, 1);
+    const groundItem = getCurrentFloorState(initialState).groundItems[0];
+    if (!groundItem) throw new Error('The fixture floor needs a ground item');
+    const inventory = Array.from(
+      { length: MAX_INVENTORY_SIZE },
+      (_, index) => ({ ...groundItem.item, id: `full-inventory-${index}` }),
+    );
+    const fullInventoryState = autoExploreFixtureState(
+      {
+        ...initialState,
+        player: { ...initialState.player, inventory },
+      },
+      [{ ...groundItem, pos: initialState.player.pos }],
+    );
+    const session = new GameSession(seed, content, 1);
+    expect(session.loadSave(JSON.stringify(fullInventoryState)).ok).toBe(true);
+
+    const result = session.autoExplore(1);
+    expect(result.stepsTaken).toBe(1);
+    expect(result.stoppedReason).toBe('step_limit');
+    expect(result.observation.turn).toBe(initialState.turn + 1);
+    expect(result.events).not.toContainEqual(
+      expect.objectContaining({ type: 'item_picked_up' }),
+    );
+    expect(
+      getCurrentFloorState(session.exportState()).groundItems.some(
+        (item) => item.item.id === groundItem.item.id,
+      ),
+    ).toBe(true);
+  });
+
   it('안전 자동 탐색은 위협 발견 시 중단하고, 안전 휴식은 회복 완료 시 중단한다', () => {
     const session = new GameSession('auto-explore-seed', content, 2);
     const exploreRes = session.autoExplore(80);
     expect(exploreRes.stepsTaken).toBeGreaterThanOrEqual(0);
     expect([
       'new_threat_spotted',
-      'item_spotted',
       'encounter_spotted',
       'fully_explored',
       'took_damage',
