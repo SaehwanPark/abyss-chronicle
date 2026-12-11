@@ -9,7 +9,10 @@ import {
 
 const SAVE_KEY = 'gulmasil:save:v1';
 
-async function readBrowserSave(page: Page): Promise<GameState> {
+async function saveCurrentBrowserRun(page: Page): Promise<GameState> {
+  await page.keyboard.press('KeyM');
+  await page.getByRole('button', { name: '브라우저 저장' }).click();
+  await page.getByRole('button', { name: '닫기 (Esc)' }).click();
   const raw = await page.evaluate((key) => window.localStorage.getItem(key), SAVE_KEY);
   if (!raw) throw new Error('missing save');
   const loaded = deserializeSave(raw);
@@ -185,10 +188,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     });
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
-    await page.keyboard.press('KeyM');
-    await page.getByRole('button', { name: '브라우저 저장' }).click();
-    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
-    const state = await readBrowserSave(page);
+    const state = await saveCurrentBrowserRun(page);
     const floor = getCurrentFloorState(state);
     const player = state.player.pos;
     const directions = [
@@ -248,10 +248,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       timeout: 15_000,
     });
 
-    await page.keyboard.press('KeyM');
-    await page.getByRole('button', { name: '브라우저 저장' }).click();
-    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
-    const state = await readBrowserSave(page);
+    const state = await saveCurrentBrowserRun(page);
     const stairs = getCurrentFloorState(state).map.stairsDownPos;
     if (!stairs) throw new Error('missing down stairs');
     await writeBrowserSave(page, { ...state, player: { ...state.player, pos: stairs } });
@@ -428,12 +425,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       timeout: 15_000,
     });
 
-    // Save baseline run so we can place an encounter adjacent to the player
-    await page.keyboard.press('KeyM');
-    await page.getByRole('button', { name: '브라우저 저장' }).click();
-    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
-
-    const state = await readBrowserSave(page);
+    const state = await saveCurrentBrowserRun(page);
     const floor = getCurrentFloorState(state);
     const p = state.player.pos;
     const dirs = [
@@ -522,11 +514,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       timeout: 15_000,
     });
 
-    await page.keyboard.press('KeyM');
-    await page.getByRole('button', { name: '브라우저 저장' }).click();
-    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
-
-    const state = await readBrowserSave(page);
+    const state = await saveCurrentBrowserRun(page);
     await writeBrowserSave(page, {
       ...state,
       player: {
@@ -597,11 +585,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     await expect(viewport).toHaveAttribute('data-rendered-turn', '0');
 
     // Rig a save with 1 HP and poisoned status from goblin_archer, then wait 1 turn to die
-    await page.keyboard.press('KeyM');
-    await page.getByRole('button', { name: '브라우저 저장 (진행 유지)' }).click();
-    await page.getByRole('button', { name: '닫기 (Esc)' }).click();
-
-    const state = await readBrowserSave(page);
+    const state = await saveCurrentBrowserRun(page);
     await writeBrowserSave(page, {
       ...withCurrentFloor(state, { ...getCurrentFloorState(state), enemies: [] }),
       player: {

@@ -14,7 +14,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 npm install
 npm run dev        # Start browser dev server (Vite)
 npm run typecheck  # Run strict TypeScript check
-npm run quality    # Check TypeScript quality and core documentation paths
+npm run quality    # Check type escapes and unsafe flows
 npm test           # Run Vitest contract tests
 npm run test:e2e   # Run Playwright browser smoke tests
 npm run build      # Build static bundle (dist/)
