@@ -18,9 +18,9 @@ test('동작 감소 상태의 업화 폭발과 포자 예고 중첩, 실제 페�
   await expect(page.locator('.boss')).toContainText('2단계');
   await expect(page.locator('.warning')).toContainText('독성 포자 폭발 · 최단 1.2초');
   await page.keyboard.press('1');
-  await expect(page.locator('.casting')).toContainText('25칸 · 보이는 적 3명');
+  await expect(page.locator('.casting')).toContainText('21칸 · 보이는 적 2명');
   await page.keyboard.press('Tab');
-  await expect(page.locator('.danger.covered')).toHaveCount(10);
+  await expect(page.locator('.danger.covered')).toHaveCount(6);
   await page.keyboard.press('Enter');
   await page.clock.fastForward(300);
   await page.clock.fastForward(300);
@@ -60,8 +60,8 @@ test('장비로 확장된 경계와 벽 차단, 다중 사격 취소와 확정',
   await page.keyboard.press('p');
   await page.keyboard.press('5');
   await page.keyboard.press('Tab');
-  await expect(page.locator('.casting')).toContainText('45칸');
-  await expect(page.locator('.covered')).toHaveCount(45);
+  await expect(page.locator('.casting')).toContainText('35칸');
+  await expect(page.locator('.covered')).toHaveCount(35);
   await page.getByRole('button', { name: '지도 3, 4', exact: true }).click();
   await expect(page.locator('.casting')).toContainText('막힌 타일');
   await expect(page.getByText('확정 Enter')).toBeDisabled();

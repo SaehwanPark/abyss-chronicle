@@ -174,7 +174,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       for (let n = -2; n <= 2; n++) box(x + n * 0.18, 1.21, y, 0.18, 0.16, 0.74, n % 2 ? 0xffd671 : 0xcd5332, true);
     }
     for (const tile of area?.tiles ?? []) {
-      const main = tile.x === area?.center?.x && tile.y === area.center.y;
+      const main = area?.center && tile.x === Math.round(area.center.x) && tile.y === Math.round(area.center.y);
       const tint = main ? 0xfff5b0 : 0xffad29;
       const h = view.tiles[tile.y]?.[tile.x]?.startsWith('stairs') ? 0.32 : 0.029;
       for (const side of [-0.46, 0.46]) {

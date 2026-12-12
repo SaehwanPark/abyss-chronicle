@@ -8,7 +8,7 @@ export function Casting({ hud, driver }: { hud: Hud; driver: ReturnType<typeof c
   const { preview, view, tactical, paused } = hud;
   if (!preview) return null;
   const { center, skill } = preview;
-  const point = center ? `(${center.x}, ${center.y})` : '';
+  const point = center ? `(${Math.round(center.x)}, ${Math.round(center.y)})` : '';
   // 중심을 끝 칸에 두어도 장비로 늘어난 바깥 경계까지 같은 배율로 보여 준다.
   const radius = Math.max(5, skill.range + (skill.aoe?.shape === 'burst' ? skill.aoe.radius : 0));
   const { x: px, y: py } = view.player.pos;

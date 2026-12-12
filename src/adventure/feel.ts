@@ -55,7 +55,7 @@ export function strikeAt(before: Frame, after: Frame, active?: Strike, walks?: W
   }
   const used = events.find(e => e.type === 'skill_used' && e.actorId === view.player.id);
   if (used?.type === 'skill_used') {
-    return { ...active, hits, burst: { center: used.targetPos ?? active.origin, tint: skillTint(used.skillId) } };
+    return { ...active, hits, burst: { center: before.pendingCast?.kind === 'cast' ? before.pendingCast.target : used.targetPos ?? active.origin, tint: skillTint(used.skillId) } };
   }
   // 다수 타격으로 최근 사건 창에서 발동이 밀려난 경우에도 확정된 지점은 보존한다.
   const cast = before.pendingCast;

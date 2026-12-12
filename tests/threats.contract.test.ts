@@ -20,13 +20,14 @@ function advance(state: ExperimentalClockState, at: number) {
 }
 
 it.each([
-  ['guardian', 1400, 9], ['queen', 2000, 25], ['overlord', 2000, 25],
+  ['guardian', 1400, 5], ['queen', 2000, 21], ['overlord', 2000, 21],
 ] as const)('%s 2단계 예고는 엔진이 실제 피해를 판정하는 시각과 범위를 표시한다', (name, impact, size) => {
   const state = advance(setup(name), 800);
   const view = observeExperimentalClock(state, pack).observation;
   const id = view.visibleBoss?.id;
   expect(view.visibleBoss?.phase).toBe(2);
   expect(view.visibleTelegraphs.find(t => t.actorId === id)?.earliestImpactAt).toBe(impact);
+  expect(dangerTiles({ ...view, rules: 4 })).toHaveLength(name === 'guardian' ? 9 : 25);
   expect(dangerTiles(view)).toHaveLength(size);
   expect(dangerTiles(view)).toContainEqual(view.player.pos);
   expect(warning(view, 800, 0)).toContain('위험');
