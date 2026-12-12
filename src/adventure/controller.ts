@@ -11,7 +11,8 @@ import {
   advanceExperimentalClock, cancelClockIntent, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
   manageClock, type Management, type FieldAction, queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
 } from '../application/experimentalClock.ts';
-import { createSound, labMix, strikeAt, type Strike, type Mix } from './feel.ts';
+import { createSound, bearing } from './sound.ts';
+import { labMix, strikeAt, type Strike, type Mix } from './feel.ts';
 import { signalScene } from './signalScene.ts';
 import { aimFloor } from './aim.ts';
 import { previewSkill, type Preview } from '../application/skillPreview.ts';
@@ -42,6 +43,7 @@ export interface Hud {
   damage: string;
   focus: string;
   phase: string;
+  progress: number | undefined;
   timeMs: number;
 }
 
@@ -108,7 +110,9 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     return pickTarget(view, yaw, 'skill', view.skills[Number(code.slice(5)) - 1]?.id);
   }
   function show() {
-    const enemy = target(primary)?.enemy;
+    const attacking = strike && state.timeMs < strike.ready ? strike : undefined;
+    const enemy = attacking ? view.visibleEnemies.find(e => e.id === attacking.targetId) : target(primary)?.enemy;
+    const progress = attacking ? (state.timeMs - attacking.start) / (attacking.ready - attacking.start) : undefined;
     const focus = enemy ? `${enemy.name} · ${roles[enemy.role ?? 'melee']} · HP ${enemy.hp}/${enemy.maxHp}` : '';
     const phase = snapshot.pendingMelee || snapshot.pendingRanged ? '준비 중'
       : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
@@ -116,7 +120,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     scene.mark(area);
     const flash = Boolean(settings.flash && !settings.reduced && strike?.hits.length &&
       state.timeMs >= strike.impactAt && state.timeMs < strike.impactAt + 100);
-    publish({ view, saved, settings, flash, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
+    publish({ view, saved, settings, flash, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, progress, timeMs: state.timeMs });
   }
   function refresh(redraw = true) {
     const old = view;
@@ -124,21 +128,26 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const previous = snapshot.timeMs;
     snapshot = observeExperimentalClock(state, pack);
     view = snapshot.observation;
+    strike = strikeAt(before, snapshot, strike, walks);
     walks = settings.reduced ? new Map() : trackWalks(old, view, walks, state.timeMs);
-    strike = strikeAt(before, snapshot, strike);
     if (view.visibleBoss && view.visibleBoss.id !== before.observation.visibleBoss?.id) sound.play('heavy', mix, 'stone');
-    if (view.visibleTelegraphs.some(t => !old.visibleTelegraphs.some(prior => prior.actorId === t.actorId))) {
-      sound.play('spell', mix);
+    const warning = view.visibleTelegraphs.find(t => !old.visibleTelegraphs.some(prior => prior.actorId === t.actorId));
+    if (warning) {
+      sound.play('spell', mix, undefined, bearing(view.player.pos, warning.targetPos, yaw));
     }
     if (strike && !before.attack && snapshot.attack) sound.play(strike.family, mix);
-    if (strike && before.attack && !snapshot.attack && strike.hits[0]) sound.play(strike.family, mix, strike.hits[0].material);
+    if (strike && before.attack && !snapshot.attack && strike.hits[0]) {
+      const hit = strike.hits[0];
+      sound.play(strike.family, mix, hit.material, bearing(view.player.pos, hit.pos, yaw));
+    }
     const count = snapshot.eventCount - before.eventCount;
     const recent = view.recentEvents.slice(Math.max(0, view.recentEvents.length - count)).reverse();
     const received = recent.find(e => e.type === 'attacked' && e.targetId === view.player.id);
     if (received?.type === 'attacked') {
       damage = `${received.attackerName} · −${received.damage} HP`;
       damageUntil = state.timeMs + 550;
-      sound.play('heavy', mix, 'organic');
+      const source = view.visibleEnemies.find(enemy => enemy.id === received.attackerId);
+      sound.play('heavy', mix, 'organic', source ? bearing(view.player.pos, source.pos, yaw) : 0);
     }
     const outcome = [snapshot.lastMeleeOutcome, snapshot.lastRangedOutcome].find(hit => hit && hit.timeMs > previous);
     if (outcome) {
@@ -152,6 +161,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       clearSelection();
       note = '층 이동 완료';
     } else if (old.player.pos.x !== view.player.pos.x || old.player.pos.y !== view.player.pos.y) {
+      sound.step(view.biome, mix);
       const key = keyName(settings, 'KeyE') + ' ';
       note = view.relicHere ? key + '유물 회수' : view.encounterHere ? key + view.encounterHere.name
         : view.shopHere ? key + view.shopHere.name : view.itemsHere.length ? key + '줍기 · ' + view.itemsHere[0]?.name : '';

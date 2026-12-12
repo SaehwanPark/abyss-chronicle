@@ -1,3 +1,4 @@
+import { position, type Walks } from './walk.ts';
 import { skillTint } from './skillLight.ts';
 import type { observeExperimentalClock } from '../application/experimentalClock.ts';
 
@@ -31,7 +32,7 @@ export const colors = { sword: 0xffce73, dagger: 0xadefff, heavy: 0xffaa52, bow:
 export const frequencies = { bone: 760, metal: 1280, organic: 220, stone: 410, slime: 145, ethereal: 940 };
 
 /** 공개된 시전과 피해 사건만 연출한다. 사망한 적은 직전 공개 위치를 사용한다. */
-export function strikeAt(before: Frame, after: Frame, active?: Strike): Strike | undefined {
+export function strikeAt(before: Frame, after: Frame, active?: Strike, walks?: Walks): Strike | undefined {
   const { attack, observation: view } = after;
   if (attack) return { ...attack,
     casting: after.pendingRanged !== undefined && after.pendingRanged !== 'shoot',
@@ -46,7 +47,10 @@ export function strikeAt(before: Frame, after: Frame, active?: Strike): Strike |
       if (event.type !== 'attacked' || event.attackerId !== view.player.id || hits.some(e => e.id === event.targetId)) continue;
       const enemy = view.visibleEnemies.find(e => e.id === event.targetId) ??
         before.observation.visibleEnemies.find(e => e.id === event.targetId);
-      if (enemy) hits.push(enemy);
+      if (!enemy) continue;
+      // 명중 순간의 표시 위치를 고정한다. 이후 이동이나 사망으로 파편이 순간 이동하지 않는다.
+      const walk = walks?.get(enemy.id);
+      hits.push(walk ? { ...enemy, pos: position(walk, active.impactAt) } : enemy);
     }
   }
   const used = events.find(e => e.type === 'skill_used' && e.actorId === view.player.id);
@@ -96,53 +100,5 @@ export function pose(strike: Strike, now: number, mix: Mix) {
     flinch: impulse * Math.min(1.5, amount('flinch')) * 0.11,
     count: hit && impact < 260 ? Math.min(32, Math.round(13 * amount('sparks'))) : 0,
     seconds: Math.max(0, impact / 1000),
-  };
-}
-
-/** 사용자 제스처가 있을 때만 AudioContext를 만들고 동시에 최대 8음만 유지한다. */
-export function createSound() {
-  let context: AudioContext | undefined;
-  const voices = new Set<OscillatorNode>();
-  function tone(hz: number, end: number, duration: number, gain: number, type: OscillatorType) {
-    if (!context || voices.size >= 8) return;
-    const at = context.currentTime;
-    const oscillator = context.createOscillator();
-    const volume = context.createGain();
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(hz, at);
-    oscillator.frequency.exponentialRampToValueAtTime(end, at + duration);
-    volume.gain.setValueAtTime(0, at);
-    volume.gain.linearRampToValueAtTime(gain, at + 0.006);
-    volume.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-    oscillator.connect(volume).connect(context.destination);
-    voices.add(oscillator);
-    oscillator.onended = () => {
-      voices.delete(oscillator);
-      oscillator.disconnect();
-      volume.disconnect();
-    };
-    oscillator.start(at);
-    oscillator.stop(at + duration);
-  }
-  return {
-    start() {
-      if (!window.AudioContext) return false;
-      try {
-        context ??= new AudioContext();
-        void context.resume().catch(() => {});
-        return true;
-      } catch { return false; }
-    },
-    play(family: Family, mix: Mix, target?: Material) {
-      if (mix.off.includes('sound') || mix.volume === 0) return;
-      const gain = 0.06 * (mix.volume ?? Math.min(1.4, mix.level));
-      const hz = { sword: 350, dagger: 540, heavy: 170, bow: 690, spell: 440 }[family];
-      if (!target) return tone(hz, family === 'spell' ? hz * 2 : hz / 3, 0.16, gain, 'triangle');
-      const freq = frequencies[target];
-      tone(freq, freq * 0.72, target === 'metal' ? 0.28 : 0.1, gain, 'triangle');
-      tone(hz / 2, 48, family === 'heavy' ? 0.26 : 0.15, gain * 1.6, 'sine');
-      tone(freq * 2.03, freq, 0.065, gain * 0.32, 'square');
-    },
-    dispose() { void context?.close(); },
   };
 }

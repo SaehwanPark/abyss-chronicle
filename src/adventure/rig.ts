@@ -87,7 +87,7 @@ export function createRig(cube: THREE.BoxGeometry, scene: THREE.Scene) {
       const enemy = strike.hits[i % strike.hits.length];
       if (!enemy) break;
       const dx = enemy.pos.x - strike.origin.x, dz = enemy.pos.y - strike.origin.y;
-      const speed = Math.hypot(dx, dz);
+      const speed = Math.max(0.001, Math.hypot(dx, dz));
       const angle = i * 2.4;
       const spread = Math.cos(angle) * t * (1.1 + (i * 7 % 11) * 0.37);
       const back = 0.12 + t * (0.5 + (i % 4) / 4);

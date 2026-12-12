@@ -1,3 +1,4 @@
+import { bearing } from '../src/adventure/sound.ts';
 import { expect, it } from 'vitest';
 import { makeOpenArena } from './fixtures/openArena.ts';
 import { castLight, labMix, pose, strikeAt } from '../src/adventure/feel.ts';
@@ -71,4 +72,28 @@ it.each(['inferno_blast', 'arcane_barrier'])('%s 적이 없어도 준비와 성�
   expect(castLight(end, end.impactAt, full)).toMatchObject({ center: self ? center : target, charge: false });
   expect(castLight(end, end.impactAt, labMix(true))).toBeUndefined();
   expect(castLight(end, end.ready, full)).toBeUndefined();
+});
+
+it('보간 중 명중한 파편은 접촉 시점의 공개 위치에 남는다', () => {
+  const initial = createExperimentalClock(createNewRun('crypt-370', pack, undefined, 'deep_gauntlet', 'warrior'));
+  const ready = advanceExperimentalClock(initial, 2600, pack);
+  if (!ready.ok) throw new Error(ready.reason);
+  const before = observeExperimentalClock(ready.state, pack);
+  const targetId = before.meleeTargets[0];
+  if (!targetId) throw new Error('인접한 대상 필요');
+  const attack = submitClockIntent(ready.state, { kind: 'melee', targetId }, pack);
+  if (!attack.ok) throw new Error(attack.reason);
+  const prepared = observeExperimentalClock(attack.state, pack);
+  const result = advanceExperimentalClock(attack.state, 2855, pack);
+  if (!result.ok) throw new Error(result.reason);
+  const after = observeExperimentalClock(result.state, pack);
+  const walks = new Map([[targetId, { from: { x: 2, y: 3 }, to: { x: 3, y: 3 }, start: 2500, duration: 600 }]]);
+  const hit = strikeAt(prepared, after, strikeAt(before, prepared), walks);
+  expect(hit?.hits[0]?.pos).toMatchObject({ x: 2.5, y: 3 });
+});
+
+it.each([
+  [0, 1, 0, 0.82], [Math.PI / 2, 0, -1, -0.82], [Math.PI, 0, 1, 0], [0, 0, 0, 0],
+])('시점 %s에서 공개된 상대 위치 (%s,%s)의 좌우 음향', (yaw, x, y, pan) => {
+  expect(bearing({ x: 0, y: 0 }, { x, y }, yaw)).toBeCloseTo(pan);
 });

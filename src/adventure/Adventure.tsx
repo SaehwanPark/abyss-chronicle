@@ -82,7 +82,11 @@ export default function Adventure({ launch }: { launch: Launch }) {
       <MapPanel {...hud}/>
       <ThreatHud {...hud}/>
       {hud.damage && <div className="incoming">{hud.damage}</div>}
-      {!hud.paused && (hud.focus || hud.phase) && <div className="aim">{hud.focus || hud.phase}</div>}
+      {!hud.paused && (hud.focus || hud.phase) && <div className="reticle-info">
+        {hud.phase && hud.focus && <div className="combat-target">{hud.focus}</div>}
+        <div className="aim">{hud.phase || hud.focus}</div>
+        {hud.progress !== undefined && <progress aria-label="공격 진행" value={hud.progress} max={1}/>}
+      </div>}
       <strong aria-hidden="true" className={hud.flash ? "hit" : ""}>＋</strong>
       {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : (view.pendingBossReward || hud.packOpen) && driver.current
         ? <Pack hud={hud} driver={driver.current}/> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><p>{hud.note}</p><a href={retry}>다시 탐험</a>　<a href="?">시작 화면</a></section>
@@ -105,7 +109,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
         <Warning {...hud}/>
         <p>{view.pendingSkillChoices.length > 0 && key('KeyI') + ' 기술 학습 가능 · '}{hud.note || (view.onStairs ? key('KeyE') + ' 계단 이용' : objective(view))}</p>
         {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>{key('KeyT')} 사격</button>}
-        {view.skills.map((skill, index) => <button key={skill.id} disabled={!skill.usableNow}
+        {view.skills.map((skill, index) => <button className="quick" key={skill.id} disabled={!skill.usableNow}
           onClick={() => driver.current?.command('Digit' + (index + 1))}>
           {index + 1} {skill.name} · {skill.cooldownRemaining || (skill.manaCost ? 'MP ' + skill.manaCost : 'ST ' + skill.staminaCost)}
         </button>)}

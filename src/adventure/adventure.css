@@ -5,7 +5,6 @@
 .crypt :is(aside,header,svg,strong) { pointer-events: none; }
 .crypt aside { top: 3%; left: 2%; padding: .6rem 1rem; font-variant-numeric: tabular-nums; }
 .crypt aside div { background: #402028; height: 7px; margin: 6px 0; }
-.crypt aside div div { background: #ea5848; }
 .crypt aside span { color: #8dd4ff; }
 .crypt aside em { color: #aff496; font-style: normal; }
 .crypt :is(header,section,footer,strong) { left: 50%; transform: translateX(-50%); text-align: center; }
@@ -23,7 +22,14 @@
   .crypt { font-size: 13px; }
   .crypt :is(aside,header,button) { padding: .3rem; }
 }
-.crypt .aim { position: absolute; top: 28%; left: 50%; transform: translateX(-50%); padding: .25rem .75rem; color: #ffe39c; background: #201723dc; pointer-events: none; }
+.crypt .reticle-info { position: absolute; top: 25%; left: 50%; transform: translateX(-50%); text-align: center; padding: .2rem .8rem; color: #ffe39c; background: #181421ed; pointer-events: none; border-inline: 2px solid #b59662; }
+.crypt .combat-target { color: #fff4e0; }
+.crypt .reticle-info progress { display: block; width: 100%; min-width: 5rem; height: 5px; accent-color: #ffc466; }
+.crypt footer button.quick:enabled:not(:hover,:focus-visible) { background: linear-gradient(#423343f5,#191421fa); border-bottom: 3px solid #e7b65c; color: #fff2ce; }
+.crypt footer button:not(.quick,:hover,:focus-visible) { border-color: #655a54; color: #e4dfda; background: #15131bef; }
+.crypt aside div div { background: linear-gradient(#ff8162 30%, #ce3844 30%); }
+.crypt svg { background: radial-gradient(#2c2432db, #0f0c16de); }
+
 .crypt button:disabled { color: #c2bcb6; background: #3f3841; cursor: default; }
 .crypt .feel-lab { position: absolute; bottom: 1rem; left: 50%; transform: translateX(-50%); text-align: center; font-size: 14px; background: #11121bea; padding: .5rem; width: min(96vw, 590px); }
 .crypt .feel-lab :is(label,a) { margin: 0 .32rem; }

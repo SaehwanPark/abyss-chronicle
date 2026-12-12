@@ -97,6 +97,8 @@ for (const hero of ['ranger', 'pyromancer']) {
     await page.keyboard.press(hero === 'ranger' ? 't' : '1');
     await page.clock.fastForward(280);
     await expect(page.locator('.aim')).toHaveText('준비 중');
+    await expect(page.locator('.combat-target')).toContainText('고블린 궁수');
+    await expect(page.getByRole('progressbar', { name: '공격 진행' })).toBeVisible();
     await page.clock.fastForward(20);
     await expect(page.locator('.aim')).toHaveText('회복 중');
     await expect(page.locator('footer p')).toContainText('피해');
