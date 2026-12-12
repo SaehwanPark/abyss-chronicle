@@ -12,6 +12,8 @@ import {
 } from '../src/application/experimentalClock.ts';
 
 const schema = z.object({
+  scenario: z.string().min(1).optional(),
+  class: z.string().min(1).default('warrior'),
   trace: z.string().optional(),
   seed: z.string().min(1).default('clock-demo'),
   advance: z.coerce.number().int().min(0).max(60_000).default(1200),
@@ -27,14 +29,18 @@ const raw: Record<string, string> = {};
 for (let index = 0; index < args.length; index += 2) {
   const key = args[index];
   const value = args[index + 1];
-  if (!key || !value || !['--trace', '--seed', '--advance', '--move', '--target', '--before', '--claim'].includes(key)) {
-    throw new Error('사용법: npm run experiment:clock -- [--seed SEED] [--trace JSON] [--advance MS] [--before MS] [--move DIR | --target ID] [--claim INDEX]');
+  if (!key || !value || !['--scenario', '--class', '--trace', '--seed', '--advance', '--move', '--target', '--before', '--claim'].includes(key)) {
+    throw new Error('사용법: npm run experiment:clock -- [--seed SEED] [--scenario ID] [--class ID] [--trace JSON] [--advance MS] [--before MS] [--move DIR | --target ID] [--claim INDEX]');
   }
   raw[key.slice(2)] = value;
 }
 const options = schema.parse(raw);
 const content = getNodeContentPack();
-let state = createExperimentalClock(createNewRun(options.seed, content, 1, 'crypt_relic', 'warrior'));
+if (!content.classes.has(options.class) || (options.scenario && !content.scenarios.has(options.scenario))) {
+  throw new Error('시나리오 또는 직업을 찾을 수 없습니다');
+}
+let state = createExperimentalClock(createNewRun(options.seed, content, options.scenario ? undefined : 1,
+  options.scenario ?? 'crypt_relic', options.class));
 if (options.trace !== undefined) {
   if (options.move || options.target || options.claim !== undefined || raw.before !== undefined) {
     throw new Error('--trace와 개별 명령을 함께 사용할 수 없습니다');

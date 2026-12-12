@@ -14,7 +14,7 @@ export const clockInput = z.discriminatedUnion('command', [
   z.strictObject({ at, command: z.literal('submit'), intent }),
   z.strictObject({ at, command: z.literal('queue'), intent }),
   z.strictObject({ at, command: z.literal('claim'), index: z.number().int().nonnegative() }),
-  z.strictObject({ at, command: z.enum(['pause', 'resume', 'cancel']) }),
+  z.strictObject({ at, command: z.enum(['pause', 'resume', 'cancel', 'advance']) }),
 ]);
 export const clockTrace = z.array(clockInput).max(4096);
 
@@ -27,6 +27,8 @@ export function replayClock(initial: ExperimentalClockState, inputs: readonly z.
     state = advanced.state;
     if (state.timeMs !== input.at) return { ok: false, index, reason: 'clock_stopped' } as const;
     switch (input.command) {
+      case 'advance':
+        break;
       case 'pause':
       case 'resume':
         state = setExperimentalPaused(state, input.command === 'pause');

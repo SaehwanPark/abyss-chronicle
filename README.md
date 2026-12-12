@@ -6,7 +6,7 @@
 
 **바로 플레이:** 별도 설치 없이 [GitHub Pages](https://saehwanpark.github.io/gulmasil/)에서 브라우저로 즉시 실행할 수 있습니다. (오프라인 정적 번들은 [Releases](https://github.com/SaehwanPark/gulmasil/releases)에서 내려받을 수 있습니다.)
 
-**현재 상태: v1.16.0 (실험용 입력 예약과 재생).** 모달을 닫으면 게임 화면으로 포커스를 돌리고, Tab/Shift+Tab은 열린 모달 안에서 순환합니다. 보스와 주요 장비 조우의 보상 후보는 캠페인 진행 단계와 희귀도를 명시하며, 다섯 직업에 선호 장비 선택지를 제공합니다. 황금의 심연·잊힌 왕국·일곱 성채의 고유 보상은 출처별로 나뉘고, 세 폭풍 활은 관통·장거리·기절 보조 역할로 구분됩니다. 이 보상도 현재 장비 및 런 내 획득·제시 이력을 반영해 시드 결정론적으로 제시하며, 위험 조우 보상은 소환된 적을 모두 쓰러뜨린 뒤 공개합니다. 보류 보상과 이력은 저장·로드를 거쳐 보존됩니다. 현재 장착 상태로 계산한 교체 후 능력치·자원·효과를 확인할 수 있고, 같은 장비 보상은 소지 안내를 표시합니다. 가방과 상점은 소모품·장비 두 섹션으로 정리됩니다. 세 장기 캠페인에서는 명시적으로 장비를 분해하고, 주요 보상을 조각으로 바꾸거나 고정 후보 대장간에서 장비를 제작할 수 있습니다. 검증된 DCSS 32×32 CC0 타일셋(52 PNG), 기본 3구역 12층 캠페인(`deep_campaign`) 및 단기 시나리오와 함께 독립 3대 캠페인(**황금의 심연** `golden_abyss` 20층, **잊힌 왕국** `forgotten_kingdom` 14노드 분기·합류 그래프, **마왕의 일곱 성채** `seven_citadels` 17노드 4/7인장 정복)을 해금 없이 즉시 선택·플레이할 수 있습니다. 5직업, 활 기본 사격(`T`)·광역 타겟팅, 조우 주요 보상 후보·고유 장비 효과, 던전 내 상점·탐험 기록, 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
+**현재 상태: v1.17.0 (실험용 MCP 시계와 저장).** 모달을 닫으면 게임 화면으로 포커스를 돌리고, Tab/Shift+Tab은 열린 모달 안에서 순환합니다. 보스와 주요 장비 조우의 보상 후보는 캠페인 진행 단계와 희귀도를 명시하며, 다섯 직업에 선호 장비 선택지를 제공합니다. 황금의 심연·잊힌 왕국·일곱 성채의 고유 보상은 출처별로 나뉘고, 세 폭풍 활은 관통·장거리·기절 보조 역할로 구분됩니다. 이 보상도 현재 장비 및 런 내 획득·제시 이력을 반영해 시드 결정론적으로 제시하며, 위험 조우 보상은 소환된 적을 모두 쓰러뜨린 뒤 공개합니다. 보류 보상과 이력은 저장·로드를 거쳐 보존됩니다. 현재 장착 상태로 계산한 교체 후 능력치·자원·효과를 확인할 수 있고, 같은 장비 보상은 소지 안내를 표시합니다. 가방과 상점은 소모품·장비 두 섹션으로 정리됩니다. 세 장기 캠페인에서는 명시적으로 장비를 분해하고, 주요 보상을 조각으로 바꾸거나 고정 후보 대장간에서 장비를 제작할 수 있습니다. 검증된 DCSS 32×32 CC0 타일셋(52 PNG), 기본 3구역 12층 캠페인(`deep_campaign`) 및 단기 시나리오와 함께 독립 3대 캠페인(**황금의 심연** `golden_abyss` 20층, **잊힌 왕국** `forgotten_kingdom` 14노드 분기·합류 그래프, **마왕의 일곱 성채** `seven_citadels` 17노드 4/7인장 정복)을 해금 없이 즉시 선택·플레이할 수 있습니다. 5직업, 활 기본 사격(`T`)·광역 타겟팅, 조우 주요 보상 후보·고유 장비 효과, 던전 내 상점·탐험 기록, 헤드리스 CLI/MCP/정책 시뮬레이터를 제공합니다.
 
 탐험 기록(`Shift+H`)은 현재 런과 같은 규칙의 TOP 10을 표시합니다. 이전 규칙의 기록은 목록의 순위 규칙을 바꿔 열 수 있습니다.
 
@@ -26,10 +26,13 @@ npm run cli -- --seed abyss-0 --commands "e,e,wait"
 npm run experiment:clock -- --seed v2-clock-cli --move e --advance 1200  # 실험: 이동·독립 적 시계
 npm run experiment:clock -- --seed v2-melee-13 --before 5000 --target f1-goblin-4 --advance 5200  # 실험: 근접 공격
 npm run experiment:clock -- --seed v2-clock-cli --advance 400 --trace '[{"at":0,"command":"submit","intent":{"kind":"move","dir":"e"}},{"at":160,"command":"queue","intent":{"kind":"move","dir":"w"}}]'
+npm run experiment:clock -- --scenario crypt_relic --class warrior --seed v2-clock-cli --advance 1200
 npm run mcp        # stdio MCP 서버 실행
 npm run qa:loot -- --include-l0-content # 보상/재련 평가 비교
 npm run playtest   # 시드 기반 4종 정책 헤드리스 밸런스 시뮬레이션
 ```
+
+[MCP 가상 시간과 저장](docs/v2/ENGINE.md#experimental-mcp) · `new_run`에서 `mode: "adventure"`를 선택합니다.
 
 ## 지향점
 
