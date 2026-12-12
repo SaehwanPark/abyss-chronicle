@@ -42,6 +42,131 @@ function advance(state: ReturnType<typeof createExperimentalClock>, target: numb
 }
 
 describe('실험용 독립 가상 시계', () => {
+  it('상태 피해와 자원·쿨다운은 이동 횟수가 아니라 경과 시간으로 진행된다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const game = {
+      ...base,
+      player: { ...base.player, stamina: 0, mana: 0, cooldowns: { shield_bash: 2 },
+        statuses: [{ statusId: 'burning', remainingTurns: 2 }] },
+      floors: [{ ...floor, enemies: [] }],
+    };
+    const initial = createExperimentalClock(game);
+    const idle = advance(initial, 1200);
+    const first = submitExperimentalMove(initial, 'e', content);
+    if (!first.ok) throw new Error('첫 이동이 필요합니다');
+    const ready = advance(first.state, 300);
+    const second = submitExperimentalMove(ready, 'w', content);
+    if (!second.ok) throw new Error('두 번째 이동이 필요합니다');
+    const moved = advance(second.state, 1200);
+    expect(idle.game.player.hp).toBe(94);
+    expect(idle.game.player.statuses).toEqual([]);
+    expect(idle.game.player.cooldowns).toEqual({});
+    expect(idle.game.player.stamina).toBe(2);
+    expect(idle.game.player.mana).toBe(2);
+    expect(moved.game.player.hp).toBe(idle.game.player.hp);
+    expect(moved.game.player.statuses).toEqual(idle.game.player.statuses);
+    expect(moved.game.player.cooldowns).toEqual(idle.game.player.cooldowns);
+    expect(moved.game.player.stamina).toBe(idle.game.player.stamina);
+    expect(moved.game.rng).toEqual(idle.game.rng);
+    expect(moved.game.turn).toBe(2);
+    expect(idle.game.turn).toBe(0);
+    for (const frameMs of [7, 16, 33]) {
+      let split = initial;
+      for (let time = frameMs; time < 1200; time += frameMs) split = advance(split, time);
+      expect(advance(split, 1200)).toEqual(idle);
+    }
+  });
+
+  it('상태 재적용은 해당 시각부터 다음 피해를 다시 예약한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const tiles = floor.map.tiles.map((row, y) => row.map((tile, x) =>
+      y === 5 && (x === 5 || x === 6) ? 'fire_trap' : tile,
+    ));
+    const initial = createExperimentalClock({ ...base, floors: [{ ...floor, map: { ...floor.map, tiles }, enemies: [] }] });
+    const first = submitExperimentalMove(initial, 'e', content);
+    if (!first.ok) throw new Error('첫 이동이 필요합니다');
+    const ready = advance(first.state, 300);
+    const second = submitExperimentalMove(ready, 'w', content);
+    if (!second.ok) throw new Error('두 번째 이동이 필요합니다');
+    const refreshed = advance(second.state, 400);
+    expect(refreshed.statusTicks).toEqual([{ id: 'burning', at: 1000 }]);
+    const before = advance(refreshed, 999);
+    expect(before.game.player.hp).toBe(90);
+    expect(before.game.player.statuses[0]?.remainingTurns).toBe(2);
+    const after = advance(before, 1000);
+    expect(after.game.player.hp).toBe(87);
+    expect(after.game.player.statuses[0]?.remainingTurns).toBe(1);
+  });
+
+  it('서로 다른 시각에 적용된 상태는 각자 첫 틱을 기다린다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const tiles = floor.map.tiles.map((row, y) => row.map((tile, x) => {
+      if (y === 5 && x === 6) return 'fire_trap';
+      if (y === 5 && x === 5) return 'poison_cloud';
+      return tile;
+    }));
+    const initial = createExperimentalClock({ ...base, floors: [{ ...floor, map: { ...floor.map, tiles }, enemies: [] }] });
+    const first = submitExperimentalMove(initial, 'e', content);
+    if (!first.ok) throw new Error('첫 이동이 필요합니다');
+    const second = submitExperimentalMove(advance(first.state, 300), 'w', content);
+    if (!second.ok) throw new Error('두 번째 이동이 필요합니다');
+    const applied = advance(second.state, 400);
+    expect(applied.statusTicks).toEqual([{ id: 'burning', at: 700 }, { id: 'poisoned', at: 1000 }]);
+    const burn = advance(applied, 700);
+    expect(burn.game.player.statuses.map((status) => [status.statusId, status.remainingTurns]))
+      .toEqual([['burning', 1], ['poisoned', 3]]);
+    const poison = advance(burn, 1000);
+    expect(poison.game.player.statuses.map((status) => [status.statusId, status.remainingTurns]))
+      .toEqual([['burning', 1], ['poisoned', 2]]);
+    expect(poison.game.player.hp).toBeLessThan(burn.game.player.hp);
+  });
+
+  it('기절은 적용 후 600ms 동안 유지되며 정지 중에는 시간이 흐르지 않는다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const tiles = floor.map.tiles.map((row, y) => row.map((tile, x) =>
+      y === 5 && x === 6 ? 'spike_trap' : tile,
+    ));
+    const initial = createExperimentalClock({ ...base, floors: [{ ...floor, map: { ...floor.map, tiles }, enemies: [] }] });
+    const move = submitExperimentalMove(advance(initial, 490), 'e', content);
+    if (!move.ok) throw new Error('이동이 필요합니다');
+    const applied = advance(move.state, 590);
+    expect(applied.statusTicks).toEqual([{ id: 'stunned', at: 1190 }]);
+    const paused = setExperimentalPaused(advance(applied, 600), true);
+    expect(advance(paused, 1190)).toEqual(paused);
+    const resumed = setExperimentalPaused(paused, false);
+    const before = advance(resumed, 1189);
+    expect(before.game.player.statuses[0]?.statusId).toBe('stunned');
+    expect(observeExperimentalClock(before, content).observation.legalActions).toEqual([]);
+    expect(submitExperimentalMove(before, 'w', content).ok).toBe(false);
+    const expired = advance(before, 1190);
+    expect(expired.game.player.statuses).toEqual([]);
+    expect(submitExperimentalMove(expired, 'w', content).ok).toBe(true);
+  });
+
+  it('같은 시각의 치명적 상태 피해는 공격과 자원 회복보다 먼저 적용된다', () => {
+    const base = arena();
+    const game = {
+      ...base,
+      visible: base.visible.map((row) => row.map(() => true)),
+      player: { ...base.player, hp: 1, stamina: 0, statuses: [{ statusId: 'burning', remainingTurns: 1 }] },
+    };
+    const ready = advance(createExperimentalClock(game), 400);
+    const attack = submitExperimentalMelee(ready, 'a', content);
+    if (!attack.ok) throw new Error('공격 예약이 필요합니다');
+    const result = advance(attack.state, 1000);
+    expect(result.timeMs).toBe(600);
+    expect(result.game.status).toBe('defeat');
+    expect(result.game.deathCause?.kind).toBe('status_effect');
+    expect(result.game.player.stamina).toBe(0);
+    expect(result.pendingAction).toBeUndefined();
+    expect(result.lastMeleeOutcome).toEqual({ outcome: 'interrupted', timeMs: 600 });
+    expect(result.game.eventLog.some((event) => event.type === 'attacked' && event.attackerId === 'player')).toBe(false);
+  });
+
   it('실험 CLI에서 실제 조우의 근접 공격을 예약하고 명중한다', () => {
     const output = execFileSync(process.execPath, [
       '--import', 'tsx', 'tools/virtual-clock.ts', '--seed', 'v2-melee-13',
@@ -93,6 +218,7 @@ describe('실험용 독립 가상 시계', () => {
     if (!enemy) throw new Error('조우에 적이 필요합니다');
     const game = {
       ...base,
+      player: { ...base.player, statuses: [{ statusId: 'burning', remainingTurns: 1 }] },
       visible: base.visible.map((row) => row.map(() => true)),
       floors: [{ ...floor, enemies: [{
         ...enemy, id: 'boss', kind: 'abyss_warden', name: '수호자', hp: 1, maxHp: 1, defense: 0, isBoss: true,
@@ -104,6 +230,7 @@ describe('실험용 독립 가상 시계', () => {
     expect(before.game.pendingBossReward).toBeUndefined();
     const after = advance(before, 1000);
     expect(after.timeMs).toBe(200);
+    expect(after.game.player.hp).toBe(100);
     expect(after.game.pendingBossReward?.bossId).toBe('boss');
     expect(after.game.eventLog.some((event) => event.type === 'boss_reward_offered')).toBe(true);
     expect(after.enemies).toEqual([]);
@@ -116,7 +243,9 @@ describe('실험용 독립 가상 시계', () => {
     if (!claimed.ok) return;
     expect(claimed.state.timeMs).toBe(200);
     expect(claimed.state.game.pendingBossReward).toBeUndefined();
-    expect(advance(claimed.state, 1000).timeMs).toBe(1000);
+    const resumed = advance(claimed.state, 1000);
+    expect(resumed.timeMs).toBe(1000);
+    expect(resumed.game.player.hp).toBe(97);
   });
 
   it('보상 정지는 동시 적 효과를 버리지 않고 선택 직후 같은 시각에 처리한다', () => {
@@ -401,6 +530,9 @@ describe('실험용 독립 가상 시계', () => {
       type: 'attacked', attackerId: 'unknown', attackerName: '알 수 없는 적',
     }));
     expect(observation.observation.player.statuses).toContainEqual({ statusId: 'poisoned', remainingTurns: 2 });
+    const ticked = observeExperimentalClock(advance(result, 1400), content);
+    expect(JSON.stringify(ticked)).not.toContain('hidden-attacker');
+    expect(ticked.observation.recentEvents.some((event) => event.type === 'status_ticked' && event.statusId === 'poisoned')).toBe(true);
     const revealed = {
       ...result,
       game: { ...result.game, visible: result.game.visible.map((row) => row.map(() => true)) },
