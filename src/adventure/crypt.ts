@@ -1,10 +1,11 @@
+import { position, type Walks } from './walk.ts';
 import * as THREE from 'three';
 import type { Preview } from '../application/skillPreview.ts';
 import { eyeHeight } from './aim.ts';
 import { dangerTiles } from './threats.ts';
 import { ornaments, creature } from './ornaments.ts';
 import { createRig } from './rig.ts';
-import { pose, type Strike, type Mix } from './feel.ts';
+import { castLight, pose, type Strike, type Mix } from './feel.ts';
 import type { observeExperimentalClock } from '../application/experimentalClock.ts';
 
 export type View = ReturnType<typeof observeExperimentalClock>['observation'];
@@ -18,7 +19,9 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   scene.fog = new THREE.FogExp2(0x201c2b, 0.135);
   const camera = new THREE.PerspectiveCamera(72, 1, 0.025, 16);
   const lantern = new THREE.PointLight(0xffcf94, 3, 6, 1.5);
-  scene.add(lantern, new THREE.HemisphereLight(0xfff1db, 0x806390, 1.05));
+  // 광원 수를 고정해 시전마다 셰이더를 다시 컴파일하지 않는다.
+  const magic = new THREE.PointLight(0xffffff, 0, 3.25, 1.5);
+  scene.add(magic, lantern, new THREE.HemisphereLight(0xfff1db, 0x806390, 1.05));
   const torches = Array.from({ length: 4 }, () => new THREE.PointLight(0xff792e, 2.7, 3, 1.4));
   scene.add(...torches);
   const cube = new THREE.BoxGeometry();
@@ -38,19 +41,44 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     group.setMatrixAt(group.count, matrix);
     group.setColorAt(group.count++, color.setHex(tint));
   }
+  function illuminate(strike: Strike | undefined, time: number, mix: Mix) {
+    const cue = strike && castLight(strike, time, mix);
+    magic.intensity = cue?.intensity ?? 0;
+    if (!cue || !strike) return;
+    const { center, t, tint, radius, charge } = cue;
+    magic.color.setHex(tint);
+    // 모델 속에 빛이 묻히지 않도록 시전자 쪽 면을 비춘다.
+    const dx = strike.origin.x - center.x, dz = strike.origin.y - center.y;
+    const offset = 0.78 / Math.max(1, Math.hypot(dx, dz));
+    magic.position.set(center.x + dx * offset, 0.72, center.y + dz * offset);
+    if (mix.off.includes('sparks')) return;
+    const size = charge ? 0.009 + 0.009 * t : (dx === 0 && dz === 0 ? 0.025 : 0.069) * (1 - t);
+    for (let i = 0; i < 32; i++) {
+      const angle = i * Math.PI / 16 + (charge ? -t : t) * 1.6;
+      const x = center.x + radius * Math.cos(angle);
+      const z = center.y + radius * Math.sin(angle);
+      const h = charge ? 0.68 + 0.045 * Math.sin(4 * angle + t * 5)
+        : 0.16 + Math.sqrt(t) * (0.56 + (i % 4) * 0.41);
+      box(x, h, z, size, size * (i % 4 ? 1 : 3.2), size, i % 4 ? tint : 0xfff5ce, true);
+      if (!charge && i % 2 === 0) {
+        box(x, 0.09, z, size * 1.8, size * 0.5, size * 1.8, tint, true);
+      }
+    }
+  }
   let area: Preview | undefined;
   function mark(next: Preview | undefined) {
     if (area === next) return;
     area = next;
     dirty = true;
   }
-  function update(view: View, strike?: Strike, flinch = 0, time = 0) {
+  function update(view: View, walks: Walks, now: number, mix: Mix, strike?: Strike, flinch = 0, time = 0) {
     const fungal = view.biome === 'fungal_cavern';
     const volcanic = view.biome === 'obsidian_sanctum';
     lantern.color.setHex(fungal ? 0x92daff : volcanic ? 0xff8956 : 0xffcf94);
     for (const torch of torches) torch.color.setHex(fungal ? 0x796bff : volcanic ? 0xff4318 : 0xff792e);
     dirty = true;
     blocks.count = lights.count = 0;
+    illuminate(strike, time, mix);
     const flames: THREE.Vector3[] = [];
     const p = view.player.pos;
     view.tiles.forEach((row, z) => row.forEach((tile, x) => {
@@ -159,7 +187,9 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     for (const enemy of view.visibleEnemies) {
       const dx = enemy.pos.x - p.x, dy = enemy.pos.y - p.y;
       const lean = strike?.hits.some(hit => hit.id === enemy.id) ? flinch / Math.hypot(dx, dy) : 0;
-      const x = enemy.pos.x + dx * lean, y = enemy.pos.y + dy * lean;
+      const walk = walks.get(enemy.id);
+      const pos = walk ? position(walk, now) : enemy.pos;
+      const x = pos.x + dx * lean, y = pos.y + dy * lean;
       const scale = enemy.isBoss ? 1.29 : enemy.eliteTrait ? 1.1 : 1;
       actor.scale.setScalar(scale);
       actor.position.set(x, 0, y);
@@ -225,18 +255,22 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       camera.updateProjectionMatrix();
       dirty = true;
     }, invalidate() { dirty = true; }, mark,
-    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, strike?: Strike, bob = 0) {
-      if (!dirty && time === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
-      lastDraw = time;
+    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, walks: Walks, now: number, strike?: Strike, bob = 0) {
+      if (!dirty && now === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
+      lastDraw = now;
       lastMix = mix;
       const motion = strike && time < strike.ready ? pose(strike, time, mix) : undefined;
       const animated = mix.level > 0.35 && view.visibleEnemies.some(e => e.eliteTrait || e.regeneration === 'active');
-      const dynamic = motion || moving || animated;
+      const walking = view.visibleEnemies.some(enemy => {
+        const walk = walks.get(enemy.id);
+        return walk && now < walk.start + walk.duration;
+      });
+      const dynamic = motion || moving || animated || walking;
       if (dynamic || dirty) {
-        update(view, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
+        update(view, walks, now, mix, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
         rig.particles(strike, motion);
       }
-      moving = Boolean(motion);
+      moving = Boolean(motion) || walking;
       if (!dirty && !dynamic && camera.position.y === eyeHeight + bob && camera.position.x === x && camera.position.z === z &&
         camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       dirty = false;

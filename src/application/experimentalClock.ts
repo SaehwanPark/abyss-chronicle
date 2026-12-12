@@ -22,6 +22,8 @@ const ENEMY_WINDUP_MS = 200;
 const ENEMY_RECOVERY_MS = 400;
 const MOVE_IMPACT_MS = 100;
 const MOVE_RECOVERY_MS = 200;
+/** 연속 이동 효과 사이의 논리 시간(ms). 표시 계층도 같은 주기를 사용한다. */
+export const stepMs = { player: MOVE_IMPACT_MS + MOVE_RECOVERY_MS, enemy: ENEMY_WINDUP_MS + ENEMY_RECOVERY_MS } as const;
 const meleeTimes = {
   sword: { windup: 200, total: 600 },
   dagger: { windup: 130, total: 400 },
@@ -312,7 +314,7 @@ export function submitExperimentalMove(
     ok: true,
     state: {
       ...state,
-      playerReadyAt: state.timeMs + MOVE_IMPACT_MS + MOVE_RECOVERY_MS,
+      playerReadyAt: state.timeMs + stepMs.player,
       pendingAction: { kind: 'move', dir, impactAt: state.timeMs + MOVE_IMPACT_MS },
     },
   };
@@ -375,7 +377,7 @@ export function submitClockIntent(
   }
   const preview = applyPlayerAction(state.game, { type: intent.kind }, content);
   if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
-  return { ok: true, state: { ...state, playerReadyAt: state.timeMs + MOVE_IMPACT_MS + MOVE_RECOVERY_MS,
+  return { ok: true, state: { ...state, playerReadyAt: state.timeMs + stepMs.player,
     pendingAction: { kind: 'travel', action: intent.kind, impactAt: state.timeMs + MOVE_IMPACT_MS } } };
 }
 

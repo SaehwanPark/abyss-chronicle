@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { pose, strikeAt } from '../src/adventure/feel.ts';
+import { makeOpenArena } from './fixtures/openArena.ts';
+import { castLight, labMix, pose, strikeAt } from '../src/adventure/feel.ts';
 import { advanceExperimentalClock, createExperimentalClock, observeExperimentalClock, submitClockIntent } from '../src/application/experimentalClock.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import { createNewRun } from '../src/engine/step.ts';
@@ -44,4 +45,30 @@ it.each([
 it('콘텐츠 경계에서 잘못된 재질과 무기 시간 분류를 거부한다', () => {
   expect(EnemyDefinitionSchema.safeParse({ ...pack.enemies.get('skeleton'), material: 'unknown' }).success).toBe(false);
   expect(ItemDefinitionSchema.safeParse({ ...pack.items.get('iron_mace'), meleeStyle: 'unknown' }).success).toBe(false);
+});
+
+it.each(['inferno_blast', 'arcane_barrier'])('%s 적이 없어도 준비와 성공만 밝힌다', skillId => {
+  const game = createNewRun('light', pack, 1, 'crypt_relic', 'pyromancer');
+  const center = { x: 5, y: 4 };
+  const initial = createExperimentalClock(makeOpenArena({
+    ...game, player: { ...game.player, skills: [skillId] },
+  }, center, []));
+  const target = { x: 6, y: 4 };
+  const self = skillId === 'arcane_barrier';
+  const cast = submitClockIntent(initial, self ? { kind: 'self', skillId } : { kind: 'cast', skillId, target }, pack);
+  if (!cast.ok) throw new Error(cast.reason);
+  const prepared = observeExperimentalClock(cast.state, pack);
+  const start = strikeAt(observeExperimentalClock(initial, pack), prepared);
+  if (!start) throw new Error('준비 누락');
+  const full = { level: 1, off: [] };
+  expect(castLight(start, 100, full)).toMatchObject({ charge: true, center });
+  expect(castLight(start, start.impactAt, full)).toBeUndefined();
+  const result = advanceExperimentalClock(cast.state, start.impactAt, pack);
+  if (!result.ok) throw new Error(result.reason);
+  const end = strikeAt(prepared, observeExperimentalClock(result.state, pack), start);
+  if (!end) throw new Error('효과 누락');
+  expect(end.hits).toHaveLength(0);
+  expect(castLight(end, end.impactAt, full)).toMatchObject({ center: self ? center : target, charge: false });
+  expect(castLight(end, end.impactAt, labMix(true))).toBeUndefined();
+  expect(castLight(end, end.ready, full)).toBeUndefined();
 });
