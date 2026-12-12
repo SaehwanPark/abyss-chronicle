@@ -82,7 +82,6 @@ src/engine/step.ts	non-null-assertion	movedEnemy	enemies[i]!
 src/engine/step.ts	non-null-assertion	picked	groundItems[idx]!
 src/engine/step.ts	non-null-assertion	pickedDef	gearDefs[Math.floor(idxRoll.value * gearDefs.length) % gearDefs.length]!
 src/engine/step.ts	non-null-assertion	pos	cluster[k]!
-src/engine/step.ts	non-null-assertion	shootTargetIds	enemies[check.enemyIndex]!
 src/engine/step.ts	non-null-assertion	spec	portalSpecs[pIdx]!
 src/engine/step.ts	non-null-assertion	startNode	scenario.graph!
 src/engine/step.ts	non-null-assertion	startNode	scenario.graph.nodes.find( (n) => n.id === scenario.graph!.startNodeId, )!

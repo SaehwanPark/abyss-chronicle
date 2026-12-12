@@ -3102,7 +3102,9 @@ function resolvePlayerAction(
         return reject(check.reason, check.message);
       }
       const pierceCount = player.equippedWeapon?.shootPierceCount ?? 0;
-      shootTargetIds.push(enemies[check.enemyIndex]!.id);
+      const first = enemies[check.enemyIndex];
+      if (!first) return reject('no_target', '사격 대상이 없습니다.');
+      shootTargetIds.push(first.id);
       if (pierceCount > 0) {
         const shootRange = getPlayerShootRange(player);
         const dx = action.target.x - player.pos.x;
