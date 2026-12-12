@@ -1,3 +1,7 @@
+import { clockTrace } from '../src/application/clockReplay.ts';
+import { openClockSession, runClockBatch, type ClockSession } from '../src/application/clockSession.ts';
+import { observeExperimentalClock } from '../src/application/experimentalClock.ts';
+import { ENGINE_VERSION } from '../src/engine/step.ts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -63,8 +67,14 @@ function compactObservation(obs: ReturnType<GameSession['observe']>) {
   };
 }
 
+function clockReply(value: unknown, isError = false) {
+  return { isError, content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
+}
+
 export function createGulmasilMcpServer(): McpServer {
   const sessions = new Map<string, GameSession>();
+  const clocks = new Map<string, ClockSession>();
+  const pack = getNodeContentPack();
   let nextSessionCounter = 1;
   const server = new McpServer({
     name: 'gulmasil',
@@ -75,13 +85,21 @@ export function createGulmasilMcpServer(): McpServer {
     'new_run',
     '지정한 시드, 시나리오, 직업으로 새로운 굴마실 던전 런 세션을 생성합니다.',
     {
+      mode: z.enum(['classic', 'adventure']).default('classic'),
       seed: z.string().min(1).default('abyss-0'),
       scenarioId: z.string().min(1).default('deep_campaign'),
       classId: z.string().min(1).default('warrior'),
     },
-    async ({ seed, scenarioId, classId }) => {
+    async ({ seed, scenarioId, classId, mode }) => {
       const sessionId = `session-${nextSessionCounter}`;
       nextSessionCounter += 1;
+      if (mode === 'adventure') {
+        const clock = openClockSession({ schema: 1, mode, version: ENGINE_VERSION, contentVersion: pack.version,
+          seed, scenarioId, classId, inputs: [], timeMs: 0 }, pack, false);
+        if (!clock) return clockReply({ reason: 'invalid_run' }, true);
+        clocks.set(sessionId, clock);
+        return clockReply({ sessionId, mode, observation: observeExperimentalClock(clock.state, pack) });
+      }
       const session = new GameSession(
         seed,
         getNodeContentPack(),
@@ -105,6 +123,40 @@ export function createGulmasilMcpServer(): McpServer {
     },
   );
 
+  server.tool('advance_time', '모험 세션의 시각별 명령을 순서대로 적용하고 지정한 절대 ms까지 진행합니다.', {
+    sessionId: z.string().min(1), targetMs: z.number().int().nonnegative(), inputs: clockTrace.default([]),
+  }, async ({ sessionId, targetMs, inputs }) => {
+    const clock = clocks.get(sessionId);
+    if (!clock) return clockReply({ reason: 'no_clock' }, true);
+    const result = runClockBatch(clock, inputs, targetMs, pack);
+    if (!result.ok) return clockReply(result, true);
+    clocks.set(sessionId, result.session);
+    return clockReply(observeExperimentalClock(result.session.state, pack));
+  });
+
+  server.tool('export_replay', '모험 세션의 저장용 입력 기록을 반환합니다.', {
+    sessionId: z.string().min(1),
+  }, async ({ sessionId }) => {
+    const clock = clocks.get(sessionId);
+    return clock ? clockReply(clock.save) : clockReply({ reason: 'no_clock' }, true);
+  });
+
+  server.tool('restore_replay', '기록을 검증하고 별도 모험 세션에 정지 상태로 복원합니다.', {
+    save: z.string().min(1).max(8_000_000),
+  }, async ({ save }) => {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(save);
+    } catch {
+      return clockReply({ reason: 'invalid_save' }, true);
+    }
+    const clock = openClockSession(raw, pack, true);
+    if (!clock) return clockReply({ reason: 'invalid_save' }, true);
+    const sessionId = `session-${nextSessionCounter++}`;
+    clocks.set(sessionId, clock);
+    return clockReply({ sessionId, observation: observeExperimentalClock(clock.state, pack) });
+  });
+
   server.tool(
     'observe',
     '플레이어 시점의 현재 던전 관찰 상태를 반환합니다 (숨겨진 정보 제외).',
@@ -112,6 +164,8 @@ export function createGulmasilMcpServer(): McpServer {
       sessionId: z.string().min(1),
     },
     async ({ sessionId }) => {
+      const clock = clocks.get(sessionId);
+      if (clock) return clockReply(observeExperimentalClock(clock.state, pack));
       const session = sessions.get(sessionId);
       if (!session) {
         return {
@@ -137,6 +191,8 @@ export function createGulmasilMcpServer(): McpServer {
       sessionId: z.string().min(1),
     },
     async ({ sessionId }) => {
+      const clock = clocks.get(sessionId);
+      if (clock) return clockReply(observeExperimentalClock(clock.state, pack).observation.legalActions);
       const session = sessions.get(sessionId);
       if (!session) {
         return {
@@ -163,6 +219,8 @@ export function createGulmasilMcpServer(): McpServer {
       action: GameActionSchema,
     },
     async ({ sessionId, action }) => {
+      const clock = clocks.get(sessionId);
+      if (clock) return clockReply({ reason: 'use_advance_time' }, true);
       const session = sessions.get(sessionId);
       if (!session) {
         return {
@@ -200,6 +258,8 @@ export function createGulmasilMcpServer(): McpServer {
       cursor: z.number().int().min(0).default(0),
     },
     async ({ sessionId, cursor }) => {
+      const clock = clocks.get(sessionId);
+      if (clock) return clockReply({ events: clock.state.publicEvents.slice(cursor), nextCursor: clock.state.publicEvents.length });
       const session = sessions.get(sessionId);
       if (!session) {
         return {
@@ -225,7 +285,7 @@ export function createGulmasilMcpServer(): McpServer {
       sessionId: z.string().min(1),
     },
     async ({ sessionId }) => {
-      const deleted = sessions.delete(sessionId);
+      const deleted = clocks.delete(sessionId) || sessions.delete(sessionId);
       return {
         content: [
           {

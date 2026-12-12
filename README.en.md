@@ -6,7 +6,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 **Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
-**Status: v1.16.0 (experimental input queue and replay).** After a dialog closes, keyboard focus returns to the game area; Tab and Shift+Tab stay within open dialogs. Equipment previews show the resulting stats, resources, and effects for the current character. Duplicate gear rewards display an ownership note when the same performance signature is already owned. Inventory and shop items are grouped into consumables and equipment, with the same item presentation used for boss rewards. In the three long campaigns, players can explicitly salvage gear, exchange a major reward for shards, and craft from fixed offers at optional Forges. The game also includes the verified 52-PNG DCSS 32×32 CC0 tileset, the default 12-floor `deep_campaign` and short scenarios, plus three independent campaigns (**Golden Abyss** `golden_abyss` 20F, **Forgotten Kingdom** `forgotten_kingdom` 14-node branching/merging graph, and **Seven Citadels** `seven_citadels` 17-node 4-of-7 seal conquest). It includes 5 classes, bow shoot (`T`), AoE targeting, major encounter rewards and unique gear effects, dungeon shops, run history, and headless CLI/MCP/playtest tooling.
+**Status: v1.17.0 (experimental MCP clock and saves).** After a dialog closes, keyboard focus returns to the game area; Tab and Shift+Tab stay within open dialogs. Equipment previews show the resulting stats, resources, and effects for the current character. Duplicate gear rewards display an ownership note when the same performance signature is already owned. Inventory and shop items are grouped into consumables and equipment, with the same item presentation used for boss rewards. In the three long campaigns, players can explicitly salvage gear, exchange a major reward for shards, and craft from fixed offers at optional Forges. The game also includes the verified 52-PNG DCSS 32×32 CC0 tileset, the default 12-floor `deep_campaign` and short scenarios, plus three independent campaigns (**Golden Abyss** `golden_abyss` 20F, **Forgotten Kingdom** `forgotten_kingdom` 14-node branching/merging graph, and **Seven Citadels** `seven_citadels` 17-node 4-of-7 seal conquest). It includes 5 classes, bow shoot (`T`), AoE targeting, major encounter rewards and unique gear effects, dungeon shops, run history, and headless CLI/MCP/playtest tooling.
 
 **Planned (not yet implemented):** [v2 Adventure mode proposal (Korean)](docs/v2/README.md) — a first-person voxel real-time RPG sharing the existing Classic core. v2.0.0 is reserved for its first public MVP.
 
@@ -24,9 +24,12 @@ npm run cli -- --seed abyss-0 --commands "e,e,wait"
 npm run experiment:clock -- --seed v2-clock-cli --move e --advance 1200  # Experimental movement and enemy clock
 npm run experiment:clock -- --seed v2-melee-13 --before 5000 --target f1-goblin-4 --advance 5200  # Experimental melee
 npm run experiment:clock -- --seed v2-clock-cli --advance 400 --trace '[{"at":0,"command":"submit","intent":{"kind":"move","dir":"e"}},{"at":160,"command":"queue","intent":{"kind":"move","dir":"w"}}]'
+npm run experiment:clock -- --scenario crypt_relic --class warrior --seed v2-clock-cli --advance 1200
 npm run mcp        # Start stdio MCP server
 npm run playtest   # Run paired-seed policy balance simulation
 ```
+
+[Experimental MCP clock and saves](docs/v2/ENGINE.md#experimental-mcp) · Select `mode: "adventure"` in `new_run`.
 
 ## Vision
 
