@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.19.0';
+export const ENGINE_VERSION = '1.20.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1942,6 +1942,7 @@ export function applyPlayerAction(
   action: GameAction,
   content: ContentPack,
   repeatWeighting: MajorRewardRepeatWeighting = 'normal',
+  cooldownClock: 'classic' | 'external' = 'classic',
 ): PlayerActionResult {
   if (state.status !== 'playing') {
     return reject('game_over', '게임이 이미 종료되었습니다.');
@@ -2932,7 +2933,8 @@ export function applyPlayerAction(
       mana: player.mana - skillDef.cost.mana,
       cooldowns: {
         ...player.cooldowns,
-        [skillDef.id]: skillDef.cooldown + 1,
+        // 클래식만 같은 턴에 즉시 한 틱을 차감한다.
+        [skillDef.id]: skillDef.cooldown + (cooldownClock === 'classic' ? 1 : 0),
       },
     };
     turnEvents.push({

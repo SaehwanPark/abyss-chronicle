@@ -30,15 +30,20 @@ type EnemySchedule = {
   readonly at: number;
 };
 type Travel = 'ascend' | 'descend' | 'pickup' | 'use_exit';
+export type RangedIntent =
+  | { readonly kind: 'shoot'; readonly targetId: string }
+  | { readonly kind: 'skill'; readonly targetId: string; readonly skillId: string };
 export type ClockIntent =
+  | RangedIntent
   | { readonly kind: Travel }
   | { readonly kind: 'move'; readonly dir: Direction }
   | { readonly kind: 'melee'; readonly targetId: string };
 type PendingAction =
+  | { readonly kind: 'ranged'; readonly intent: RangedIntent; readonly impactAt: number }
   | { readonly kind: 'travel'; readonly action: Travel; readonly impactAt: number }
   | { readonly kind: 'move'; readonly dir: Direction; readonly impactAt: number }
   | { readonly kind: 'melee'; readonly targetId: string; readonly impactAt: number };
-type MeleeOutcome = { readonly outcome: 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
+type AttackOutcome = { readonly outcome: 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
 type MoveRejection = RejectionReason | 'unavailable' | 'busy' | 'blocked' | 'unsupported';
 type PlayerTimer = { readonly id: string; readonly at: number };
 type EnemyTimer = { readonly id: string; readonly regenAt: number | undefined; readonly telegraphAt: number | undefined; readonly queenRegenAt: number | undefined; readonly stunImmunityAt: number | undefined; readonly statusTicks: readonly PlayerTimer[]; readonly cooldownTicks: readonly PlayerTimer[] };
@@ -58,7 +63,8 @@ export interface ExperimentalClockState {
   readonly cooldownTicks: readonly PlayerTimer[];
   readonly queued: { readonly intent: ClockIntent; readonly floor: number; readonly origin: GameState['player']['pos'] } | undefined;
   readonly pendingAction: PendingAction | undefined;
-  readonly lastMeleeOutcome: MeleeOutcome | undefined;
+  readonly lastRangedOutcome: AttackOutcome | undefined;
+  readonly lastMeleeOutcome: AttackOutcome | undefined;
   readonly enemies: readonly EnemySchedule[];
   readonly enemyTimers: readonly EnemyTimer[];
 }
@@ -81,12 +87,43 @@ export function createExperimentalClock(game: GameState): ExperimentalClockState
     enemyTimers: [],
     queued: undefined,
     pendingAction: undefined,
+    lastRangedOutcome: undefined,
     lastMeleeOutcome: undefined,
     enemies: getCurrentFloorState(game).enemies
       .filter((enemy) => enemy.hp > 0)
       .map((enemy) => ({ id: enemy.id, phase: 'ready', at: ENEMY_READY_MS })),
   };
   return syncEnemyTimers(initial, initial);
+}
+
+type Observation = ReturnType<typeof projectObservation>;
+
+/** 단일 대상만 ID에 묶는다. 광역 지점은 적이 이동해도 따라가면 안 된다. */
+function rangedChoices(observation: Observation) {
+  const choices: RangedIntent[] = [];
+  for (const { action } of observation.legalActions) {
+    if (action.type !== 'shoot' && action.type !== 'use_skill') continue;
+    const pos = action.target;
+    if (!pos) continue;
+    const target = observation.visibleEnemies.find(enemy => sameCoord(enemy.pos, pos));
+    if (!target) continue;
+    if (action.type === 'shoot') choices.push({ kind: 'shoot', targetId: target.id });
+    else if (observation.skills.some(sk => sk.id === action.skillId && sk.target === 'ranged_enemy' && !sk.aoe)) {
+      choices.push({ kind: 'skill', skillId: action.skillId, targetId: target.id });
+    }
+  }
+  return choices;
+}
+
+function rangedAction(game: GameState, intent: RangedIntent, content: ContentPack) {
+  const observation = projectObservation(game, content);
+  const target = observation.visibleEnemies.find(enemy => enemy.id === intent.targetId);
+  if (!target) return undefined;
+  if (intent.kind === 'skill' && !observation.skills.some(sk =>
+    sk.id === intent.skillId && sk.target === 'ranged_enemy' && !sk.aoe)) return undefined;
+  return applyPlayerAction(game, intent.kind === 'shoot'
+    ? { type: 'shoot', target: target.pos }
+    : { type: 'use_skill', skillId: intent.skillId, target: target.pos }, content, 'normal', 'external');
 }
 
 /** 현재 공개 관찰만 반환하며 미인지 적과 그 행동 시각을 노출하지 않는다. */
@@ -105,11 +142,15 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     pendingTravel: state.pendingAction?.kind === 'travel' ? state.pendingAction.action : undefined,
     pendingMove: state.pendingAction?.kind === 'move',
     decisionPending: Boolean(state.game.pendingBossReward),
+    pendingRanged: state.pendingAction?.kind === 'ranged' ? state.pendingAction.intent.kind : undefined,
+    lastRangedOutcome: state.lastRangedOutcome,
     pendingMelee: state.pendingAction?.kind === 'melee',
     lastMeleeOutcome: state.lastMeleeOutcome,
     meleeTargets,
     observation: {
       version: observation.version,
+      className: observation.className,
+      shootRange: observation.shootRange,
       seed: observation.seed,
       turn: observation.turn,
       status: observation.status,
@@ -148,6 +189,9 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
           })) }
         : null,
       recentEvents: state.publicEvents.slice(-14),
+      meleeTargets,
+      skills: observation.skills.filter(sk => sk.target === 'ranged_enemy' && !sk.aoe),
+      rangedChoices: canAct ? rangedChoices(observation) : [],
       legalActions: canAct
         ? observation.legalActions.filter((entry) => ['move', 'ascend', 'descend', 'pickup', 'use_exit'].includes(entry.kind)).map(({ action, kind }) => ({ action, kind }))
         : [],
@@ -220,6 +264,17 @@ export function submitClockIntent(
   if (intent.kind === 'melee') return submitExperimentalMelee(state, intent.targetId, content);
   if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
   if (state.queued || state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
+  if (intent.kind === 'shoot' || intent.kind === 'skill') {
+    const preview = rangedAction(state.game, intent, content);
+    if (!preview) return { ok: false, reason: 'no_target' };
+    if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
+    if (preview.kind !== 'turn') return { ok: false, reason: 'unsupported' };
+    const impactAt = state.timeMs + 300;
+    return { ok: true, state: {
+      ...state, playerReadyAt: impactAt + (intent.kind === 'shoot' ? 500 : 400),
+      pendingAction: { kind: 'ranged', intent, impactAt }, lastRangedOutcome: undefined,
+    } };
+  }
   const preview = applyPlayerAction(state.game, { type: intent.kind }, content);
   if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
   return { ok: true, state: { ...state, playerReadyAt: state.timeMs + MOVE_IMPACT_MS + MOVE_RECOVERY_MS,
@@ -328,6 +383,8 @@ function applyPlayerTick(state: ExperimentalClockState, content: ContentPack): E
     cooldownTicks: state.cooldownTicks.filter((timer) => (player.cooldowns[timer.id] ?? 0) > 0)
       .map((timer) => dueCooldowns.has(timer.id) ? { ...timer, at: state.timeMs + PLAYER_TICK_MS } : timer),
     pendingAction: died ? undefined : state.pendingAction,
+    lastRangedOutcome: died && state.pendingAction?.kind === 'ranged'
+      ? { outcome: 'interrupted', timeMs: state.timeMs } : state.lastRangedOutcome,
     lastMeleeOutcome: died && state.pendingAction?.kind === 'melee'
       ? { outcome: 'interrupted', timeMs: state.timeMs }
       : state.lastMeleeOutcome,
@@ -459,7 +516,9 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
   }
   const result = pending.kind === 'travel'
     ? applyPlayerAction(state.game, { type: pending.action }, content)
-    : dir && applyPlayerAction(state.game, { type: 'move', dir }, content);
+    : pending.kind === 'ranged'
+      ? rangedAction(state.game, pending.intent, content)
+      : dir && applyPlayerAction(state.game, { type: 'move', dir }, content);
   if (result && !('ok' in result) && (result.kind === 'floor_transition' || result.kind === 'victory')) {
     const turn = state.game.turn + 1;
     const events: readonly GameEvent[] = result.kind === 'victory' ? [{ type: 'victory_escaped', turn }] : result.events;
@@ -469,6 +528,10 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     return { ...next, publicEvents: [...state.publicEvents, ...publicExperimentalEvents(state.game, game, events)] };
   }
   if (!result || 'ok' in result || result.kind !== 'turn') {
+    if (pending.kind === 'ranged') return {
+      ...cleared, game: { ...state.game, turn: state.game.turn + 1 },
+      lastRangedOutcome: { outcome: isActorStunned(state.game.player, content) ? 'interrupted' : 'miss', timeMs: state.timeMs },
+    };
     return pending.kind === 'melee'
       ? { ...cleared, game: { ...state.game, turn: state.game.turn + 1 }, lastMeleeOutcome: { outcome: 'miss', timeMs: state.timeMs } }
       : cleared;
@@ -499,7 +562,7 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     floors: state.game.floors.map((entry, index) => index === state.game.currentFloor - 1 ? floor : entry),
     eventLog: [...state.game.eventLog, ...events],
   };
-  if (pending.kind === 'melee') {
+  if (pending.kind === 'melee' || pending.kind === 'ranged') {
     const settled = settleEnemyConsequences(game, createEnemyTurnState(game));
     game = { ...settled.state, eventLog: [...game.eventLog, ...settled.events] };
   }
@@ -509,6 +572,7 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
       state.game, game, game.eventLog.slice(state.game.eventLog.length),
     )],
+    lastRangedOutcome: pending.kind === 'ranged' ? { outcome: 'hit', timeMs: state.timeMs } : state.lastRangedOutcome,
     lastMeleeOutcome: pending.kind === 'melee' ? { outcome: 'hit', timeMs: state.timeMs } : state.lastMeleeOutcome,
   })));
 }
@@ -531,6 +595,8 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
       state.game, game, game.eventLog.slice(state.game.eventLog.length),
     )],
     pendingAction: interrupted ? undefined : state.pendingAction,
+    lastRangedOutcome: interrupted && state.pendingAction?.kind === 'ranged'
+      ? { outcome: 'interrupted', timeMs: state.timeMs } : state.lastRangedOutcome,
     lastMeleeOutcome: interrupted && state.pendingAction?.kind === 'melee'
       ? { outcome: 'interrupted', timeMs: state.timeMs }
       : state.lastMeleeOutcome,

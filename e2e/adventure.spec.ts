@@ -57,3 +57,26 @@ test('클래식에서는 모험 번들을 요청하지 않는다', async ({ page
   await expect(page.locator('canvas').first()).toBeVisible();
   expect(requests.filter(url => url.includes('/assets/Adventure-'))).toEqual([]);
 });
+
+for (const hero of ['ranger', 'pyromancer']) {
+  test(`crypt-1728 ${hero} 시점과 준비·효과·회복`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.goto('/?mode=adventure&hero=' + hero);
+    await page.getByText('탐험 시작').waitFor();
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+    await page.keyboard.press('p');
+    await expect(page.locator('.aim')).toContainText('고블린 궁수');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.aim')).toHaveCount(0);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press(hero === 'ranger' ? 't' : '1');
+    await page.clock.fastForward(280);
+    await expect(page.locator('.aim')).toHaveText('준비 중');
+    await page.clock.fastForward(20);
+    await expect(page.locator('.aim')).toHaveText('회복 중');
+    await expect(page.locator('footer p')).toContainText('피해');
+    if (hero === 'pyromancer') await expect(page.locator('aside')).toContainText('MP 15');
+  });
+}
