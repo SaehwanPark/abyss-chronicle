@@ -98,11 +98,14 @@ describe('실험용 독립 가상 시계', () => {
       { at: 0, command: 'queue', intent: { kind: 'move', dir: 'e' } },
       { at: 0, command: 'resume' },
       { at: 180, command: 'queue', intent: { kind: 'move', dir: 'w' } },
+      { at: 900, command: 'steer', yaw: Math.PI / 2 },
+      { at: 970, command: 'submit', intent: { kind: 'aim', attack: 'melee', yaw: 0 } },
+      { at: 1080, command: 'steer', yaw: null },
     ]);
     const replay = replayClock(initial, inputs, content);
     if (!replay.ok) throw new Error(replay.reason);
     const whole = advance(replay.state, 1800);
-    expect(whole.game.turn).toBe(2);
+    expect(whole.game.turn).toBe(4); // 예약 이동 두 번, 연속 이동 중 칸 진입, 방향 공격
     for (const fps of [30, 60, 144]) {
       let state = initial;
       let frame = 1;

@@ -1,8 +1,11 @@
 import { z } from 'zod';
+import { contacts } from '../src/application/direct.ts';
+import { previewSkill } from '../src/application/skillPreview.ts';
+import { cell } from '../src/application/motion.ts';
 import { createNewRun, formatDeathCause, offsetCoord, sameCoord, type GameAction } from '../src/engine/index.ts';
 import type { ContentPack } from '../src/content/schema.ts';
 import { projectObservation, type PlayerObservation } from '../src/application/session.ts';
-import { advanceExperimentalClock, createExperimentalClock, type ExperimentalClockState } from '../src/application/experimentalClock.ts';
+import { advanceExperimentalClock, createExperimentalClock, observeExperimentalClock, type ExperimentalClockState } from '../src/application/experimentalClock.ts';
 import { clockInput, replayClock } from '../src/application/clockReplay.ts';
 import { decideAuto, type AutoPlan } from '../src/application/clockAuto.ts';
 import { chooseActionForPolicy, type PolicyName } from './playtest.ts';
@@ -14,7 +17,7 @@ export interface Trial {
   seed: string;
   policy: PolicyName;
   delay: number;
-  rules: 1 | 2;
+  rules: 1 | 2 | 6;
   overlap?: boolean;
 }
 
@@ -84,6 +87,64 @@ function commands(obs: PlayerObservation, policy: PolicyName, at: number, memory
   }
 }
 
+/** 칸 단위 경로 정책에도 모험 화면에 보이는 적의 현재 칸만 전달한다. */
+function policyObservation(state: ExperimentalClockState, content: ContentPack): PlayerObservation {
+  const base = projectObservation(state.game, content);
+  if (state.rules < 6) return base;
+  const obs = { ...base, visibleShop: base.shopHere };
+  if (!base.visibleEnemies.length) return obs;
+  const view = observeExperimentalClock(state, content).observation;
+  const visibleEnemies = base.visibleEnemies.flatMap(enemy => {
+    const seen = view.visibleEnemies.find(candidate => candidate.id === enemy.id);
+    return seen ? [{ ...enemy, pos: cell(seen.pos) }] : [];
+  });
+  const legalActions = base.legalActions.filter(entry => entry.kind !== 'shoot' && entry.kind !== 'attack' && entry.kind !== 'use_skill');
+  if (view.shootRange) {
+    for (const enemy of visibleEnemies) {
+      if (Math.hypot(enemy.pos.x - view.position.x, enemy.pos.y - view.position.y) <= view.shootRange + view.bodyRadius) {
+        legalActions.push({ kind: 'shoot', action: { type: 'shoot', target: enemy.pos } });
+      }
+    }
+  }
+  return { ...obs, visibleEnemies, legalActions };
+}
+
+/** 공개된 현재 좌표만 사용해 기존 정책의 희망 대상을 방향 입력으로 바꾼다. */
+function spatialCommands(batch: Input[], state: ExperimentalClockState, content: ContentPack): Input[] {
+  if (state.rules < 6) return batch;
+  const input = batch[0];
+  if (input?.command !== 'submit' || !('targetId' in input.intent || input.intent.kind === 'cast')) return batch;
+  const intent = input.intent;
+  const view = observeExperimentalClock(state, content).observation;
+  const enemy = view.visibleEnemies.find(e => intent.kind === 'cast'
+    ? sameCoord(cell(e.pos), intent.target) : e.id === intent.targetId);
+  if (!enemy) return [];
+  const dx = enemy.pos.x - view.position.x;
+  const dy = enemy.pos.y - view.position.y;
+  const yaw = Math.atan2(dx, -dy);
+  const skill = 'skillId' in intent ? view.skills.find(s => s.id === intent.skillId) : undefined;
+  if (intent.kind === 'cast' && skill) {
+    // 대각선의 적 중심이 사거리 밖이면 같은 방향의 가까운 바닥을 조준한다.
+    const scale = Math.min(1, (skill.range - 1e-9) / Math.hypot(dx, dy));
+    const target = { x: view.position.x + dx * scale, y: view.position.y + dy * scale };
+    if (previewSkill(view, skill, target).targets.length) return [{ ...input, intent: { ...intent, target } }];
+  }
+  const reach = skill?.range ?? view.shootRange;
+  const shape = intent.kind === 'melee' ? view.meleeArc : { reach: reach ?? 0, halfAngle: 0 };
+  const hit = (angle: number, arc: typeof shape) =>
+    contacts(view.tiles, view.position, angle, arc, view.visibleEnemies).length > 0;
+  if (intent.kind !== 'cast' && hit(yaw, shape)) {
+    return [{ ...input, intent: intent.kind === 'skill'
+      ? { kind: 'aim', attack: 'skill', skillId: intent.skillId, yaw }
+      : { kind: 'aim', attack: intent.kind, yaw } }];
+  }
+  // 모서리에서 보이는 몸체 끝에 닿는지 검사하고, 사거리 밖이라면 접근한 뒤 다시 관찰한다.
+  const angle = [yaw, yaw - view.meleeArc.halfAngle - 0.1, yaw + view.meleeArc.halfAngle + 0.1]
+    .find(candidate => hit(candidate, view.meleeArc));
+  if (angle !== undefined) return [{ ...input, intent: { kind: 'aim', attack: 'melee', yaw: angle } }];
+  return [{ command: 'steer', at: input.at, yaw }, { command: 'steer', at: input.at + 120, yaw: null }];
+}
+
 /** 지연은 전투 중 입력 가능 시각부터 측정한다. 보상·관리·자동 탐색에는 부과하지 않는다. */
 export function simulateAdventure(trial: Trial, content: ContentPack, limit = 3000) {
   const { seed, scenario, hero, policy, delay } = trial;
@@ -102,16 +163,16 @@ export function simulateAdventure(trial: Trial, content: ContentPack, limit = 30
     const previous = state.timeMs;
     if (!state.game.pendingBossReward && state.playerReadyAt > state.timeMs) advance(state.playerReadyAt);
     if (state.game.status !== 'playing') break;
-    let obs = projectObservation(state.game, content);
+    let obs = policyObservation(state, content);
     if (delay && obs.visibleEnemies.length && !obs.pendingBossReward) {
       // 직전 결정 때 적이 보인 경우에만 준비·회복 동안 다음 입력을 생각할 수 있다.
       const thinking = trial.overlap && sawEnemy ? state.timeMs - previous : 0;
       advance(state.timeMs + Math.max(0, delay - thinking));
-      obs = projectObservation(state.game, content);
+      obs = policyObservation(state, content);
       if (obs.status !== 'playing') break;
     }
     sawEnemy = obs.visibleEnemies.length > 0;
-    const batch = commands(obs, policy, state.timeMs, memory);
+    const batch = spatialCommands(commands(obs, policy, state.timeMs, memory), state, content);
     const result = replayClock(state, batch, content);
     if (!batch.length || !result.ok) {
       if (++idle === 12 || obs.pendingBossReward) break;
@@ -126,7 +187,7 @@ export function simulateAdventure(trial: Trial, content: ContentPack, limit = 30
   const events = game.eventLog;
   const count = (type: typeof events[number]['type']) => events.filter(e => e.type === type).length;
   const damage = events.reduce((n, e) => e.type === 'attacked' && e.targetId === game.player.id ? n + e.damage : n, 0);
-  const attacks = inputs.flatMap(input => input.command === 'submit' ? [input.intent.kind] : []);
+  const attacks = inputs.flatMap(input => input.command === 'submit' ? [input.intent.kind === 'aim' ? input.intent.attack : input.intent.kind] : []);
   const warningHits = events.filter((e, index) => {
     const next = events[index + 1];
     return e.type === 'telegraph_executed' && next?.type === 'attacked' &&
@@ -138,6 +199,7 @@ export function simulateAdventure(trial: Trial, content: ContentPack, limit = 30
     ...trial, status: game.status, floor: game.currentFloor, ms: state.timeMs, actions: game.turn,
     cause: game.deathCause ? formatDeathCause(game.deathCause) : '', damage,
     hp: game.player.hp, mana: game.player.mana, stamina: game.player.stamina, level: game.player.level,
+    strides: inputs.filter(input => input.command === 'steer' && input.yaw !== null).length,
     melee: attacks.filter(a => a === 'melee').length, shots: attacks.filter(a => a === 'shoot').length,
     skills: count('skill_used'), potions: count('item_used'), rests: count('rested'), moves: attacks.filter(a => a === 'move').length,
     rewards: count('boss_reward_claimed'), gear: count('item_equipped'), learned: count('skill_learned'),
