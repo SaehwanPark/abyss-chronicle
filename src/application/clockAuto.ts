@@ -6,6 +6,7 @@ export interface AutoPlan {
   readonly mode: 'explore' | 'rest';
   readonly steps: number;
   readonly destination?: Coord;
+  readonly pickupTarget?: Coord;
 }
 
 type Decision =
@@ -27,12 +28,13 @@ export function decideAuto(obs: PlayerObservation, plan: AutoPlan): Decision {
     return { plan: next, intent: { kind: 'field', action: { type: 'rest_turn' } } };
   }
   if (obs.relicHere || plan.steps > 0 && (obs.onStairs || obs.encounterHere || obs.shopHere)) return { stop: 'E 조사 가능' };
-  const pickup = findNearestVisiblePickupTarget(obs);
+  // 모퉁이에서 물건이 잠시 가려져도 직전에 확인한 좌표까지 가야 두 칸을 왕복하지 않는다.
+  const pickup = plan.pickupTarget ?? findNearestVisiblePickupTarget(obs);
   if (pickup && sameCoord(pickup, obs.player.pos)) return { plan: next, intent: { kind: 'pickup' } };
   const target = pickup ?? findNearestExplorationTarget(obs);
   if (!target) return { stop: '안전한 탐색 경로 없음' };
   const destination = findKnownPath(obs, target)?.[0];
   const dir = destination && directionBetween(obs.player.pos, destination);
   if (!destination || !dir) return { stop: '경로 차단' };
-  return { plan: { ...next, destination }, intent: { kind: 'move', dir } };
+  return { plan: { ...next, destination, ...(pickup ? { pickupTarget: pickup } : {}) }, intent: { kind: 'move', dir } };
 }

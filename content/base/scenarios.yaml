@@ -1,4 +1,4 @@
-version: 2
+version: 3
 scenarios:
   - id: crypt_relic
     adventure: true
@@ -23,6 +23,7 @@ scenarios:
       - blood_shrine
       - captive_alchemist
   - id: deep_campaign
+    adventureAttackRecoveryMs: 1600
     adventure: true
     name: "심층 캠페인: 삼구역 심연 돌파"
     description: "잊힌 납골당(1~4층), 포자 동굴(5~8층), 흑요석 성소(9~12층)의 세 구역 보스를 돌파하고 탈출하는 12층 캠페인입니다."

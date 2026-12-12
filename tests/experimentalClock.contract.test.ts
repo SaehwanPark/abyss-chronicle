@@ -45,6 +45,23 @@ function advance(state: ReturnType<typeof createExperimentalClock>, target: numb
 }
 
 describe('실험용 독립 가상 시계', () => {
+  it('기본 캠페인 규칙 2는 첫 공격과 이동은 그대로 두고 두 번째 직접 공격만 늦춘다', () => {
+    const base = arena();
+    const clock = createExperimentalClock({ ...base, scenarioId: 'deep_campaign',
+      floors: base.floors.map(f => ({ ...f, enemies: f.enemies.map(e => ({ ...e, rangedRange: 0 })) })),
+    });
+    const hits = (state: typeof clock, at: number) => advance(state, at).publicEvents.filter(event =>
+      event.type === 'attacked' && event.targetId === 'player').length;
+    expect(hits(clock, 800)).toBe(1);
+    expect(hits({ ...clock, rules: 1 }, 1400)).toBe(2);
+    expect(hits(clock, 2599)).toBe(1);
+    expect(hits(clock, 2600)).toBe(2);
+    const retreat = submitExperimentalMove(clock, 'n', content);
+    if (!retreat.ok) throw new Error(retreat.reason);
+    expect(hits(retreat.state, 800)).toBe(0);
+    expect(hits(retreat.state, 1400)).toBe(1);
+  });
+
   it('회복 마지막 150ms에 한 건만 예약하고 취소하면 원래 회복과 RNG를 유지한다', () => {
     const move = submitExperimentalMove(createExperimentalClock(arena()), 'e', content);
     if (!move.ok) throw new Error(move.reason);

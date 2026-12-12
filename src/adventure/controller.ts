@@ -1,6 +1,6 @@
 import { trapDialogTab } from '../ui/dialogFocus.ts';
 import { defaults, effectMix, inputCode, keyName, loadOptions, storeOptions, type Options } from './options.ts';
-import { adventureRules, encodeAdventure, decodeAdventure } from '../application/adventureSave.ts';
+import { encodeAdventure, decodeAdventure } from '../application/adventureSave.ts';
 import { adventureSlot, finishAdventure, storeAdventure } from '../platform/adventureStorage.ts';
 import { formatDeathCause } from '../engine/records.ts';
 import { decideAuto, type AutoPlan } from '../application/clockAuto.ts';
@@ -168,7 +168,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       const victory = view.status === 'victory';
       const result = victory ? '탈출 성공' : formatDeathCause(game.deathCause);
       const recorded = finishAdventure({
-        mode: 'adventure', rules: adventureRules, runId: game.runId, scenario: game.scenarioName,
+        mode: 'adventure', rules: state.rules, runId: game.runId, scenario: game.scenarioName,
         hero: game.className, seed: game.seed, floor: game.maxFloorReached, timeMs: state.timeMs,
         actions: game.turn, victory, result,
       }, ownSlot);

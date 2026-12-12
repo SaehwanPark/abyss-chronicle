@@ -37,3 +37,17 @@ it('휴식은 실제 시계를 써서 잃은 체력을 회복한 뒤 중단한�
   expect(advanced.state.game.player.hp).toBe(base.player.maxHp);
   expect(decideAuto(projectObservation(advanced.state.game, pack), step.plan)).toEqual({ stop: '체력 회복 완료' });
 });
+
+it('audit-1에서 모퉁이를 돌아 시야에서 사라진 목표까지 가며 두 칸을 왕복하지 않는다', () => {
+  const game = createNewRun('audit-1', pack, undefined, 'deep_gauntlet', 'paladin');
+  const floor = game.floors[1];
+  if (!floor) throw new Error('두 번째 층이 필요합니다');
+  const pos = { x: 8, y: 5 };
+  const known = floor.map.tiles.map(row => row.map(() => true));
+  const obs = projectObservation({ ...game, currentFloor: 2, player: { ...game.player, pos },
+    visible: known, floors: game.floors.map(f => f.depth === 2 ? { ...f, explored: known, enemies: [], groundItems: [] } : f) }, pack);
+  const step = decideAuto({ ...obs, visible: [], itemsHere: [] },
+    { mode: 'explore', steps: 1, destination: pos, pickupTarget: { x: 14, y: 4 } });
+  expect(step).toMatchObject({ plan: { pickupTarget: { x: 14, y: 4 } }, intent: { kind: 'move' } });
+  expect(step).not.toMatchObject({ intent: { dir: 'sw' } });
+});

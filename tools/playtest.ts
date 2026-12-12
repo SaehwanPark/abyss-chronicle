@@ -16,7 +16,7 @@ import {
   resolveSkillAreaAndTargets,
 } from '../src/engine/index.ts';
 import { isKnownHazardTile } from '../src/application/session.ts';
-import type { GameEvent, ItemInstance } from '../src/engine/types.ts';
+import type { GameAction, GameEvent, ItemInstance } from '../src/engine/types.ts';
 
 export type PolicyName =
   | 'aggressive'
@@ -766,7 +766,11 @@ function findKnownExplorationPath(
 export function chooseActionForPolicy(
   obs: PlayerObservation,
   policy: PolicyName,
-  session: GameSession,
+  session: {
+    act(action: GameAction): { readonly ok: boolean };
+    autoExplore(limit: number): { readonly stepsTaken: number };
+    rest(limit: number): void;
+  },
   options: PolicyOptions = {},
 ): 'done' | 'auto_explore' | 'rest' | 'acted' {
   if (obs.status !== 'playing') return 'done';
