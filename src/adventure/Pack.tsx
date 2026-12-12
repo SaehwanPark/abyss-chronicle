@@ -28,9 +28,10 @@ export function Pack({ hud, driver }: { hud: Hud; driver: ReturnType<typeof conn
   return <dialog ref={dialog} className="pack" aria-label={reward ? '보상 선택' : '가방과 성장'}
     onCancel={event => { event.preventDefault(); if (!reward) driver.command('Escape'); }}>
     <div className="pack-top">
+      {reward && !hud.fixture && <button onClick={() => driver.save()}>모험 저장</button>}
       {!reward && <button onClick={() => driver.command('Escape')}>닫기 Esc</button>}
       <b>시간 정지 · {view.gold}G · Lv.{view.level}</b>
-      <div role="status">{reward ? '보상 선택' : hud.note}</div>
+      <div role="status">{reward ? '보상 선택 · ' + hud.note : hud.note}</div>
     </div>
     {reward && full && <label>가방이 가득 찼습니다. 보상과 교환할 물건은 발밑에 놓입니다.
       <select value={dropId} onChange={event => selectDrop(event.target.value)}>

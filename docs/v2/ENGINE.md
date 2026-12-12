@@ -58,7 +58,7 @@ Classic adapter (Pixi/React)     Adventure adapter (Three/React)
 - `advance_time`에 sessionId, 절대 targetMs, 선택적 inputs 배열을 전달한다. 입력 형식은 위 CLI와 같고 advance는 그 시각까지 진행만 한다. 실패 시 배치 전체를 반영하지 않는다. 정지 또는 보상 대기 중에는 실제로 도달한 시각을 반환한다.
 - `observe`, `legal_actions`(이동·계단·획득·탈출), `get_events`(공개 커서), `end_run`을 공유한다. 근접 대상은 관찰의 meleeTargets, 사용 가능한 활과 단일 대상 원거리 기술 입력은 observation.rangedChoices에서 읽는다. 모험 입력은 advance_time으로만 보낸다.
 - `export_replay`의 응답 텍스트를 `restore_replay`의 save 문자열로 전달한다. 스키마 1은 같은 엔진·콘텐츠 버전에서 초기 조건과 입력으로 RNG·준비·효과·회복을 재구성하고 새 세션을 정지한다. 현재 시각에 resume을 전송하면 이어진다. 기존 클래식 저장과 분리한다.
-- 실험 예산은 전진 한 번에 60초, 세션 10분, 진행 기록을 포함해 4095건이며 복원용 정지 한 건을 별도로 허용한다. 장기 런 저장과 브라우저 영속화는 후속 범위다.
+- 실험 예산은 전진 한 번에 60초, 세션 10분, 진행 기록을 포함해 4095건이며 복원용 정지 한 건을 별도로 허용한다. 브라우저는 이 예산과 별개로 전체 상태를 저장한다.
 
 ## 실시간 실행, 정지, 저장
 
@@ -95,3 +95,7 @@ CLI 및 MCP의 new_run/observe/act 등의 실제 계약을 확장하여 모드 �
 리플레이의 submit/queue에 `{"kind":"field","action":{"type":"use_item","itemId":"…"}}` 형태를 쓴다. equip_item/drop_item도 itemId를 받고 interact는 choiceId, rest_turn은 추가 인자 없이 600ms다. 정지 중에는 `{"at":0,"command":"manage","action":{"type":"learn_skill","skillId":"…"}}` 형식으로 학습한다. equip_skill은 0부터 시작하는 slotIndex를 추가한다. buy_item/sell_item은 itemId를 받는다. 진행 중인 행동이나 예약이 있으면 관리 명령을 거부한다. 보상과 장비 비교에 쓰는 보스 장비 ID는 숨은 액터 ID를 포함하지 않는다.
 
 가방 만석일 때만 claim에 dropId로 소지품 한 개를 지정해 발밑에 놓고 보상과 교환할 수 있다. 필수 보상 대기에서 진행이 막히지 않도록 이 교환은 한 번의 0ms 결정으로 처리한다.
+
+### 모험 브라우저 저장과 기록
+
+브라우저의 `gulmasil:adventure:save:v1`은 모험 전용 단일 슬롯이다. 스키마 1, 모험 규칙 1, 콘텐츠 버전과 공통 저장 데이터, 현재·동결 층의 시각/기한 및 액터 참조, 예약·진행 행동, 공개 사건, 카메라 각도를 검증한다. 로드 시 정지하고 자동 행동과 오프라인 시간은 적용하지 않는다. 완료된 런은 자신이 저장하거나 불러온 슬롯이 그대로일 때만 지운다. `gulmasil:adventure:history:v1`은 규칙별로 승리, 최고 도달 층, 논리 경과, 행동 수 순으로 표시한다. 실험실과 신호 재현 장면은 두 저장소에서 제외한다. 클래식 키와 마이그레이션 계약은 유지한다.

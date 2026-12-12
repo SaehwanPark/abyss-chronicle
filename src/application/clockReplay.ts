@@ -6,7 +6,7 @@ import {
 } from './experimentalClock.ts';
 
 const id = z.string().min(1).max(256);
-const field = z.discriminatedUnion('type', [
+export const field = z.discriminatedUnion('type', [
   z.strictObject({ type: z.enum(['use_item', 'equip_item', 'drop_item']), itemId: id }),
   z.strictObject({ type: z.literal('interact'), choiceId: id }),
   z.strictObject({ type: z.literal('rest_turn') }),
@@ -16,15 +16,21 @@ const management = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('learn_skill'), skillId: id }),
   z.strictObject({ type: z.literal('equip_skill'), skillId: id, slotIndex: z.number().int().min(0).max(3) }),
 ]);
-const intent = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('field'), action: field }),
-  z.strictObject({ kind: z.enum(['ascend', 'descend', 'pickup', 'use_exit']) }),
-  z.strictObject({ kind: z.literal('move'), dir: z.enum(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']) }),
-  z.strictObject({ kind: z.enum(['melee', 'shoot']), targetId: z.string().min(1).max(256) }),
+export const direction = z.enum(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
+export const travel = z.enum(['ascend', 'descend', 'pickup', 'use_exit']);
+export const ranged = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('shoot'), targetId: id }),
   z.strictObject({ kind: z.literal('cast'), skillId: z.string().min(1).max(128),
     target: z.strictObject({ x: z.number().int().nonnegative(), y: z.number().int().nonnegative() }) }),
   z.strictObject({ kind: z.literal('self'), skillId: z.string().min(1).max(128) }),
   z.strictObject({ kind: z.literal('skill'), targetId: z.string().min(1).max(256), skillId: z.string().min(1).max(128) }),
+]);
+export const intent = z.discriminatedUnion('kind', [
+  ...ranged.options,
+  z.strictObject({ kind: z.literal('field'), action: field }),
+  z.strictObject({ kind: travel }),
+  z.strictObject({ kind: z.literal('move'), dir: direction }),
+  z.strictObject({ kind: z.literal('melee'), targetId: id }),
 ]);
 const at = z.number().int().nonnegative();
 export const clockInput = z.discriminatedUnion('command', [
