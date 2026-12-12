@@ -1,4 +1,5 @@
 import type { connect, Hud } from './controller.ts';
+import { threatened } from './threats.ts';
 import { sameCoord } from '../engine/types.ts';
 
 export function Casting({ hud, driver }: { hud: Hud; driver: ReturnType<typeof connect> }) {
@@ -19,7 +20,7 @@ export function Casting({ hud, driver }: { hud: Hud; driver: ReturnType<typeof c
         const target = view.visibleEnemies.some(e => sameCoord(e.pos, pos));
         const covered = preview.tiles.some(t => sameCoord(t, pos));
         return <button key={x} aria-label={`지도 ${x}, ${y}`} disabled={tile === 'unknown'} tabIndex={-1}
-          className={tile === 'wall' ? 'wall' : covered ? 'covered' : ''}
+          className={tile === 'wall' ? 'wall' : tile === 'unknown' ? '' : [covered ? 'covered' : '', threatened(view, pos) ? 'danger' : ''].join(' ')}
           aria-pressed={Boolean(center && sameCoord(center, pos))}
           onClick={() => driver.selectTile(pos)}>{player ? '▲' : target ? '◆' : ''}</button>;
       }))}

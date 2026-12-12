@@ -3,9 +3,14 @@ import { tickActorStatusesDetailed, tickSelectedCooldowns } from './tactics.ts';
 import type { Actor, GameEvent } from './types.ts';
 
 /** 균사 여왕의 재생은 상태 피해가 처리된 뒤 화상과 중독을 검사한다. */
+export function queenRegeneration(actor: Actor) {
+  if (actor.kind !== 'fungal_queen' || (actor.bossPhase ?? 1) < 2 || actor.hp <= 0) return undefined;
+  return actor.statuses.some((status) => status.statusId === 'burning' || status.statusId === 'poisoned')
+    ? 'suppressed' as const : 'active' as const;
+}
+
 export function regenerateFungalQueen(actor: Actor): Actor {
-  if (actor.kind !== 'fungal_queen' || (actor.bossPhase ?? 1) < 2 || actor.hp <= 0 ||
-    actor.statuses.some((status) => status.statusId === 'burning' || status.statusId === 'poisoned')) return actor;
+  if (queenRegeneration(actor) !== 'active') return actor;
   return { ...actor, hp: Math.min(actor.maxHp, actor.hp + 2) };
 }
 

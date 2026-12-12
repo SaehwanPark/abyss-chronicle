@@ -86,6 +86,7 @@ export const MajorRewardOptionSchema = z.object({
 });
 
 export const EnemyDefinitionSchema = z.object({
+  silhouette: z.enum(['guardian', 'queen', 'overlord']).optional(),
   material: z.enum(['organic', 'bone', 'metal', 'stone', 'ethereal', 'slime']).optional(),
   id: z.string().min(1),
   name: z.string().min(1),

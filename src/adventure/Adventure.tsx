@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { connect, type Hud } from './controller.ts';
 import { Casting } from './Casting.tsx';
+import { ThreatHud } from './ThreatHud.tsx';
+import { dangerTiles } from './threats.ts';
 import { Lab } from './Lab.tsx';
 import './adventure.css';
 
@@ -13,6 +15,7 @@ function MapPanel({ view, facing }: Hud) {
       const fill = tile === 'wall' ? '#46404b' : tile.startsWith('stairs') ? '#62e6df' : tile === 'floor' ? '#ab9779' : '#e87c35';
       return <rect key={i} x={i} y={j} width=".96" height=".96" fill={fill} opacity={view.visible[j]?.[i] ? 1 : 0.48}/>;
     }))}
+    {dangerTiles(view).map(({x, y}) => <path key={x + ',' + y} d={`M${x} ${y}l1 1m-1 0l1 -1`} stroke="#ff5b45" strokeWidth=".21"/>)}
     {view.visibleEnemies.map(e => <circle key={e.id} cx={e.pos.x + 0.5} cy={e.pos.y + 0.5} r=".38" fill="#ff4331"/>)}
     <path transform={`translate(${x + 0.5} ${y + 0.5}) rotate(${45 * facing})`} d="M0 -.83 L.58 .6 L0 .3 L-.58 .6Z" fill="#ffed92" stroke="#211524" strokeWidth=".12"/>
   </svg>;
@@ -38,6 +41,7 @@ export default function Adventure() {
   }, []);
   const view = hud?.view;
   const player = view?.player;
+  const biome = view && {crypt: '납골당', fungal_cavern: '포자 동굴', obsidian_sanctum: '흑요석 성소'}[view.biome];
   return <main className="crypt">
     <canvas ref={canvas} tabIndex={0} aria-label="납골당 시점"/>
     {error && <section>WebGL 2를 사용할 수 없습니다. <a href="?">클래식으로</a></section>}
@@ -47,10 +51,12 @@ export default function Adventure() {
         <div><div style={{ width: `${100 * player.hp / player.maxHp}%` }}/></div>
         <span>MP {player.mana}</span>　<em>ST {player.stamina}</em>
       </aside>
-      <header>납골당　{view.currentFloor}층 · {compass[hud.facing]}<br/>
+      <header className={view.visibleBoss ? "compact" : ""}>{biome}　{view.currentFloor}층 · {compass[hud.facing]}<br/>
         <small>{(hud.timeMs / 1000).toFixed(1)} s</small>
       </header>
+      {hud.fixture && <small className="fixture">시각 실험 · 저장 제외</small>}
       <MapPanel {...hud}/>
+      <ThreatHud {...hud}/>
       {hud.damage && <div className="incoming">{hud.damage}</div>}
       {!hud.paused && (hud.focus || hud.phase) && <div className="aim">{hud.focus || hud.phase}</div>}
       <strong aria-hidden="true">＋</strong>
@@ -60,7 +66,7 @@ export default function Adventure() {
       : hud.aiming && driver.current ? <Casting hud={hud} driver={driver.current}/>
       : hud.paused ? <section>
         <b>G U L M A S I L　 /　 모험 실험판</b>
-        <h1>납골당</h1>
+        <h1>{biome}</h1>
         <p>{hud.note}</p>
         <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · T 활 · 숫자 기술 · 조준 중 Tab 지도 · E 줍기 / 계단 · P 또는 Space 정지</p>
         {hud.timeMs === 0 && <p><a href="?mode=adventure">전사</a> · <a href="?mode=adventure&hero=ranger">사냥꾼</a> · <a href="?mode=adventure&hero=pyromancer">화염술사</a></p>}
