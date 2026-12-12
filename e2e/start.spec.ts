@@ -16,7 +16,7 @@ test('모드 선택 전에는 렌더러를 불러오지 않고 모험에 직업�
   expect(chunks).toEqual([]);
   await page.getByText('모험 시작').click();
   await expect(page.locator('aside')).toContainText('성기사');
-  await expect(page.locator('section')).toContainText('고대 유물 회수 · 3층 · 시드 choice');
+  await expect(page.locator('section')).toContainText('고대 유물 회수 · 1/3층 · 시드 choice');
   expect(chunks).toEqual([expect.stringContaining('/Adventure-')]);
 });
 

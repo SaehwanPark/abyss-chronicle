@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Preview } from '../application/skillPreview.ts';
 import { eyeHeight } from './aim.ts';
 import { dangerTiles } from './threats.ts';
-import { ornaments } from './ornaments.ts';
+import { ornaments, creature } from './ornaments.ts';
 import { createRig } from './rig.ts';
 import { pose, type Strike, type Mix } from './feel.ts';
 import type { observeExperimentalClock } from '../application/experimentalClock.ts';
@@ -167,6 +167,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       actor.updateMatrix();
       ornaments(box, enemy, time, view.visibleTelegraphs.some(t => t.actorId === enemy.id));
       if (area?.targets.includes(enemy.id)) box(x, Math.min(1.73, 1.42 * scale), y, 0.18, 0.1, 0.18, 0xffcd4f, true);
+      if (creature(box, enemy.silhouette)) continue;
       const skin = enemy.material === 'organic' ? 0x91a361 : 0xd3c9b4;
       const cloth = enemy.isBoss ? 0x5a2564 : enemy.eliteTrait ? 0x8954af : 0x754343;
       const helmet = enemy.material === 'metal' ? 0x848898 : 0x50444b;

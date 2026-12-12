@@ -23,6 +23,7 @@ import { createCrypt, type View } from './crypt.ts';
 const headings = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
 const step = Math.PI / 4;
 const heading = (yaw: number) => (Math.round(yaw / step) % 8 + 8) % 8;
+const roles = { melee: '근접', ranged: '원거리', charger: '돌진', summoner: '소환', support: '지원', area_control: '범위 공격' };
 const moves = new Map([['KeyW', 0], ['KeyD', 2], ['KeyS', 4], ['KeyA', 6]]);
 export interface Hud {
   view: View;
@@ -107,7 +108,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   }
   function show() {
     const enemy = target(primary)?.enemy;
-    const focus = enemy ? `${enemy.name} · HP ${enemy.hp}/${enemy.maxHp}` : '';
+    const focus = enemy ? `${enemy.name} · ${roles[enemy.role ?? 'melee']} · HP ${enemy.hp}/${enemy.maxHp}` : '';
     const phase = snapshot.pendingMelee || snapshot.pendingRanged ? '준비 중'
       : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
     const area = preview();
@@ -202,7 +203,10 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       clearSelection();
       note = state.queued ? '한 행동 예약됨 · Esc 취소' : '';
       return refresh();
-    } else note = result.reason === 'busy' ? '행동 중' : '지금은 할 수 없습니다';
+    } else note = result.reason === 'busy' ? '행동 중'
+      : result.reason === 'gate_sealed' ? '구역 보스를 먼저 쓰러뜨리세요'
+      : result.reason === 'objective_incomplete' ? view.relicName + ' 회수가 필요합니다'
+      : result.reason === 'inventory_full' ? '가방에 빈자리가 없습니다' : '지금은 할 수 없습니다';
     show();
   }
   function nextAuto() {

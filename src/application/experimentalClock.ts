@@ -201,6 +201,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     observation: {
       version: observation.version,
       scenarioName: observation.scenarioName,
+      gateSealed: observation.gateSealed,
       relicRequired: observation.relicRequired,
       relicName: observation.relicName,
       classId: observation.classId,
@@ -255,7 +256,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
         const definition = content.enemies.get(kind);
         return {
           id, name, pos, hp, maxHp, tier, eliteTrait, isBoss,
-          material: definition?.material ?? 'organic', silhouette: definition?.silhouette,
+          role: definition?.role, material: definition?.material ?? 'organic', silhouette: definition?.silhouette,
           phase: enemy.bossPhase ?? 1, regeneration: queenRegeneration(enemy),
           protected: enemy.statuses.some(status => status.statusId === 'shielded'),
         };
