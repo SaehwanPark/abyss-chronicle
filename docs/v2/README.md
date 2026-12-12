@@ -7,7 +7,7 @@
 - [MVP_PLAN.md](MVP_PLAN.md): 실행 DAG, 콘텐츠 범위, 평가 및 출시 게이트.
 - [concept-art/README.md](concept-art/README.md): 3종 시각 청사진과 적용 경계 ([Imgur 앨범](https://imgur.com/a/gn6zbNi)).
 
-구현 진행 및 이슈 DAG: [총괄 #139](https://github.com/SaehwanPark/gulmasil/issues/139). 첫 작업은 #140.
+구현 진행 및 이슈 DAG: [총괄 #139](https://github.com/SaehwanPark/gulmasil/issues/139). 클래식 엔진 분리와 회귀 근거는 [#140](https://github.com/SaehwanPark/gulmasil/issues/140) 및 [감사 기록](../audit/v2-classic-boundary.md)을 참조한다. 다음 의존 작업은 독립 시계 [#141](https://github.com/SaehwanPark/gulmasil/issues/141)이다.
 
 ## 제품 의도
 
