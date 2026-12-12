@@ -87,3 +87,12 @@ it('추격 중 표시된 몸체와 효과 시점 판정은 같은 위치를 사�
   expect(attack.state.lastMeleeOutcome?.outcome).toBe('miss');
   expect(observeExperimentalClock(advance(frame, 1200), content).observation.visibleEnemies[0]?.pos.y).toBe(3);
 });
+
+it('복도 끝의 플레이어가 대각선 적의 실제 사거리 밖이라면 옆으로 접근한다', () => {
+  const start = createExperimentalClock(makeOpenArena(game, center, [makeEnemy('pursuer', 4, 4, 50)]));
+  const corner = advance(steer(start, Math.PI / 2), 1800);
+  expect(corner.position?.x).toBeGreaterThan(9);
+  expect(corner.game.player.hp).toBe(start.game.player.hp);
+  const caught = advance(steer(corner, null), 12000);
+  expect(caught.game.player.hp).toBeLessThan(start.game.player.hp);
+});
