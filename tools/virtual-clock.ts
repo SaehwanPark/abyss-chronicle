@@ -4,7 +4,9 @@ import { createNewRun } from '../src/engine/step.ts';
 import {
   advanceExperimentalClock,
   createExperimentalClock,
+  claimExperimentalReward,
   observeExperimentalClock,
+  submitExperimentalMelee,
   submitExperimentalMove,
 } from '../src/application/experimentalClock.ts';
 
@@ -12,25 +14,44 @@ const schema = z.object({
   seed: z.string().min(1).default('clock-demo'),
   advance: z.coerce.number().int().min(0).max(60_000).default(1200),
   move: z.enum(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']).optional(),
+  target: z.string().min(1).optional(),
+  claim: z.coerce.number().int().min(0).optional(),
+  before: z.coerce.number().int().min(0).max(60_000).default(0),
+}).refine((options) => !(options.move && options.target) && options.before <= options.advance, {
+  message: '이동과 공격은 동시에 예약할 수 없으며 시작 시각은 종료 시각 이하여야 합니다',
 });
 const args = process.argv.slice(2);
 const raw: Record<string, string> = {};
 for (let index = 0; index < args.length; index += 2) {
   const key = args[index];
   const value = args[index + 1];
-  if (!key || !value || !['--seed', '--advance', '--move'].includes(key)) {
-    throw new Error('사용법: npm run experiment:clock -- [--seed SEED] [--advance MS] [--move DIR]');
+  if (!key || !value || !['--seed', '--advance', '--move', '--target', '--before', '--claim'].includes(key)) {
+    throw new Error('사용법: npm run experiment:clock -- [--seed SEED] [--advance MS] [--before MS] [--move DIR | --target ID] [--claim INDEX]');
   }
   raw[key.slice(2)] = value;
 }
 const options = schema.parse(raw);
 const content = getNodeContentPack();
 let state = createExperimentalClock(createNewRun(options.seed, content, 1, 'crypt_relic', 'warrior'));
+const before = advanceExperimentalClock(state, options.before, content);
+if (!before.ok) throw new Error(`시간 진행 거부: ${before.reason}`);
+state = before.state;
 if (options.move) {
   const move = submitExperimentalMove(state, options.move, content);
   if (!move.ok) throw new Error(`이동 거부: ${move.reason}`);
   state = move.state;
 }
+if (options.target) {
+  const attack = submitExperimentalMelee(state, options.target, content);
+  if (!attack.ok) throw new Error(`공격 거부: ${attack.reason}`);
+  state = attack.state;
+}
 const advanced = advanceExperimentalClock(state, options.advance, content);
 if (!advanced.ok) throw new Error(`시간 진행 거부: ${advanced.reason}`);
-process.stdout.write(`${JSON.stringify(observeExperimentalClock(advanced.state, content), null, 2)}\n`);
+state = advanced.state;
+if (options.claim !== undefined) {
+  const claimed = claimExperimentalReward(state, options.claim, content);
+  if (!claimed.ok) throw new Error(`보상 선택 거부: ${claimed.reason}`);
+  state = claimed.state;
+}
+process.stdout.write(`${JSON.stringify(observeExperimentalClock(state, content), null, 2)}\n`);
