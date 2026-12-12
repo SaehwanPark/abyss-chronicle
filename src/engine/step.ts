@@ -3,7 +3,7 @@ import type {
   ScenarioDefinition,
   ScenarioNodeDefinition,
 } from '../content/schema.ts';
-import { tickEnemyTurn } from './enemyTurn.ts';
+import { tickEnemyEffects, tickEnemyTurn } from './enemyTurn.ts';
 import { computeFov, getLineCoords, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.11.0';
+export const ENGINE_VERSION = '1.12.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1178,9 +1178,58 @@ export interface EnemyTurnState {
   readonly deathCause?: DeathCause | undefined;
 }
 
+/** 클래식 전체 틱 또는 명시된 시간 효과만 한 적에게 적용한다. */
+export type EnemyTickSelection =
+  | { readonly kind: 'classic' }
+  | { readonly kind: 'timed'; readonly statusIds: ReadonlySet<string>; readonly cooldownIds: ReadonlySet<string>; readonly regenerate: boolean };
+
+/** 상태 피해 사망도 일반 적 턴과 같은 드롭·경험치 경로를 사용한다. */
+export function tickSingleEnemy(
+  state: GameState,
+  current: EnemyTurnState,
+  index: number,
+  content: ContentPack,
+  repeatWeighting: MajorRewardRepeatWeighting,
+  selection: EnemyTickSelection,
+): { readonly state: EnemyTurnState; readonly events: readonly GameEvent[] } {
+  const enemy = current.enemies[index];
+  if (!enemy || enemy.hp <= 0 || current.status !== 'playing') return { state: current, events: [] };
+  const tick = selection.kind === 'classic'
+    ? tickEnemyTurn(enemy, content)
+    : tickEnemyEffects(enemy, content, selection.statusIds, selection.cooldownIds, selection.regenerate);
+  const enemies = [...current.enemies];
+  enemies[index] = tick.actor;
+  const events = [...tick.events];
+  if (tick.actor.hp > 0) return { state: { ...current, enemies }, events };
+  const dead = tick.actor;
+  events.push({ type: 'actor_died', actorId: dead.id, actorName: dead.name, byActorId: 'status' });
+  const groundItems = [...current.groundItems];
+  const drop = handleEnemyDefeated(
+    dead, current.player, state.classId, Boolean(state.reforgeEnabled), content,
+    groundItems, getEquipmentStage(getCurrentFloorState(state)), current.rng,
+    current.pendingRewards, current.rewardHistory, repeatWeighting, events,
+  );
+  let player = applyEquipmentOnKill(current.player);
+  player = awardGold(player, dead, events);
+  player = awardXp(player, dead.xpValue ?? 10, events, content, state.classId);
+  return {
+    state: {
+      ...current,
+      player,
+      enemies,
+      groundItems,
+      rng: drop.rng,
+      defeatedBossIds: appendDefeatedBoss(current.defeatedBossIds, dead),
+      pendingRewards: drop.pendingRewards,
+      rewardHistory: drop.rewardHistory,
+    },
+    events,
+  };
+}
+
 /**
  * 현재 층과 지정된 적 인덱스로 한 적만 처리한다. `state`는 층 지도·런 설정·현재 턴의
- * 기준이며, 연속 전이는 반환된 `state`를 `current`로 넘긴다. 입력 배열은 수정하지 않고
+ * 기준이며, 연속 전이는 반환된 `state`를 `current`로 넘긴다. external은 별도 시간 틱을 사용한다. 입력 배열은 수정하지 않고
  * 새 사건만 반환한다. 리스폰·보상 승격과 죽은 적 제거는 호출자의 후처리 책임이다.
  */
 export function runSingleEnemyTurn(
@@ -1189,59 +1238,28 @@ export function runSingleEnemyTurn(
   i: number,
   content: ContentPack,
   repeatWeighting: MajorRewardRepeatWeighting,
+  timing: 'classic' | 'external' = 'classic',
 ): { readonly state: EnemyTurnState; readonly events: readonly GameEvent[] } {
+  const start = timing === 'classic'
+    ? tickSingleEnemy(state, current, i, content, repeatWeighting, { kind: 'classic' })
+    : { state: current, events: [] };
   const floor = getCurrentFloorState(state);
-  let player = current.player;
-  const enemies = [...current.enemies];
-  const groundItems = [...current.groundItems];
-  let rng = current.rng;
-  let status = current.status;
-  let defeatedBossIds = current.defeatedBossIds;
-  let pendingRewards = current.pendingRewards;
-  let rewardHistory = current.rewardHistory;
-  let deathCause = current.deathCause;
-  const turnEvents: GameEvent[] = [];
+  let player = start.state.player;
+  const enemies = [...start.state.enemies];
+  const groundItems = [...start.state.groundItems];
+  let rng = start.state.rng;
+  let status = start.state.status;
+  let defeatedBossIds = start.state.defeatedBossIds;
+  let pendingRewards = start.state.pendingRewards;
+  let rewardHistory = start.state.rewardHistory;
+  let deathCause = start.state.deathCause;
+  const turnEvents: GameEvent[] = [...start.events];
   const finish = () => ({
     state: { player, enemies, groundItems, rng, status, defeatedBossIds, pendingRewards, rewardHistory, deathCause },
     events: turnEvents,
   });
   let enemy = enemies[i];
   if (!enemy || enemy.hp <= 0 || status !== 'playing') return finish();
-
-  const tick = tickEnemyTurn(enemy, content);
-  enemy = tick.actor;
-  turnEvents.push(...tick.events);
-  enemies[i] = enemy;
-  if (enemy.hp <= 0) {
-    turnEvents.push({
-      type: 'actor_died',
-      actorId: enemy.id,
-      actorName: enemy.name,
-      byActorId: 'status',
-    });
-    defeatedBossIds = appendDefeatedBoss(defeatedBossIds, enemy);
-    const dropRes = handleEnemyDefeated(
-      enemy,
-      player,
-      state.classId,
-      Boolean(state.reforgeEnabled),
-      content,
-      groundItems,
-      getEquipmentStage(floor),
-      rng,
-      pendingRewards,
-      rewardHistory,
-      repeatWeighting,
-      turnEvents,
-    );
-    rng = dropRes.rng;
-    pendingRewards = dropRes.pendingRewards;
-    rewardHistory = dropRes.rewardHistory;
-    player = applyEquipmentOnKill(player);
-    player = awardGold(player, enemy, turnEvents);
-    player = awardXp(player, enemy.xpValue ?? 10, turnEvents, content, state.classId);
-    return finish();
-  }
 
   if (isActorStunned(enemy, content)) {
     if (isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {

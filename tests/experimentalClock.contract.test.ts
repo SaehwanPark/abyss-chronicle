@@ -78,6 +78,93 @@ describe('실험용 독립 가상 시계', () => {
     }
   });
 
+  it('적 상태와 재생 및 쿨다운은 적의 행동 빈도와 무관하게 진행된다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, floors: [{ ...floor, enemies: [{
+      ...enemy, hp: 20, maxHp: 30, eliteTrait: 'regenerating' as const,
+      statuses: [{ statusId: 'burning', remainingTurns: 2 }], cooldowns: { example: 2 },
+    }] }] };
+    const initial = createExperimentalClock(game);
+    const slow = { ...initial, enemies: [{ id: 'a', phase: 'ready' as const, at: 5000 }] };
+    const fastResult = advance(initial, 1200);
+    const slowResult = advance(slow, 1200);
+    const fastEnemy = getCurrentFloorState(fastResult.game).enemies[0];
+    const slowEnemy = getCurrentFloorState(slowResult.game).enemies[0];
+    expect(fastEnemy?.hp).toBe(16);
+    expect(slowEnemy?.hp).toBe(16);
+    expect(fastEnemy?.statuses).toEqual([]);
+    expect(slowEnemy?.statuses).toEqual([]);
+    expect(fastEnemy?.cooldowns).toEqual({});
+    expect(slowEnemy?.cooldowns).toEqual({});
+    const paused = setExperimentalPaused(slow, true);
+    expect(advance(paused, 1200)).toEqual(paused);
+    let split: ReturnType<typeof createExperimentalClock> = slow;
+    for (let time = 17; time < 1200; time += 17) split = advance(split, time);
+    expect(advance(split, 1200)).toEqual(slowResult);
+  });
+
+  it('적 기절은 시간 틱으로 만료될 때까지 행동을 막는다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, floors: [{ ...floor, enemies: [{
+      ...enemy, statuses: [{ statusId: 'stunned', remainingTurns: 2 }],
+    }] }] };
+    const initial = createExperimentalClock(game);
+    const blocked = advance(initial, 800);
+    expect(blocked.game.player.hp).toBe(100);
+    expect(getCurrentFloorState(blocked.game).enemies[0]?.statuses[0]?.remainingTurns).toBe(1);
+    const resumed = advance(blocked, 1400);
+    expect(getCurrentFloorState(resumed.game).enemies[0]?.statuses).toEqual([]);
+    expect(resumed.game.player.hp).toBeLessThan(100);
+  });
+
+  it('적 상태 재적용은 해당 효과의 다음 틱을 다시 예약한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const weapon = { id: 'test-sword', defId: 'iron_sword', name: '검', kind: 'weapon' as const,
+      rarity: 'rare' as const, description: '', onHitStatusId: 'burning', onHitStatusDuration: 3, onHitStatusChance: 1 };
+    const game = { ...base, player: { ...base.player, equippedWeapon: weapon },
+      visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [{ ...enemy, hp: 100, maxHp: 100, defense: 0 }] }] };
+    const initial = { ...createExperimentalClock(game), enemies: [{ id: 'a', phase: 'ready' as const, at: 5000 }] };
+    const first = submitExperimentalMelee(initial, 'a', content);
+    if (!first.ok) throw new Error('공격이 필요합니다');
+    const applied = advance(first.state, 200);
+    expect(applied.enemyTimers[0]?.statusTicks).toEqual([{ id: 'burning', at: 800 }]);
+    const second = submitExperimentalMelee(advance(applied, 600), 'a', content);
+    if (!second.ok) throw new Error('두 번째 공격이 필요합니다');
+    const refreshed = advance(second.state, 800);
+    expect(refreshed.enemyTimers[0]?.statusTicks).toEqual([{ id: 'burning', at: 1400 }]);
+    expect(getCurrentFloorState(advance(refreshed, 1399).game).enemies[0]?.statuses[0]?.remainingTurns).toBe(3);
+    expect(getCurrentFloorState(advance(refreshed, 1400).game).enemies[0]?.statuses[0]?.remainingTurns).toBe(2);
+  });
+
+  it('같은 시각의 적 상태 사망은 예약 공격보다 우선하고 보상 선택에서 시간을 멈춘다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, floors: [{ ...floor, enemies: [{
+      ...enemy, id: 'boss', kind: 'abyss_warden', isBoss: true, hp: 1,
+      eliteTrait: undefined, statuses: [{ statusId: 'burning', remainingTurns: 1 }],
+    }] }] };
+    const initial = { ...createExperimentalClock(game), enemies: [{ id: 'boss', phase: 'impact' as const, at: 600 }] };
+    const result = advance(initial, 1000);
+    expect(result.timeMs).toBe(600);
+    expect(result.game.pendingBossReward?.bossId).toBe('boss');
+    expect(result.enemies).toEqual([]);
+    expect(result.enemyTimers).toEqual([]);
+    expect(result.game.eventLog.some((event) => event.type === 'attacked' && event.attackerId === 'boss')).toBe(false);
+    expect(advance(result, 1000)).toEqual(result);
+  });
+
   it('상태 재적용은 해당 시각부터 다음 피해를 다시 예약한다', () => {
     const base = arena();
     const floor = getCurrentFloorState(base);
