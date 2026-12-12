@@ -39,3 +39,17 @@ it('예약과 보상 정지를 보존하고 과거 기한·다른 모드·콘텐
   expect(decodeAdventure(raw, { ...content, version: 'other' })).toBeUndefined();
   expect(decodeAdventure(encodeAdventure({ ...initial, timeMs: 900 }, 0, 0), content)).toBeUndefined();
 });
+
+it('지원하는 전체 캠페인의 RNG와 직업을 보존하며 32비트 범위를 벗어난 RNG는 거부한다', () => {
+  for (const scenario of content.scenarios.values()) {
+    if (!scenario.adventure) continue;
+    for (const hero of content.classes.keys()) {
+      const game = createNewRun('abyss-0', content, undefined, scenario.id, hero);
+      const restored = decodeAdventure(encodeAdventure(createExperimentalClock(game), 0, 0), content);
+      expect(restored?.state.game.rng).toEqual(game.rng);
+      expect(restored?.state.game.classId).toBe(hero);
+    }
+  }
+  const game = { ...run, rng: { ...run.rng, state: -1 } };
+  expect(decodeAdventure(encodeAdventure(createExperimentalClock(game), 0, 0), content)).toBeUndefined();
+});

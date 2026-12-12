@@ -15,10 +15,11 @@ test('이동 중 저장을 첫 화면에서 정지 복원하고 기존 클래식
   await page.keyboard.press('p');
   await page.getByText('모험 저장', { exact: true }).click();
   await expect(page.getByText('모험 저장 완료')).toBeVisible();
+  await page.clock.resume();
   await page.getByText('시작 화면').click();
   await page.getByText('모험 이어하기').click();
   await expect(page.getByText('저장된 모험 · 일시 정지')).toBeVisible();
-  await page.clock.fastForward(3600000);
+  await page.clock.pauseAt(new Date('2026-01-01T01:01:00Z'));
   await expect(page.getByRole('img')).toHaveAccessibleName('지도 20, 8 · 북서쪽');
   await page.keyboard.press('p');
   await page.clock.fastForward(80);

@@ -73,6 +73,9 @@ export function decodeAdventure(raw: string, content: ContentPack) {
   const scenario = content.scenarios.get(game.scenarioId);
   const time = clock.timeMs;
   if (!scenario?.adventure || game.contentVersion !== content.version || game.status !== 'playing' ||
+    game.rng.seed !== game.seed || game.rng.state < 0 || game.rng.state > 0xffffffff ||
+    game.floors.some((floor, index) => floor.depth !== index + 1 || floor.enemies.some(enemy => !content.enemies.has(enemy.kind))) ||
+    game.maxFloorReached < game.currentFloor || game.maxFloorReached > game.totalFloors ||
     !content.classes.has(game.classId) || game.totalFloors !== scenario.totalFloors || game.floors.length !== game.totalFloors ||
     !game.visible[game.player.pos.y]?.[game.player.pos.x] || clock.resourceTickAt < time ||
     [...clock.statusTicks, ...clock.cooldownTicks].some(t => t.at < time) ||
