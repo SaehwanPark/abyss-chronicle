@@ -4,11 +4,11 @@
 
 ## 문제와 목표
 
-최초 공개 MVP는 3D 모험의 전체 루프를 확보했으나 클래식의 타일 공간 의미가 실시간 1인칭 플레이에 남아 있다. 사용자가 직접 플레이하며 제기한 핵심 문제는 공격 범위의 공간적 부정합과 숫자키 스킬 발동의 조작 마찰이다. 현재 소스에서 확인한 원인은 다음과 같다. 별도의 GUI 재현·정량 측정은 아직 수행하지 않았으므로 파생 위험은 가설로 구분한다.
+최초 공개 MVP는 3D 모험의 전체 루프를 확보했으나 클래식의 타일 공간 의미가 실시간 1인칭 플레이에 남아 있다. 사용자가 직접 플레이하며 제기한 핵심 문제는 공격 범위의 공간적 부정합과 숫자키 스킬 발동의 조작 마찰이다. v2.0.3 소스에서 확인한 원인은 다음과 같다. 별도의 GUI 재현·정량 측정은 아직 수행하지 않았으므로 파생 위험은 가설로 구분한다.
 
-- [target.ts](../../src/adventure/target.ts)는 기존 유효 대상 목록을 시선 좌우 45도 내에서 자동 선택한다. [experimentalClock.ts](../../src/application/experimentalClock.ts)의 근접 및 직접 원거리 의도는 targetId를 고정하고 클래식 공간 행동에 의존한다. 대각선의 실제 거리는 정면의 약 1.414배인데 타일 인접성은 이를 동일하게 취급할 수 있다.
-- [walk.ts](../../src/adventure/walk.ts)는 이미 확정된 두 타일 사이를 표현 계층에서 보간한다. 보이는 위치와 판정 위치가 이동 중 달라질 수 있다. 적은 기존 runSingleEnemyTurn에 의존하므로 공격 준비 중 이동으로 회피한다는 감각이 불충분할 위험이 있다.
-- [controller.ts](../../src/adventure/controller.ts) 및 [현 조작 안내](../../README.md)는 숫자키 직접 기술 선택/발동을 중심으로 한다. WASD와 숫자키의 손가락 경쟁, 지점 조준의 추가 입력은 실시간 공간 제어를 방해할 수 있다.
+- [target.ts](https://github.com/SaehwanPark/gulmasil/blob/d34d79b/src/adventure/target.ts)는 기존 유효 대상 목록을 시선 좌우 45도 내에서 자동 선택한다. [experimentalClock.ts](https://github.com/SaehwanPark/gulmasil/blob/d34d79b/src/application/experimentalClock.ts)의 근접 및 직접 원거리 의도는 targetId를 고정하고 클래식 공간 행동에 의존한다. 대각선의 실제 거리는 정면의 약 1.414배인데 타일 인접성은 이를 동일하게 취급할 수 있다.
+- [walk.ts](https://github.com/SaehwanPark/gulmasil/blob/d34d79b/src/adventure/walk.ts)는 이미 확정된 두 타일 사이를 표현 계층에서 보간한다. 보이는 위치와 판정 위치가 이동 중 달라질 수 있다. 적은 기존 runSingleEnemyTurn에 의존하므로 공격 준비 중 이동으로 회피한다는 감각이 불충분할 위험이 있다.
+- [controller.ts](https://github.com/SaehwanPark/gulmasil/blob/d34d79b/src/adventure/controller.ts) 및 [당시 조작 안내](https://github.com/SaehwanPark/gulmasil/blob/d34d79b/README.md#모험-조작)는 숫자키 직접 기술 선택/발동을 중심으로 한다. WASD와 숫자키의 손가락 경쟁, 지점 조준의 추가 입력은 실시간 공간 제어를 방해할 수 있다.
 
 목표는 클래식의 3D 표현이 아니라 동일 RPG 체계를 독립적인 실시간 1인칭 플레이 엔진으로 체험하는 것이다. 콘텐츠 확대보다 현재 전투·이동·조작의 신뢰성을 우선한다.
 

@@ -101,7 +101,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
           {[
             [key('KeyW') + key('KeyA') + key('KeyS') + key('KeyD'), '이동'], ['방향키', '시점 조절'],
             [key('KeyF'), '근접 공격'], [key('KeyT'), '활 사격'],
-            ['숫자', '기술'], ['Tab', '조준 중 지도'],
+            ['휠 / 우클릭', '기술 선택 / 사용'], ['숫자', '기술 단축키'], ['Tab', '조준 중 지도'],
             [key('KeyE'), '줍기 / 계단'], [key('KeyO'), '자동 탐색·줍기'],
             [key('KeyR'), '휴식'], [key('KeyP') + ' / Space', '정지'],
           ].map(([code, action]) => <div key={action}><dt>{code}</dt><dd>{action}</dd></div>)}
@@ -121,9 +121,12 @@ export default function Adventure({ launch }: { launch: Launch }) {
         <Warning {...hud}/>
         <p>{view.pendingSkillChoices.length > 0 && key('KeyI') + ' 기술 학습 가능 · '}{hud.note || (view.onStairs ? key('KeyE') + ' 계단 이용' : objective(view))}</p>
         {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>{key('KeyT')} 사격</button>}
-        {view.skills.map((skill, index) => <button className="quick" key={skill.id} disabled={!skill.usableNow}
+        {view.skills.map((skill, index) => <button className="quick" aria-current={hud.slot === index} key={skill.id} disabled={!skill.usableNow}
           onClick={() => driver.current?.command('Digit' + (index + 1))}>
-          {index + 1} {skill.name} · {skill.cooldownRemaining || (skill.manaCost ? 'MP ' + skill.manaCost : 'ST ' + skill.staminaCost)}
+          {hud.slot === index && '▶ '}{index + 1} {skill.name}
+          {skill.manaCost > 0 && ' · MP ' + skill.manaCost}
+          {skill.staminaCost > 0 && ' · ST ' + skill.staminaCost}
+          {!skill.usableNow && (skill.cooldownRemaining ? ' · 대기 ' + skill.cooldownRemaining + '틱' : ' · 자원 부족')}
         </button>)}
         {view.skills.length > 0 && <br/>}
         {controls.map(code => <button key={code} onClick={() => { canvas.current?.focus(); driver.current?.command(code); }}>

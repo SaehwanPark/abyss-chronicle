@@ -9,7 +9,7 @@ import { decideAuto, type AutoPlan } from '../application/clockAuto.ts';
 import { didPlayerTakeDamage, projectObservation } from '../application/session.ts';
 import type { Launch } from '../application/launch.ts';
 import {
-  advanceExperimentalClock, cancelClockIntent, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
+  advanceExperimentalClock, canBufferAttack, cancelClockIntent, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
   manageClock, type Management, type FieldAction, queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
 } from '../application/experimentalClock.ts';
 import { createSound, bearing } from './sound.ts';
@@ -38,6 +38,7 @@ export interface Hud {
   preview: Preview | undefined;
   tactical: boolean;
   aiming: boolean;
+  slot: number;
   facing: number;
   paused: boolean;
   note: string;
@@ -92,6 +93,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   scene.setFov(settings.fov);
   let mix: Mix = lab ? labMix(settings.reduced) : effectMix(settings);
   const primary = fixture ? 'KeyF' : hero === 'ranger' ? 'KeyT' : hero === 'pyromancer' ? 'Digit1' : 'KeyF';
+  let slot = 0;
   let selection: string | undefined;
   let cursor: Coord | undefined;
   let tactical = false;
@@ -125,7 +127,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       state.timeMs >= strike.impactAt && state.timeMs < strike.impactAt + 100);
     const hurt = !mix.off.includes('flash') && mix.level > 0.35 && !state.paused && view.status === 'playing'
       ? Math.max(0, (damageUntil - state.timeMs - 200) / 350) : 0;
-    publish({ view, saved, settings, flash, hurt, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, progress, timeMs: state.timeMs });
+    publish({ view, slot, saved, settings, flash, hurt, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, progress, timeMs: state.timeMs });
   }
   function refresh(redraw = true) {
     const old = view;
@@ -133,6 +135,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const previous = snapshot.timeMs;
     snapshot = observeExperimentalClock(state, pack);
     view = snapshot.observation;
+    if (!view.skills[slot]) slot = 0;
     strike = strikeAt(before, snapshot, strike, walks);
     walks = settings.reduced ? new Map() : trackWalks(old, view, walks, state.timeMs);
     if (view.visibleBoss && view.visibleBoss.id !== before.observation.visibleBoss?.id) sound.play('heavy', mix, 'stone');
@@ -220,7 +223,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (result.ok) {
       saved = false;
       state = result.state;
-      clearSelection();
+      if (intent.kind !== 'move') clearSelection();
       note = state.queued ? '한 행동 예약됨 · Esc 취소' : '';
       return refresh();
     } else note = result.reason === 'busy' ? '행동 중'
@@ -263,7 +266,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const oldTarget = target(primary)?.enemy.id;
     yaw += dx;
     pitch = Math.max(-1.25, Math.min(1.25, pitch + dy));
-    if (selection && !tactical) cursor = undefined;
+    if (selection && !tactical && (dx || dy)) cursor = undefined;
     if (selection || before !== heading(yaw) || oldTarget !== target(primary)?.enemy.id) show();
   }
   function selectTile(point: Coord) {
@@ -303,7 +306,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     }
     show();
   }
-  function command(code: string | number, dropId?: string) {
+  function command(code: string | number, dropId?: string, basic = false) {
     if (auto) {
       auto = undefined;
       note = '자동 행동 중단';
@@ -349,7 +352,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       note = '예약 취소';
       return refresh();
     }
-    if (selection && !code.startsWith('Digit')) return castingCommand(code);
+    if (selection && !code.startsWith('Digit') && (state.paused || tactical || !moves.has(code))) return castingCommand(code);
     if (state.paused && !code.startsWith('Digit')) return;
     if (!lab && (code === 'KeyO' || code === 'KeyR')) {
       if (state.pendingAction || state.queued || state.timeMs < state.playerReadyAt) {
@@ -361,11 +364,15 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       return nextAuto();
     }
     const skill = code.startsWith('Digit') ? view.skills[Number(code.slice(5)) - 1] : undefined;
-    if (selection && !skill?.aoe) clearSelection();
+    if (skill && !basic) slot = view.skills.indexOf(skill);
+    if (skill && !skill.usableNow) {
+      clearSelection();
+      note = skill.cooldownRemaining ? '재사용 대기 중' : '자원 부족';
+      return show();
+    }
+    if (selection && skill && !skill.aoe) clearSelection();
     if (skill && (skill.target === 'self' || skill.aoe)) {
-      held = '';
       if (skill.target === 'self' && skill.aoe?.shape !== 'visible_multi') return submit({ kind: 'self', skillId: skill.id });
-      walks = new Map([...walks].filter(([id]) => id !== view.player.id));
       selection = skill.id;
       tactical = state.paused;
       cursor = tactical ? view.player.pos : undefined;
@@ -403,7 +410,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (!moves.has(code) && !/^Digit[1-9]$/.test(code) && !['Tab', 'Enter', 'KeyI', 'KeyO', 'KeyR', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(code)) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (!selection && !state.paused && moves.has(code)) held = code;
+    if (!tactical && !state.paused && moves.has(code)) held = code;
     command(code);
   }, options);
   window.addEventListener('keyup', (event) => { if (held === inputCode(settings, event.code)) held = ''; }, options);
@@ -413,13 +420,32 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (document.pointerLockElement !== canvas && !state.paused) pause('마우스 잠금 해제');
   }, options);
   document.addEventListener('pointerlockerror', () => { note = '방향키로 시점을 조절하세요'; show(); }, options);
-  canvas.addEventListener('contextmenu', event => {
-    if (selection) { event.preventDefault(); command('Escape'); }
+  function canUseMouse() {
+    return !state.paused && !packOpen && !view.pendingBossReward && view.status === 'playing';
+  }
+  canvas.addEventListener('contextmenu', event => event.preventDefault(), options);
+  canvas.addEventListener('mousedown', event => {
+    if (event.button !== 2 || !canUseMouse() || tactical || !view.skills.length) return;
+    event.preventDefault();
+    command(selection ? 'Enter' : 'Digit' + (slot + 1));
   }, options);
-  canvas.addEventListener('click', () => {
-    if (selection && !tactical && !state.paused) return command('Enter');
-    if (state.paused || view.status !== 'playing' || view.pendingBossReward) return;
-    if (document.pointerLockElement === canvas) command(primary);
+  canvas.addEventListener('wheel', event => {
+    if (!canUseMouse() || tactical || event.ctrlKey || event.metaKey || !event.deltaY || !view.skills.length) return;
+    event.preventDefault();
+    const count = view.skills.length;
+    if (count === 1) return;
+    slot = (slot + Math.sign(event.deltaY) + count) % count;
+    // 조준만 해제한다. 엔진이 이미 접수한 시전과 예약은 바꾸지 않는다.
+    if (selection) {
+      clearSelection();
+      note = '조준 취소';
+    }
+    show();
+  }, { ...options, passive: false });
+  canvas.addEventListener('click', event => {
+    if (event.button !== 0 || !canUseMouse() || tactical) return;
+    if (selection) return command('Enter');
+    if (document.pointerLockElement === canvas) command(primary, undefined, true);
     else canvas.requestPointerLock?.()?.catch(() => { note = '방향키로 시점을 조절하세요'; show(); });
   }, options);
   document.addEventListener('mousemove', (event) => {
@@ -435,7 +461,8 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   function advance(elapsed: number) {
     const result = advanceExperimentalClock(state, state.timeMs + elapsed, pack);
     if (!result.ok) return pause('시계 정지');
-    const changed = result.state.game !== state.game || state.playerReadyAt > state.timeMs && result.state.timeMs >= state.playerReadyAt;
+    const changed = result.state.game !== state.game || state.playerReadyAt > state.timeMs && result.state.timeMs >= state.playerReadyAt ||
+      !canBufferAttack(state) && canBufferAttack(result.state);
     const before = view;
     const events = state.publicEvents.length;
     state = result.state;
@@ -450,7 +477,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       else if (!before.shop && view.shop) return pause('상점 발견');
       else nextAuto();
     }
-    if (held && state.timeMs >= state.playerReadyAt) command(held);
+    if (held && !tactical && state.timeMs >= state.playerReadyAt) command(held);
   }
   const timer = window.setInterval(() => {
     if (state.paused || view.pendingBossReward || view.status !== 'playing') return;
@@ -494,6 +521,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     state = ready.state;
     snapshot = observeExperimentalClock(state, pack);
     view = snapshot.observation;
+    if (!view.skills[slot]) slot = 0;
     walks = new Map();
     const choice = target(primary);
     if (!choice) return pause('대상 없음');

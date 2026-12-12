@@ -10,3 +10,32 @@ test('실제 포인터 잠금을 풀면 명시적으로 재개할 때까지 정�
   await page.evaluate(() => document.exitPointerLock());
   await expect(page.getByText('마우스 잠금 해제')).toBeVisible();
 });
+
+test('crypt-1728 이동 중 휠 선택, 우클릭 조준과 확정 후 기술 전환', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.goto('/?mode=adventure&hero=pyromancer');
+  await page.getByText('탐험 시작').waitFor();
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.keyboard.press('p');
+  await page.locator('canvas').click();
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS');
+  const current = page.locator('.quick[aria-current=true]');
+  await page.keyboard.down('w');
+  await page.mouse.wheel(0, 100);
+  await expect(current).toContainText('MP 6');
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up({ button: 'right' });
+  await expect(page.locator('.casting')).toBeVisible();
+  await page.clock.fastForward(200);
+  await page.keyboard.up('w');
+  await page.keyboard.press('r');
+  await expect(page.locator('.casting p')).toContainText('보이는 적 1명');
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up({ button: 'right' });
+  await expect(page.locator('footer')).toContainText('예약됨');
+  await page.mouse.wheel(0, -100);
+  await expect(current).toContainText('MP 4');
+  await page.clock.fastForward(400);
+  await expect(page.locator('aside')).toContainText('MP 13');
+  await expect(page.locator('.quick').nth(1)).toContainText('대기');
+});
