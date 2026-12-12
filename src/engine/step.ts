@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.8.10';
+export const ENGINE_VERSION = '1.8.11';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1861,58 +1861,56 @@ function maybeRespawnMinions(
   };
 }
 
+/** 층 이동이 바꿀 수 있는 권위 필드. 턴과 사건 로그는 호출자가 반영한다. */
+export interface FloorTransition {
+  readonly kind: 'floor_transition';
+  readonly changes: Pick<GameState, 'currentFloor' | 'maxFloorReached' | 'floors' | 'player' | 'visible'> &
+    Partial<Pick<GameState, 'citadelStages' | 'visitedNodeIds'>>;
+  readonly events: readonly GameEvent[];
+}
+
 function transitionFloor(
   state: GameState,
   targetFloorDepth: number,
   targetPos: Coord,
-): GameStepResult {
+): FloorTransition | GameRejection {
   const targetFloor = state.floors[targetFloorDepth - 1];
   if (!targetFloor) {
     return reject('no_stairs', '이동할 수 있는 층이 없습니다.');
   }
 
-  const nextTurn = state.turn + 1;
   const player: Actor = { ...state.player, pos: targetPos };
   const visible = computeFov(targetFloor.map, player.pos, player.fovRadius);
   const updatedTargetFloor: FloorState = {
     ...targetFloor,
     explored: mergeExplored(targetFloor.explored, visible),
   };
-
-  const floors = state.floors.map((f, idx) =>
-    idx === targetFloorDepth - 1 ? updatedTargetFloor : f,
+  const floors = state.floors.map((floor, idx) =>
+    idx === targetFloorDepth - 1 ? updatedTargetFloor : floor,
   );
-
-  const events: GameEvent[] = [
-    {
-      type: 'floor_changed',
-      fromFloor: state.currentFloor,
-      toFloor: targetFloorDepth,
-    },
-  ];
-
   return {
-    ok: true,
-    state: {
-      ...state,
-      turn: nextTurn,
+    kind: 'floor_transition',
+    changes: {
       currentFloor: targetFloorDepth,
       maxFloorReached: Math.max(state.maxFloorReached, targetFloorDepth),
       floors,
       player,
       visible,
-      eventLog: [...state.eventLog, ...events],
     },
-    events,
+    events: [{
+      type: 'floor_changed',
+      fromFloor: state.currentFloor,
+      toFloor: targetFloorDepth,
+    }],
   };
 }
 
 /**
  * 한 플레이어 명령을 적용한다. `kind: 'turn'`은 행동 효과만 반영된 부분 결과이며,
  * 턴·상태 틱·적 행동·시야·이벤트 로그는 아직 진행되지 않았다. 반환된 사건과 사망
- * 원인은 호출자가 후처리한다. 거부, 무턴 행동, 기존 층 이동·승리는 완료 결과다.
+ * 원인은 호출자가 후처리한다. 층 이동과 승리는 별도 결과이며 거부·무턴 행동은 완료 결과다.
  */
-export type PlayerActionResult = GameStepResult | {
+export type PlayerActionResult = GameStepResult | FloorTransition | { readonly kind: 'victory' } | {
   readonly kind: 'turn';
   readonly player: Actor;
   readonly floor: FloorState;
@@ -2300,18 +2298,7 @@ export function applyPlayerAction(
           `탈출을 위해 인장 ${reqSeals}개가 필요합니다 (현재 ${curSeals}개).`,
         );
       }
-      const nextTurn = state.turn + 1;
-      turnEvents.push({ type: 'victory_escaped', turn: nextTurn });
-      return {
-        ok: true,
-        state: {
-          ...state,
-          turn: nextTurn,
-          status: 'victory',
-          eventLog: [...state.eventLog, ...turnEvents],
-        },
-        events: turnEvents,
-      };
+      return { kind: 'victory' };
     }
     if (
       floor.map.stairsDownPos &&
@@ -2449,13 +2436,15 @@ export function applyPlayerAction(
       extendedState.floors.length,
       destPos,
     );
-    if (!transitioned.ok) return transitioned;
+    if ('ok' in transitioned) return transitioned;
     return {
       ...transitioned,
-      state: {
-        ...transitioned.state,
+      changes: {
+        ...transitioned.changes,
+        citadelStages: nextCitadelStages,
+        visitedNodeIds: nextVisited,
         maxFloorReached: Math.max(
-          transitioned.state.maxFloorReached,
+          transitioned.changes.maxFloorReached,
           nextVisited.length,
         ),
       },
@@ -3364,6 +3353,32 @@ export function stepGame(
 ): GameStepResult {
   const applied = applyPlayerAction(state, action, content, repeatWeighting);
   if ('ok' in applied) return applied;
+  if (applied.kind === 'victory') {
+    const nextTurn = state.turn + 1;
+    const events: GameEvent[] = [{ type: 'victory_escaped', turn: nextTurn }];
+    return {
+      ok: true,
+      state: {
+        ...state,
+        turn: nextTurn,
+        status: 'victory',
+        eventLog: [...state.eventLog, ...events],
+      },
+      events,
+    };
+  }
+  if (applied.kind === 'floor_transition') {
+    return {
+      ok: true,
+      state: {
+        ...state,
+        ...applied.changes,
+        turn: state.turn + 1,
+        eventLog: [...state.eventLog, ...applied.events],
+      },
+      events: applied.events,
+    };
+  }
   const { floor, rng, relicCollected, defeatedBossIds, rewardHistory,
     enhancedFinalChallenge, pendingRewards } = applied;
   const { enemies, groundItems, encounters, relicPos } = floor;
