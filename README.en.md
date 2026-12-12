@@ -25,7 +25,7 @@ The start screen defaults to 3D Adventure. Choose a mode, class, scenario and se
 
 During attacks, watch the visible target’s HP alongside windup and recovery progress. An arrow shows the direction of a visible attacker at the moment of impact. [Visual and audio comparison (Korean)](docs/audit/adventure-presence.md)
 
-[Adventure design](docs/v2/README.md) · [Release checks and limits](docs/audit/v2-release.md) · [Browser captures and performance](docs/audit/v2-gui.md) · [Policy results](docs/audit/v2-clock.md) (Korean)
+[Adventure design](docs/v2/README.md) · [Release checks and limits](docs/audit/v2-release.md) · [Browser captures and performance](docs/audit/v2-gui.md) · [Policy results](docs/audit/v2-clock.md) · [Continuous space checks](docs/audit/adventure-space.md) (Korean)
 
 To play offline, extract the web bundle and run `python3 -m http.server 8000 --bind 127.0.0.1` in the directory containing index.html. Open the [local site](http://127.0.0.1:8000/). Each site origin has its own browser storage.
 
@@ -42,7 +42,7 @@ npm run build      # Build static bundle (dist/)
 npm run test:e2e   # Run Playwright browser smoke tests
 npm run cli -- --seed abyss-0 --commands "e,e,wait"
 npm run experiment:clock -- --seed v2-clock-cli --move e --advance 1200  # Adventure movement and enemy clock
-npm run experiment:clock -- --seed v2-melee-13 --before 5000 --target f1-goblin-4 --advance 5200  # Adventure melee
+npm run experiment:clock -- --scenario deep_gauntlet --class pyromancer --seed crypt-1728 --advance 380 --trace '[{"at":0,"command":"steer","yaw":1.5707963267948966},{"at":80,"command":"steer","yaw":null},{"at":80,"command":"submit","intent":{"kind":"aim","attack":"skill","skillId":"firebolt","yaw":0}}]'
 npm run experiment:clock -- --seed v2-clock-cli --advance 400 --trace '[{"at":0,"command":"submit","intent":{"kind":"move","dir":"e"}},{"at":160,"command":"queue","intent":{"kind":"move","dir":"w"}}]'
 npm run experiment:clock -- --scenario crypt_relic --class warrior --seed v2-clock-cli --advance 1200
 npm run experiment:clock -- --scenario deep_gauntlet --seed travel-1 --advance 26000 --trace "$(cat tests/fixtures/clock-travel.json)"

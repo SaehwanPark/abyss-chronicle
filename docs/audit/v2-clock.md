@@ -4,13 +4,13 @@
 
 ## 재현
 
-엔진 1.30.0, 팩 1.1.4.2.3.1. 각 명령은 JSON Lines를 출력한다. 원시 결과는 저장소 밖에 둔다.
+이 기록은 엔진 1.30.0, 팩 1.1.4.2.3.1 기준이다. 현재 기본값은 [규칙 6](adventure-space.md)이므로 옛 비교에는 규칙을 명시한다. 각 명령은 JSON Lines를 출력한다. 원시 결과는 저장소 밖에 둔다.
 
 ```sh
 npm run --silent audit:clock -- --rules 1
 npm run --silent audit:clock -- --rules 2
-npm run --silent audit:clock -- --overlap --policy defensive --delay 450
-npm run --silent audit:clock -- --seed audit-2 --scenario deep_campaign --hero rogue --policy resource_conserving --delay 0 --trace
+npm run --silent audit:clock -- --rules 2 --overlap --policy defensive --delay 450
+npm run --silent audit:clock -- --rules 2 --seed audit-2 --scenario deep_campaign --hero rogue --policy resource_conserving --delay 0 --trace
 ```
 
 각 규칙에 audit-0, audit-1, audit-2 × 5직업 × 3시나리오 × 기존 4정책 × 4지연 = 720회. 단기 650회, 기본 3,200회 결정 상한, 같은 상태에서 연속 12회 거부·무입력 시 중단한다. 클래식 정책의 첫 선택만 공통 명령으로 변환하고 재관찰한다. 가방 만석 보상은 기존의 버리기·수령을 한 번의 교환으로 처리한다. 자동 탐색은 한 걸음씩 다시 검사한다. 지형·적·장비·경로 판단은 projectObservation의 플레이어 정보만 사용한다. AI는 카메라 조작 비용 없이 보이는 적의 위치와 명령을 바로 지정한다. 내부 이벤트의 합계와 종료 상태는 실행 후 진단 전용이다.
