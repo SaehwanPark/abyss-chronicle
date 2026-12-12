@@ -8,6 +8,7 @@ import {
   applyPlayerAction,
   createEnemyTurnState,
   getCurrentFloorState,
+  maybeRespawnMinions,
   runSingleEnemyTurn,
   settleEnemyConsequences,
   tickSingleEnemy,
@@ -45,6 +46,7 @@ export interface ExperimentalClockState {
   readonly paused: boolean;
   readonly playerReadyAt: number;
   readonly resourceTickAt: number;
+  readonly respawnTickAt: number | undefined;
   readonly statusTicks: readonly PlayerTimer[];
   readonly cooldownTicks: readonly PlayerTimer[];
   readonly pendingAction: PendingAction | undefined;
@@ -61,6 +63,7 @@ export function createExperimentalClock(game: GameState): ExperimentalClockState
     paused: false,
     playerReadyAt: 0,
     resourceTickAt: PLAYER_TICK_MS,
+    respawnTickAt: getCurrentFloorState(game).respawnEnabled ? PLAYER_TICK_MS : undefined,
     statusTicks: [...new Set(game.player.statuses.map((status) => status.statusId))]
       .map((id) => ({ id, at: PLAYER_TICK_MS })),
     cooldownTicks: Object.entries(game.player.cooldowns)
@@ -441,6 +444,22 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
   })));
 }
 
+/** 재출현은 행동 처리가 끝난 뒤 현재 가시성으로 판정한다. */
+function applyRespawnTick(state: ExperimentalClockState, content: ContentPack): ExperimentalClockState {
+  const result = maybeRespawnMinions(
+    getCurrentFloorState(state.game), state.game.player, state.game.visible,
+    state.game.scenarioId, content, state.game.rng, state.game.status,
+  );
+  const game = {
+    ...state.game,
+    rng: result.rng,
+    floors: state.game.floors.map((floor, index) => index === state.game.currentFloor - 1 ? result.floor : floor),
+  };
+  return syncEnemySchedules(syncEnemyTimers(state, {
+    ...state, game, respawnTickAt: state.timeMs + PLAYER_TICK_MS,
+  }));
+}
+
 /** 예고의 각 단위는 적의 일반 행동 일정과 독립적으로 진행한다. */
 function applyTelegraphTick(state: ExperimentalClockState, id: string, content: ContentPack): ExperimentalClockState {
   const after = applyEnemy(state, id, content);
@@ -456,7 +475,7 @@ function applyTelegraphTick(state: ExperimentalClockState, id: string, content: 
   };
 }
 
-/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 적 틱, 플레이어 효과, 예고, 적 효과, 적 준비와 ID 순이다. */
+/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 적 틱, 플레이어 효과, 예고, 적 효과, 적 준비, 재출현과 ID 순이다. */
 export function advanceExperimentalClock(
   initial: ExperimentalClockState,
   targetMs: number,
@@ -477,6 +496,7 @@ export function advanceExperimentalClock(
       ...(state.pendingAction ? [{ at: state.pendingAction.impactAt, priority: 2, id: '' }] : []),
       ...state.enemyTimers.flatMap((timer) => timer.telegraphAt === undefined ? [] : [{ at: timer.telegraphAt, priority: 3, id: timer.id }]),
       ...state.enemies.map((entry) => ({ at: entry.at, priority: entry.phase === 'impact' ? 4 : 5, id: entry.id })),
+      ...(state.respawnTickAt === undefined ? [] : [{ at: state.respawnTickAt, priority: 6, id: '' }]),
     ].sort((a, b) => a.at - b.at || a.priority - b.priority || a.id.localeCompare(b.id));
     const next = candidates[0];
     if (!next || next.at > targetMs) break;
@@ -489,6 +509,8 @@ export function advanceExperimentalClock(
       state = applyPlayerImpact(state, content);
     } else if (next.priority === 3) {
       state = applyTelegraphTick(state, next.id, content);
+    } else if (next.priority === 6) {
+      state = applyRespawnTick(state, content);
     } else {
       const schedule = state.enemies.find((entry) => entry.id === next.id);
       if (!schedule) continue;
