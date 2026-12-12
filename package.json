@@ -1,8 +1,8 @@
 {
   "name": "gulmasil",
-  "version": "1.31.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "굴마실 (Gulmasil) — 브라우저 네이티브 턴제 로그라이크 RPG",
+  "description": "굴마실 (Gulmasil) — 브라우저 턴제 클래식과 1인칭 실시간 모험 로그라이크 RPG",
   "type": "module",
   "scripts": {
     "dev": "vite",

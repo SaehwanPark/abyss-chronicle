@@ -6,11 +6,25 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 **Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
-**Status: v1.31.0 (Adventure map coverage, warnings and multi-shot confirmation).** After a dialog closes, keyboard focus returns to the game area; Tab and Shift+Tab stay within open dialogs. Equipment previews show the resulting stats, resources, and effects for the current character. Duplicate gear rewards display an ownership note when the same performance signature is already owned. Inventory and shop items are grouped into consumables and equipment, with the same item presentation used for boss rewards. In the three long campaigns, players can explicitly salvage gear, exchange a major reward for shards, and craft from fixed offers at optional Forges. The game also includes the verified 52-PNG DCSS 32×32 CC0 tileset, the default 12-floor `deep_campaign` and short scenarios, plus three independent campaigns (**Golden Abyss** `golden_abyss` 20F, **Forgotten Kingdom** `forgotten_kingdom` 14-node branching/merging graph, and **Seven Citadels** `seven_citadels` 17-node 4-of-7 seal conquest). It includes 5 classes, bow shoot (`T`), AoE targeting, major encounter rewards and unique gear effects, dungeon shops, run history, and headless CLI/MCP/playtest tooling.
+## Start playing v2.0.0
 
-**Experiment** — Append `?mode=adventure` to the game URL to enter the WebGL 2 crypt as a warrior on seed `travel-1`. At the root URL choose mode, class, scenario and seed. Adventure supports the default campaign and both short scenarios. The three long campaigns are Classic only. WASD moves, arrows look, E interacts, F attacks in melee, T shoots, digits use skills and P pauses. While [aiming](docs/v2/EXPERIENCE.md#casting), Tab toggles the tactical map, Enter confirms and Esc cancels. O explores and picks up items, R rests, and Esc stops. Threats or damage pause automatic actions. I opens inventory and skills. E opens a shop or encounter. Trade and manage skills while paused. Reserve one item or encounter action and resume with P. Adjust bindings, camera FOV, sensitivity, reduced motion, effects and volume in the pause menu. Save while paused or choosing a reward. Resume paused from the start screen, where Adventure records are grouped by ruleset. [Threat previews](docs/audit/v2-signals.md) · [Combat Feel Lab](docs/audit/v2-feel.md) · [Screenshot and checks](docs/v2/EXPERIENCE.md#crypt) · [v2 Adventure mode proposal (Korean)](docs/v2/README.md) — a first-person voxel real-time RPG sharing the existing Classic core. v2.0.0 is reserved for its first public MVP.
+Choose a mode, class, scenario and seed on the start screen. The mode stays fixed for the run. The game interface is in Korean.
 
-[Adventure policy and latency audit (Korean)](docs/audit/v2-clock.md) covers all 15 combinations and response delays.
+|Mode|Play and available scenarios|
+|---|---|
+|Classic (클래식)|Top-down turn-based play. Choose the 12-floor campaign, either short scenario or any of the three extended campaigns. Move with arrows, open the menu and saves with M, help with ? and grouped records with Shift+H.|
+|Adventure (모험)|First-person real-time play with WebGL 2. All five classes can play the 12-floor campaign and both short scenarios. The three extended campaigns remain exclusive to Classic. [Start a short warrior run](https://saehwanpark.github.io/gulmasil/?mode=adventure).|
+
+### Adventure controls
+
+- **P or Space** starts, pauses and resumes play. Enemies act independently. Pause to queue one action. Losing focus or pointer lock also pauses the game.
+- Move with WASD. Look with arrows or click the view to capture the mouse. F attacks, T shoots and digits use skills. While aiming, Tab opens the tactical map, Enter confirms and Esc cancels.
+- O explores and picks up items, R rests and Esc stops. Threats or damage interrupt automation. I opens inventory and skills. E interacts with items, stairs, shops and encounters.
+- Pause to save or adjust bindings, field of view, motion and volume. Saving is also available during reward selection. Resume paused or view Adventure records from the start screen. Classic saves and records stay separate.
+
+[Adventure design](docs/v2/README.md) · [Release checks and limits](docs/audit/v2-release.md) · [Browser captures and performance](docs/audit/v2-gui.md) · [Policy results](docs/audit/v2-clock.md) (Korean)
+
+To play offline, extract the web bundle and run `python3 -m http.server 8000 --bind 127.0.0.1` in the directory containing index.html. Open the [local site](http://127.0.0.1:8000/). Each site origin has its own browser storage.
 
 ## Build and Play
 
@@ -20,19 +34,21 @@ npm run dev        # Start browser dev server (Vite)
 npm run typecheck  # Run strict TypeScript check
 npm run quality    # Check type escapes and unsafe flows
 npm test           # Run Vitest contract tests
-npm run test:e2e   # Run Playwright browser smoke tests
+npx playwright install chromium
 npm run build      # Build static bundle (dist/)
+npm run test:e2e   # Run Playwright browser smoke tests
 npm run cli -- --seed abyss-0 --commands "e,e,wait"
-npm run experiment:clock -- --seed v2-clock-cli --move e --advance 1200  # Experimental movement and enemy clock
-npm run experiment:clock -- --seed v2-melee-13 --before 5000 --target f1-goblin-4 --advance 5200  # Experimental melee
+npm run experiment:clock -- --seed v2-clock-cli --move e --advance 1200  # Adventure movement and enemy clock
+npm run experiment:clock -- --seed v2-melee-13 --before 5000 --target f1-goblin-4 --advance 5200  # Adventure melee
 npm run experiment:clock -- --seed v2-clock-cli --advance 400 --trace '[{"at":0,"command":"submit","intent":{"kind":"move","dir":"e"}},{"at":160,"command":"queue","intent":{"kind":"move","dir":"w"}}]'
 npm run experiment:clock -- --scenario crypt_relic --class warrior --seed v2-clock-cli --advance 1200
 npm run experiment:clock -- --scenario deep_gauntlet --seed travel-1 --advance 26000 --trace "$(cat tests/fixtures/clock-travel.json)"
+npm run audit:clock -- --scenario deep_campaign --hero warrior --policy aggressive --seed audit-0 --delay 0
 npm run mcp        # Start stdio MCP server
 npm run playtest   # Run paired-seed policy balance simulation
 ```
 
-[Experimental MCP clock and saves](docs/v2/ENGINE.md#experimental-mcp) · Select `mode: "adventure"` in `new_run`.
+[Adventure MCP clock and saves](docs/v2/ENGINE.md#experimental-mcp) · Select `mode: "adventure"` in `new_run`.
 
 ## Vision
 
