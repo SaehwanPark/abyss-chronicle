@@ -7,7 +7,7 @@ import { direction, field, intent, ranged, travel } from './clockReplay.ts';
 import type { ExperimentalClockState } from './experimentalClock.ts';
 
 /** 저장 형식과 별도로 시간 규칙이 바뀔 때 올려 기록 순위와 복원 호환성을 구분한다. */
-export const adventureRules = 1;
+const rules = z.union([z.literal(1), z.literal(2)]);
 const at = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 60_000);
 const id = z.string().min(1);
 const ticks = z.array(z.strictObject({ id, at }));
@@ -36,7 +36,7 @@ const snapshot = z.strictObject({
   pendingAction: pending.optional(), lastMeleeOutcome: outcome.optional(), lastRangedOutcome: outcome.optional(),
 });
 const envelope = z.strictObject({
-  mode: z.literal('adventure'), schema: z.literal(1), rules: z.literal(adventureRules),
+  mode: z.literal('adventure'), schema: z.literal(1), rules,
   game: z.string(), clock: snapshot, yaw: z.number().finite(), pitch: z.number().min(-1.25).max(1.25),
 });
 
@@ -56,8 +56,8 @@ function validFloor(game: GameState, depth: number, time: number, clock: z.infer
 
 /** 저장 시점에서 정지한다. 입력 장치 상태·자동 행동·벽시계는 복원하지 않는다. */
 export function encodeAdventure(state: ExperimentalClockState, yaw: number, pitch: number) {
-  const { game, ...clock } = state;
-  return JSON.stringify({ mode: 'adventure', schema: 1, rules: adventureRules, game: serializeSave(game),
+  const { game, rules, ...clock } = state;
+  return JSON.stringify({ mode: 'adventure', schema: 1, rules, game: serializeSave(game),
     clock: { ...clock, paused: true }, yaw, pitch });
 }
 
@@ -69,8 +69,9 @@ export function decodeAdventure(raw: string, content: ContentPack) {
   const { clock, yaw, pitch } = parsed.data;
   const decoded = deserializeSave(parsed.data.game);
   if (!decoded.ok) return undefined;
-  // 적 정의 3→4는 실루엣만 추가했다. 검증된 이 조합에서만 이전 모험 저장을 이어 받는다.
-  const game = decoded.state.contentVersion === '1.1.3.2.2.1' && content.version === '1.1.4.2.2.1'
+  // 실루엣과 모험 2번 규칙만 추가한 팩이다. 구 저장은 1번 규칙과 기존 기한을 그대로 쓴다.
+  const legacy = parsed.data.rules === 1 && ['1.1.3.2.2.1', '1.1.4.2.2.1'].includes(decoded.state.contentVersion);
+  const game = legacy && content.version === '1.1.4.2.3.1'
     ? { ...decoded.state, contentVersion: content.version } : decoded.state;
   const scenario = content.scenarios.get(game.scenarioId);
   const time = clock.timeMs;
@@ -87,7 +88,7 @@ export function decodeAdventure(raw: string, content: ContentPack) {
     new Set(clock.frozen.map(f => f.depth)).size !== clock.frozen.length ||
     clock.frozen.some(f => f.depth === game.currentFloor || f.leftAt > time || !validFloor(game, f.depth, f.leftAt, f))) return undefined;
   const state: ExperimentalClockState = {
-    ...clock, game, pendingAction: clock.pendingAction, queued: clock.queued, respawnTickAt: clock.respawnTickAt,
+    ...clock, rules: parsed.data.rules, game, pendingAction: clock.pendingAction, queued: clock.queued, respawnTickAt: clock.respawnTickAt,
     lastMeleeOutcome: clock.lastMeleeOutcome, lastRangedOutcome: clock.lastRangedOutcome,
   };
   return { state, yaw, pitch };

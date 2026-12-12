@@ -72,6 +72,7 @@ type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
 export interface ExperimentalClockState {
+  readonly rules: 1 | 2;
   readonly frozen: readonly FrozenFloor[];
   readonly game: GameState;
   readonly publicEvents: readonly GameEvent[];
@@ -93,6 +94,7 @@ export interface ExperimentalClockState {
 export function createExperimentalClock(game: GameState): ExperimentalClockState {
   const initial: ExperimentalClockState = {
     game,
+    rules: 2,
     frozen: [],
     publicEvents: publicExperimentalEvents(game, game, game.eventLog),
     timeMs: 0,
@@ -720,9 +722,14 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
     eventLog: [...state.game.eventLog, ...result.events, ...settled.events],
   };
   const interrupted = game.status !== 'playing' || isActorStunned(game.player, content);
+  // 직접 공격 뒤에만 반격할 시간을 준다. 추격과 예고·상태 틱은 기존 일정을 지킨다.
+  const recovery = state.rules === 2 && result.events.some(e => e.type === 'attacked' && e.attackerId === id)
+    ? content.scenarios.get(game.scenarioId)?.adventureAttackRecoveryMs : undefined;
   return syncEnemySchedules(syncEnemyTimers(state, syncPlayerTimers(state, {
     ...state,
     game,
+    enemies: recovery === undefined ? state.enemies
+      : state.enemies.map(e => e.id === id ? { ...e, at: state.timeMs + recovery } : e),
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
       state.game, game, game.eventLog.slice(state.game.eventLog.length),
     )],

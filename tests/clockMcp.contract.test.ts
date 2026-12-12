@@ -48,6 +48,12 @@ it('모험 MCP는 진행 중인 이동을 정지 복원하고 CLI와 같은 시�
     expect(await call('end_run', { sessionId })).toMatchObject({ ended: true });
     expect(await call('export_replay', { sessionId })).toEqual({ reason: 'no_clock' });
 
+    const exposed = session.parse(await call('new_run', {
+      mode: 'adventure', seed: 'crypt-1728', scenarioId: 'deep_gauntlet', classId: 'pyromancer',
+    }));
+    expect(await call('advance_time', { sessionId: exposed.sessionId, targetMs: 20000 }))
+      .toMatchObject({ timeMs: 14600, observation: { status: 'defeat' } });
+
     const trace = readFileSync('tests/fixtures/clock-travel.json', 'utf8');
     const run = session.parse(await call('new_run', { mode: 'adventure', seed: 'travel-1', scenarioId: 'deep_gauntlet' }));
     const victory = await call('advance_time', { sessionId: run.sessionId, inputs: JSON.parse(trace), targetMs: 26000 });

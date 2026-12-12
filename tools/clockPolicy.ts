@@ -1,0 +1,147 @@
+import { z } from 'zod';
+import { createNewRun, formatDeathCause, offsetCoord, sameCoord, type GameAction } from '../src/engine/index.ts';
+import type { ContentPack } from '../src/content/schema.ts';
+import { projectObservation, type PlayerObservation } from '../src/application/session.ts';
+import { advanceExperimentalClock, createExperimentalClock, type ExperimentalClockState } from '../src/application/experimentalClock.ts';
+import { clockInput, replayClock } from '../src/application/clockReplay.ts';
+import { decideAuto, type AutoPlan } from '../src/application/clockAuto.ts';
+import { chooseActionForPolicy, type PolicyName } from './playtest.ts';
+
+type Input = z.infer<typeof clockInput>;
+export interface Trial {
+  scenario: string;
+  hero: string;
+  seed: string;
+  policy: PolicyName;
+  delay: number;
+  rules: 1 | 2;
+  overlap?: boolean;
+}
+
+/** 같은 정책의 첫 행동만 취한다. 무료 명령 뒤에도 새 관찰로 다시 판단한다. */
+interface Memory { plan: AutoPlan }
+
+function choose(obs: PlayerObservation, policy: PolicyName, memory: Memory) {
+  let action: GameAction | undefined;
+  const previous = memory.plan;
+  memory.plan = { mode: 'explore', steps: 0 };
+  chooseActionForPolicy(obs, policy, {
+    act(next) {
+      action ??= next;
+      return { ok: true };
+    },
+    autoExplore() {
+      const step = decideAuto(obs, previous);
+      if ('stop' in step) return { stepsTaken: 0 };
+      memory.plan = step.plan;
+      const { intent } = step;
+      action ??= intent.kind === 'field' ? intent.action : intent.kind === 'move'
+        ? { type: 'move', dir: intent.dir } : { type: 'pickup' };
+      return { stepsTaken: 1 };
+    },
+    rest() { action ??= { type: 'rest_turn' }; },
+  });
+  return action;
+}
+
+function commands(obs: PlayerObservation, policy: PolicyName, at: number, memory: Memory): Input[] {
+  if (obs.pendingBossReward) {
+    const drop = obs.player.inventory.length >= 12
+      ? obs.player.inventory.find(item => item.kind !== 'consumable') ?? obs.player.inventory[0] : undefined;
+    const choice = choose({ ...obs, unlimitedInventory: true }, policy, memory);
+    const index = choice?.type === 'claim_boss_reward'
+      ? obs.pendingBossReward.choices.findIndex(item => item.id === choice.itemId) : -1;
+    return [{ at, command: 'claim', index, dropId: drop?.id }];
+  }
+  const action = choose(obs, policy, memory);
+  if (!action) return [];
+  const submit = (intent: Extract<Input, { command: 'submit' }>['intent']): Input[] =>
+    [{ at, command: 'submit', intent }];
+  switch (action.type) {
+    case 'use_item': case 'drop_item': case 'equip_item': case 'rest_turn':
+      return submit({ kind: 'field', action });
+    case 'interact':
+      return action.choiceId ? submit({ kind: 'field', action: { type: 'interact', choiceId: action.choiceId } }) : [];
+    case 'buy_item': case 'sell_item': case 'learn_skill': case 'equip_skill':
+      return [{ at, command: 'pause' }, { at, command: 'manage', action }, { at, command: 'resume' }];
+    case 'pickup': case 'ascend': case 'descend': case 'use_exit':
+      return submit({ kind: action.type });
+    case 'move': {
+      const tile = offsetCoord(obs.player.pos, action.dir);
+      const enemy = obs.visibleEnemies.find(e => sameCoord(e.pos, tile));
+      return enemy ? submit({ kind: 'melee', targetId: enemy.id }) : submit({ kind: 'move', dir: action.dir });
+    }
+    case 'use_skill': case 'shoot': {
+      const target = action.target;
+      const enemy = target && obs.visibleEnemies.find(e => sameCoord(e.pos, target));
+      if (action.type === 'shoot') return enemy ? submit({ kind: 'shoot', targetId: enemy.id }) : [];
+      const skillId = action.skillId;
+      if (!target) return submit({ kind: 'self', skillId });
+      if (obs.skills.find(sk => sk.id === skillId)?.aoe) return submit({ kind: 'cast', skillId, target });
+      return enemy ? submit({ kind: 'skill', skillId, targetId: enemy.id }) : [];
+    }
+    default: return [];
+  }
+}
+
+/** 지연은 전투 중 입력 가능 시각부터 측정한다. 보상·관리·자동 탐색에는 부과하지 않는다. */
+export function simulateAdventure(trial: Trial, content: ContentPack, limit = 3000) {
+  const { seed, scenario, hero, policy, delay } = trial;
+  if (!content.scenarios.get(scenario)?.adventure || !content.classes.has(hero)) throw new Error('지원하지 않는 설정');
+  let state: ExperimentalClockState = { ...createExperimentalClock(createNewRun(seed, content, undefined, scenario, hero)), rules: trial.rules };
+  const memory: Memory = { plan: { mode: 'explore', steps: 0 } };
+  const inputs: Input[] = [];
+  let idle = 0;
+  let sawEnemy = false;
+  function advance(target: number) {
+    const result = advanceExperimentalClock(state, target, content);
+    if (!result.ok) throw new Error(result.reason);
+    state = result.state;
+  }
+  for (let i = 0; i < limit && state.game.status === 'playing'; i++) {
+    const previous = state.timeMs;
+    if (!state.game.pendingBossReward && state.playerReadyAt > state.timeMs) advance(state.playerReadyAt);
+    if (state.game.status !== 'playing') break;
+    let obs = projectObservation(state.game, content);
+    if (delay && obs.visibleEnemies.length && !obs.pendingBossReward) {
+      // 직전 결정 때 적이 보인 경우에만 준비·회복 동안 다음 입력을 생각할 수 있다.
+      const thinking = trial.overlap && sawEnemy ? state.timeMs - previous : 0;
+      advance(state.timeMs + Math.max(0, delay - thinking));
+      obs = projectObservation(state.game, content);
+      if (obs.status !== 'playing') break;
+    }
+    sawEnemy = obs.visibleEnemies.length > 0;
+    const batch = commands(obs, policy, state.timeMs, memory);
+    const result = replayClock(state, batch, content);
+    if (!batch.length || !result.ok) {
+      if (++idle === 12 || obs.pendingBossReward) break;
+      advance(state.timeMs + 200);
+      continue;
+    }
+    idle = 0;
+    state = result.state;
+    inputs.push(...batch);
+  }
+  const game = state.game;
+  const events = game.eventLog;
+  const count = (type: typeof events[number]['type']) => events.filter(e => e.type === type).length;
+  const damage = events.reduce((n, e) => e.type === 'attacked' && e.targetId === game.player.id ? n + e.damage : n, 0);
+  const attacks = inputs.flatMap(input => input.command === 'submit' ? [input.intent.kind] : []);
+  const warningHits = events.filter((e, index) => {
+    const next = events[index + 1];
+    return e.type === 'telegraph_executed' && next?.type === 'attacked' &&
+      next.attackerId === e.actorId && next.targetId === game.player.id;
+  }).length;
+  const dot = events.reduce((n, e) => e.type === 'status_ticked' && e.targetId === game.player.id ? n + e.damage : n, 0);
+  const metrics = {
+    warningHits, dot, idle,
+    ...trial, status: game.status, floor: game.currentFloor, ms: state.timeMs, actions: game.turn,
+    cause: game.deathCause ? formatDeathCause(game.deathCause) : '', damage,
+    hp: game.player.hp, mana: game.player.mana, stamina: game.player.stamina, level: game.player.level,
+    melee: attacks.filter(a => a === 'melee').length, shots: attacks.filter(a => a === 'shoot').length,
+    skills: count('skill_used'), potions: count('item_used'), rests: count('rested'), moves: attacks.filter(a => a === 'move').length,
+    rewards: count('boss_reward_claimed'), gear: count('item_equipped'), learned: count('skill_learned'),
+    warnings: count('telegraph_started'), executed: count('telegraph_executed'),
+  };
+  return { metrics, inputs, state };
+}
