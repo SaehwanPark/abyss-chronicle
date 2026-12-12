@@ -1,3 +1,4 @@
+import { relativeArrow } from './threats.ts';
 import { position, trackWalks, type Walks } from './walk.ts';
 import { trapDialogTab } from '../ui/dialogFocus.ts';
 import { defaults, effectMix, inputCode, keyName, loadOptions, storeOptions, type Options } from './options.ts';
@@ -144,9 +145,10 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const recent = view.recentEvents.slice(Math.max(0, view.recentEvents.length - count)).reverse();
     const received = recent.find(e => e.type === 'attacked' && e.targetId === view.player.id);
     if (received?.type === 'attacked') {
-      damage = `${received.attackerName} · −${received.damage} HP`;
       damageUntil = state.timeMs + 550;
       const source = view.visibleEnemies.find(enemy => enemy.id === received.attackerId);
+      const arrow = source ? relativeArrow(view.player.pos, source.pos, heading(yaw)) + ' ' : '';
+      damage = `${arrow}${received.attackerName} · −${received.damage} HP`;
       sound.play('heavy', mix, 'organic', source ? bearing(view.player.pos, source.pos, yaw) : 0);
     }
     const outcome = [snapshot.lastMeleeOutcome, snapshot.lastRangedOutcome].find(hit => hit && hit.timeMs > previous);
@@ -183,6 +185,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       }, ownSlot);
       note = (victory ? '' : result + ' · ') + game.turn + '회 · ' + (recorded ? '기록 저장됨' : '기록 저장 실패');
     }
+    sound.environment(view.biome, mix, !lab && !state.paused && !view.pendingBossReward && view.status === 'playing');
     if (redraw) scene.invalidate();
     show();
   }

@@ -14,7 +14,7 @@ function level(mix: Mix) {
 
 /** 한 번 만든 마찰음을 필터로 다듬는다. 엔진 난수열과 무관하다. */
 function room(context: AudioContext) {
-  const noise = context.createBuffer(1, Math.ceil(context.sampleRate * 0.4), context.sampleRate);
+  const noise = context.createBuffer(1, Math.ceil(context.sampleRate * 4), context.sampleRate);
   const data = noise.getChannelData(0);
   let seed = 17;
   for (let i = 0; i < data.length; i++) {
@@ -28,15 +28,26 @@ function room(context: AudioContext) {
   wet.gain.value = 0.16;
   bus.connect(context.destination);
   bus.connect(reflection).connect(wet).connect(context.destination);
-  return { context, noise, bus };
+  const air = context.createBufferSource();
+  air.buffer = noise;
+  air.loop = true;
+  const resonance = context.createBiquadFilter();
+  resonance.type = 'bandpass';
+  resonance.Q.value = 4;
+  const ambience = context.createGain();
+  ambience.gain.value = 0;
+  air.connect(resonance).connect(ambience).connect(bus);
+  air.start();
+  return { context, noise, bus, resonance, ambience };
 }
 
-/** 사용자 제스처 후에만 시작한다. 짧은 반사음은 공유하고 음원은 최대 8개로 제한한다. */
+/** 사용자 제스처 후에만 시작한다. 짧은 반사음은 공유하고 배경 1개와 효과음 7개로 제한한다. */
 export function createSound() {
   let space: ReturnType<typeof room> | undefined;
+  let previousGain = 0;
   const voices = new Set<AudioScheduledSourceNode>();
   function voice(hz: number, end: number, duration: number, gain: number, pan: number, type: OscillatorType | 'noise') {
-    if (!space || voices.size >= 8 || gain <= 0) return;
+    if (!space || voices.size >= 7 || gain <= 0) return;
     const { context, bus, noise } = space;
     const at = context.currentTime;
     const volume = context.createGain();
@@ -83,6 +94,17 @@ export function createSound() {
         void space.context.resume().catch(() => {});
         return true;
       } catch { return false; }
+    },
+    /** 공개 구역만 사용한다. 정지·종료 시 짧게 감쇠하고 재개 시 천천히 올린다. */
+    environment(biome: View['biome'], mix: Mix, active: boolean) {
+      if (!space) return;
+      const { context, resonance, ambience } = space;
+      const hz = { crypt: 164, fungal_cavern: 390, obsidian_sanctum: 94 }[biome];
+      const gain = active ? level(mix) * 0.095 : 0;
+      if (resonance.frequency.value !== hz) resonance.frequency.value = hz;
+      if (gain === previousGain) return;
+      previousGain = gain;
+      ambience.gain.setTargetAtTime(gain, context.currentTime, gain ? 0.35 : 0.012);
     },
     step(biome: View['biome'], mix: Mix) {
       if (voices.size > 4 || !level(mix)) return;

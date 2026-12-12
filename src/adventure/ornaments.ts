@@ -60,7 +60,7 @@ export function ornaments(box: Block, enemy: View['visibleEnemies'][number], tim
   }
 }
 
-/** 비인간형은 독립된 몸체를 그린다. 직업 장식과 보스는 공통 몸체를 이어서 그린다. */
+/** 비인간형은 독립된 몸체를 그린다. 직업 장식과 수호자는 공통 몸체를 이어서 그린다. */
 export function creature(box: Block, shape: View['visibleEnemies'][number]['silhouette']): boolean {
   const part = (x: number, y: number, z: number, w: number, h: number, d: number, tint: number, glow = false) =>
     box(x, y, z, w, h, d, tint, glow, true);
@@ -139,10 +139,45 @@ export function creature(box: Block, shape: View['visibleEnemies'][number]['silh
       part(-.18, .59, .26, .44, .65, .09, 0x748399);
       part(-.18, .59, .32, .13, .57, .045, 0xb8a16a);
       return false;
+    case 'queen':
+      // 갓 아래의 밝은 주름과 벌어진 균사 뿌리로 멀리서도 윤곽을 구별한다.
+      part(0, .94, 0, .32, .37, .31, 0x38254d);
+      part(0, .62, 0, .24, .48, .25, 0xa589b5);
+      part(0, .53, .13, .09, .25, .03, 0x79e6df, true);
+      for (const side of [-1, 1]) {
+        part(side * .2, 1.06, 0, .15, .08, .39, 0xcf81f3, true);
+        part(side * .19, .77, 0, .24, .11, .32, 0x8943bb);
+        part(side * .27, .64, 0, .105, .24, .11, 0xc5a8df);
+        part(side * .32, .49, .04, .14, .13, .15, 0x5fbfb1, true);
+        for (let i = 0; i < 4; i++) {
+          part(side * (.09 + i * .063), .39 - i * .105, 0, .21, .15, .34, 0x683687 + i * 0x0c0910);
+          part(side * (.09 + i * .063), .39 - i * .105, .18, .036, .06, .032, 0xd398ff, true);
+        }
+      }
+      eyes(.96, .16, 0x81ffec);
+      return true;
+    case 'overlord':
+      part(0, .7, -.19, .64, .98, .08, 0x6f192b);
+      part(0, 1.05, 0, .39, .41, .36, 0x363347);
+      part(0, 1.17, .19, .43, .06, .06, 0xc28046);
+      part(0, 1.03, .19, .055, .26, .065, 0x986547);
+      part(0, .65, 0, .44, .49, .32, 0x494157);
+      part(0, .68, .18, .095, .22, .06, 0xff772d, true);
+      for (const side of [-1, 1]) {
+        part(side * .27, 1.3, 0, .08, .15, .1, 0xffbb54, true);
+        part(side * .31, .86, 0, .21, .13, .34, 0xc57a39);
+        part(side * .32, .55, 0, .145, .32, .21, 0x692634);
+        part(side * .32, .45, .02, .17, .08, .23, 0xff8227, true);
+        part(side * .13, .22, 0, .18, .45, .24, 0x373349);
+        part(side * .13, .09, .035, .21, .18, .32, 0x794344);
+        for (let i = 0; i < 3; i++) {
+          part(side * (.1 + .032 * i), .56 + i * .107, .17, .15, .055, .05, 0xd99248);
+        }
+      }
+      eyes(1.075, .19, 0xff952f);
+      return true;
     case 'soldier':
     case 'guardian':
-    case 'overlord':
-    case 'queen':
     case undefined:
       return false;
   }

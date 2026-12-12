@@ -6,7 +6,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 **Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
-## Start playing v2.0.1
+## Start playing v2.0.2
 
 Choose a mode, class, scenario and seed on the start screen. The mode stays fixed for the run. The game interface is in Korean.
 
@@ -21,6 +21,8 @@ Choose a mode, class, scenario and seed on the start screen. The mode stays fixe
 - Move with WASD. Look with arrows or click the view to capture the mouse. F attacks, T shoots and digits use skills. While aiming, Tab opens the tactical map, Enter confirms and Esc cancels.
 - O explores and picks up items, R rests and Esc stops. Threats or damage interrupt automation. I opens inventory and skills. E interacts with items, stairs, shops and encounters.
 - Pause to save or adjust bindings, field of view, motion and volume. Saving is also available during reward selection. Resume paused or view Adventure records from the start screen. Classic saves and records stay separate.
+
+During attacks, watch the visible target’s HP alongside windup and recovery progress. An arrow shows the direction of a visible attacker at the moment of impact. [Visual and audio comparison (Korean)](docs/audit/adventure-presence.md)
 
 [Adventure design](docs/v2/README.md) · [Release checks and limits](docs/audit/v2-release.md) · [Browser captures and performance](docs/audit/v2-gui.md) · [Policy results](docs/audit/v2-clock.md) (Korean)
 

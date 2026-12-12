@@ -30,6 +30,10 @@ it.each([
   const hit = strikeAt(prepared, after, cue);
   if (!hit) throw new Error('공격 연출 누락');
   expect(hit.hits.map(enemy => enemy.id)).toEqual([victim]);
+  // 늦게 그린 충돌도 명중 시각의 보간 위치에서 시작한다.
+  const walks = new Map([[victim, { from: { x: 2, y: 3 }, to: { x: 3, y: 3 }, start: at - 300, duration: 600 }]]);
+  const moving = strikeAt(prepared, { ...after, timeMs: at + 55 }, cue, walks);
+  expect(moving?.hits[0]?.pos).toMatchObject({ x: 2.5, y: 3 });
   const full = { level: 1, off: [] };
   const contact = pose(hit, at, full);
   expect(pose(hit, at, { level: 1, off: ['recoil'] })).toMatchObject({ swing: contact.swing, kick: 0 });
@@ -72,24 +76,6 @@ it.each(['inferno_blast', 'arcane_barrier'])('%s 적이 없어도 준비와 성�
   expect(castLight(end, end.impactAt, full)).toMatchObject({ center: self ? center : target, charge: false });
   expect(castLight(end, end.impactAt, labMix(true))).toBeUndefined();
   expect(castLight(end, end.ready, full)).toBeUndefined();
-});
-
-it('보간 중 명중한 파편은 접촉 시점의 공개 위치에 남는다', () => {
-  const initial = createExperimentalClock(createNewRun('crypt-370', pack, undefined, 'deep_gauntlet', 'warrior'));
-  const ready = advanceExperimentalClock(initial, 2600, pack);
-  if (!ready.ok) throw new Error(ready.reason);
-  const before = observeExperimentalClock(ready.state, pack);
-  const targetId = before.meleeTargets[0];
-  if (!targetId) throw new Error('인접한 대상 필요');
-  const attack = submitClockIntent(ready.state, { kind: 'melee', targetId }, pack);
-  if (!attack.ok) throw new Error(attack.reason);
-  const prepared = observeExperimentalClock(attack.state, pack);
-  const result = advanceExperimentalClock(attack.state, 2855, pack);
-  if (!result.ok) throw new Error(result.reason);
-  const after = observeExperimentalClock(result.state, pack);
-  const walks = new Map([[targetId, { from: { x: 2, y: 3 }, to: { x: 3, y: 3 }, start: 2500, duration: 600 }]]);
-  const hit = strikeAt(prepared, after, strikeAt(before, prepared), walks);
-  expect(hit?.hits[0]?.pos).toMatchObject({ x: 2.5, y: 3 });
 });
 
 it.each([

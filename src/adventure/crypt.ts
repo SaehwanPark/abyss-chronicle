@@ -195,14 +195,14 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       const dx = enemy.pos.x - p.x, dy = enemy.pos.y - p.y;
       const lean = strike?.hits.some(hit => hit.id === enemy.id) ? flinch / Math.hypot(dx, dy) : 0;
       const walk = walks.get(enemy.id);
-      const pos = walk ? position(walk, now) : enemy.pos;
+      const pos = walk ? position(walk, now) : { ...enemy.pos, t: 1 };
       const x = pos.x + dx * lean, y = pos.y + dy * lean;
       const scale = enemy.isBoss ? 1.29 : enemy.eliteTrait ? 1.1 : 1;
       // 표식보다 낮게 두어 경고선이 끊기지 않게 한다.
       box(x, 0.003, y, 0.57 * scale, 0.004, 0.39 * scale, 0x382e3c);
       box(x, 0.006, y, 0.43 * scale, 0.004, 0.49 * scale, 0x382e3c);
       actor.scale.setScalar(scale);
-      const stride = walk ? Math.sin(position(walk, now).t * Math.PI) : 0;
+      const stride = pos.t < 1 ? Math.sin(pos.t * Math.PI) : 0;
       actor.position.set(x, 0.036 * stride, y);
       actor.rotation.set(-lean, Math.atan2(-dx, -dy), lean, 'YXZ');
       actor.updateMatrix();
