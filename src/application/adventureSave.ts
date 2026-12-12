@@ -69,7 +69,9 @@ export function decodeAdventure(raw: string, content: ContentPack) {
   const { clock, yaw, pitch } = parsed.data;
   const decoded = deserializeSave(parsed.data.game);
   if (!decoded.ok) return undefined;
-  const game = decoded.state;
+  // 적 정의 3→4는 실루엣만 추가했다. 검증된 이 조합에서만 이전 모험 저장을 이어 받는다.
+  const game = decoded.state.contentVersion === '1.1.3.2.2.1' && content.version === '1.1.4.2.2.1'
+    ? { ...decoded.state, contentVersion: content.version } : decoded.state;
   const scenario = content.scenarios.get(game.scenarioId);
   const time = clock.timeMs;
   if (!scenario?.adventure || game.contentVersion !== content.version || game.status !== 'playing' ||

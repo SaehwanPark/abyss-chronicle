@@ -1,7 +1,8 @@
-version: 3
+version: 4
 enemies:
   # 1구역: 잊힌 납골당 (1~4층)
   - id: goblin
+    silhouette: soldier
     name: 고블린
     maxHp: 10
     attack: 3
@@ -13,6 +14,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: goblin_archer
+    silhouette: archer
     name: 고블린 궁수
     maxHp: 9
     attack: 2
@@ -24,6 +26,7 @@ enemies:
     rangedDamage: 3
     role: ranged
   - id: skeleton
+    silhouette: soldier
     material: bone
     name: 해골 병사
     maxHp: 16
@@ -36,6 +39,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: shield_bearer
+    silhouette: shield
     material: metal
     name: 납골당 방패병
     maxHp: 20
@@ -48,6 +52,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: wraith
+    silhouette: spirit
     material: ethereal
     name: 망령
     maxHp: 14
@@ -63,6 +68,7 @@ enemies:
     telegraphDamage: 7
     telegraphRadius: 0
   - id: necromancer
+    silhouette: mage
     name: 강령술사
     maxHp: 18
     attack: 3
@@ -98,6 +104,7 @@ enemies:
 
   # 2구역: 포자 동굴 (5~8층)
   - id: spider
+    silhouette: spider
     name: 동굴 거미
     maxHp: 18
     attack: 6
@@ -111,6 +118,7 @@ enemies:
     inflictDuration: 2
     role: melee
   - id: poison_mushroom
+    silhouette: cap
     name: 독버섯 군체
     maxHp: 22
     attack: 4
@@ -127,6 +135,7 @@ enemies:
     telegraphDamage: 7
     telegraphRadius: 1
   - id: slime
+    silhouette: ooze
     material: slime
     name: 부식성 슬라임
     maxHp: 28
@@ -139,6 +148,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: cave_archer
+    silhouette: archer
     name: 포자 궁수
     maxHp: 19
     attack: 4
@@ -152,6 +162,7 @@ enemies:
     inflictDuration: 2
     role: ranged
   - id: spore_beast
+    silhouette: beast
     name: 포자 야수
     maxHp: 26
     attack: 8
@@ -191,6 +202,7 @@ enemies:
 
   # 3구역: 흑요석 성소 (9~12층)
   - id: orc
+    silhouette: soldier
     name: 오크 전사
     maxHp: 24
     attack: 8
@@ -202,6 +214,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: skeleton_mage
+    silhouette: mage
     material: bone
     name: 해골 마법사
     maxHp: 22
@@ -216,6 +229,7 @@ enemies:
     inflictDuration: 2
     role: ranged
   - id: cultist
+    silhouette: mage
     name: 이교도 사제
     maxHp: 26
     attack: 5
@@ -230,6 +244,7 @@ enemies:
     role: summoner
     summonEnemyId: skeleton
   - id: fire_elemental
+    silhouette: flame
     material: ethereal
     name: 화염 정령
     maxHp: 30
@@ -247,6 +262,7 @@ enemies:
     telegraphDamage: 10
     telegraphRadius: 1
   - id: obsidian_knight
+    silhouette: shield
     material: metal
     name: 흑요석 기사
     maxHp: 36
@@ -262,6 +278,7 @@ enemies:
     telegraphDamage: 12
     telegraphRadius: 0
   - id: abyss_fiend
+    silhouette: mage
     name: 심연 악마
     maxHp: 34
     attack: 10

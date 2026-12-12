@@ -14,6 +14,13 @@ import { Lab } from './Lab.tsx';
 import './adventure.css';
 
 const compass = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+function objective(view: Hud['view']) {
+  if (view.gateSealed) return '구역 보스를 쓰러뜨려 관문 열기';
+  if (view.currentFloor < view.totalFloors) return '아래층 계단 찾기';
+  if (view.relicRequired && !view.relicCollected) return view.relicName + ' 찾기';
+  return '탈출 계단 찾기';
+}
+
 function MapPanel({ view, facing }: Hud) {
   const { x, y } = view.player.pos;
   return <svg viewBox={`${x - 6} ${y - 6} 13 13`} role="img" aria-label={`지도 ${x}, ${y} · ${compass[facing]}쪽`}>
@@ -23,6 +30,7 @@ function MapPanel({ view, facing }: Hud) {
       return <rect key={i} x={i} y={j} width=".96" height=".96" fill={fill} opacity={view.visible[j]?.[i] ? 1 : 0.48}/>;
     }))}
     {view.encounters.map(({x, y}) => <rect key={x + ':' + y} x={x + .2} y={y + .2} width=".6" height=".6" fill="#cf8fff"/>)}
+    {view.visibleRelicPos && <text x={view.visibleRelicPos.x} y={view.visibleRelicPos.y + .9} fontSize="1" fill="#fff493">★</text>}
     {view.shop && <rect x={view.shop.x + .15} y={view.shop.y + .15} width=".7" height=".7" fill="#ffd36c"/>}
     {view.loot.map(({pos}, index) => <circle key={index} cx={pos.x + .5} cy={pos.y + .5} r=".21" fill="white"/>)}
     {dangerTiles(view).map(({x, y}) => <path key={x + ',' + y} d={`M${x} ${y}l1 1m-1 0l1 -1`} stroke="#ff5b45" strokeWidth=".21"/>)}
@@ -85,7 +93,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
         <p>{hud.note}</p>
         <p>{key('KeyW')}{key('KeyA')}{key('KeyS')}{key('KeyD')} 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>
           {key('KeyF')} 근접 · {key('KeyT')} 활 · 숫자 기술 · 조준 중 Tab 지도 · {key('KeyE')} 줍기 / 계단 · {key('KeyO')} 자동 탐색·줍기 · {key('KeyR')} 휴식 · {key('KeyP')} 또는 Space 정지</p>
-        <p>{view.scenarioName} · {view.totalFloors}층 · 시드 {view.seed}</p>
+        <p>{view.scenarioName} · {view.currentFloor}/{view.totalFloors}층 · 시드 {view.seed}<br/>{objective(view)}</p>
         {hud.timeMs > 0 && <div>{view.skills.map((skill, index) => skill.aoe &&
           <button key={skill.id} onClick={() => driver.current?.command('Digit' + (index + 1))}>{skill.name} 예약</button>)}</div>}
         <button onClick={() => driver.current?.command('KeyI')}>{key('KeyI')} 가방·기술</button>
@@ -93,7 +101,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
         {!hud.fixture && <button onClick={() => driver.current?.save()}>모험 저장</button>}
         <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　{(hud.timeMs === 0 || hud.saved) && <a href="?">시작 화면</a>}
       </section> : <footer>
-        <p>{view.pendingSkillChoices.length > 0 && key('KeyI') + ' 기술 학습 가능 · '}{hud.note || (view.onStairs ? key('KeyE') + ' 계단 이용' : view.relicCollected || !view.relicRequired ? '출구 찾기' : view.relicName + ' 찾기')}</p>
+        <p>{view.pendingSkillChoices.length > 0 && key('KeyI') + ' 기술 학습 가능 · '}{hud.note || (view.onStairs ? key('KeyE') + ' 계단 이용' : objective(view))}</p>
         {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>{key('KeyT')} 사격</button>}
         {view.skills.map((skill, index) => <button key={skill.id} disabled={!skill.usableNow}
           onClick={() => driver.current?.command('Digit' + (index + 1))}>
