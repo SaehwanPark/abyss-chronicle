@@ -3,7 +3,7 @@ import type {
   ScenarioDefinition,
   ScenarioNodeDefinition,
 } from '../content/schema.ts';
-import { tickEnemyEffects, tickEnemyTurn } from './enemyTurn.ts';
+import { regenerateFungalQueen, tickEnemyEffects, tickEnemyTurn } from './enemyTurn.ts';
 import { computeFov, getLineCoords, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.13.0';
+export const ENGINE_VERSION = '1.14.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1181,7 +1181,7 @@ export interface EnemyTurnState {
 /** 클래식 전체 틱 또는 명시된 시간 효과만 한 적에게 적용한다. */
 export type EnemyTickSelection =
   | { readonly kind: 'classic' }
-  | { readonly kind: 'timed'; readonly statusIds: ReadonlySet<string>; readonly cooldownIds: ReadonlySet<string>; readonly regenerate: boolean };
+  | { readonly kind: 'timed'; readonly statusIds: ReadonlySet<string>; readonly cooldownIds: ReadonlySet<string>; readonly regenerate: boolean; readonly queenRegenerate: boolean; readonly stunImmunity: boolean };
 
 /** 상태 피해 사망도 일반 적 턴과 같은 드롭·경험치 경로를 사용한다. */
 export function tickSingleEnemy(
@@ -1196,7 +1196,7 @@ export function tickSingleEnemy(
   if (!enemy || enemy.hp <= 0 || current.status !== 'playing') return { state: current, events: [] };
   const tick = selection.kind === 'classic'
     ? tickEnemyTurn(enemy, content)
-    : tickEnemyEffects(enemy, content, selection.statusIds, selection.cooldownIds, selection.regenerate);
+    : tickEnemyEffects(enemy, content, selection.statusIds, selection.cooldownIds, selection);
   const enemies = [...current.enemies];
   enemies[index] = tick.actor;
   const events = [...tick.events];
@@ -1267,7 +1267,7 @@ export function runSingleEnemyTurn(
       enemy = {
         ...enemy,
         statuses: enemy.statuses.filter((s) => s.statusId !== 'stunned'),
-        stunCooldown: Math.max(0, (enemy.stunCooldown ?? 0) - 1),
+        stunCooldown: timing === 'classic' ? Math.max(0, (enemy.stunCooldown ?? 0) - 1) : enemy.stunCooldown,
       };
       enemies[i] = enemy;
     } else {
@@ -1282,7 +1282,7 @@ export function runSingleEnemyTurn(
       });
       return finish();
     }
-  } else if (isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {
+  } else if (timing === 'classic' && isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {
     enemy = { ...enemy, stunCooldown: Math.max(0, (enemy.stunCooldown ?? 0) - 1) };
     enemies[i] = enemy;
   }
@@ -1324,15 +1324,9 @@ export function runSingleEnemyTurn(
     });
   }
 
-  // 균사의 여왕 Phase 2 제한적 재생 (화상/중독 상태가 아닐 때 턴당 +2 HP)
-  if (
-    enemy.kind === 'fungal_queen' &&
-    (enemy.bossPhase ?? 1) >= 2 &&
-    enemy.hp > 0 &&
-    enemy.hp < enemy.maxHp &&
-    !enemy.statuses.some((s) => s.statusId === 'burning' || s.statusId === 'poisoned')
-  ) {
-    enemy = { ...enemy, hp: Math.min(enemy.maxHp, enemy.hp + 2) };
+  // 클래식 재생은 행동 순서를 보존하고 실험 시계는 독립 틱에서 처리한다.
+  if (timing === 'classic') {
+    enemy = regenerateFungalQueen(enemy);
     enemies[i] = enemy;
   }
 
