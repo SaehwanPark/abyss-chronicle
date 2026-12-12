@@ -604,6 +604,7 @@ export function tickActorStatusesDetailed(
   actor: Actor,
   content: ContentPack,
   events: GameEvent[],
+  selectedStatusIds?: ReadonlySet<string>,
 ): ActorTickOutcome {
   if (actor.statuses.length === 0) return { actor };
 
@@ -612,6 +613,10 @@ export function tickActorStatusesDetailed(
   const remaining: ActiveStatus[] = [];
 
   for (const st of actor.statuses) {
+    if (selectedStatusIds && !selectedStatusIds.has(st.statusId)) {
+      remaining.push(st);
+      continue;
+    }
     const def = content.statuses.get(st.statusId);
     if (def && def.damagePerTurn > 0 && hp > 0) {
       const resist =
@@ -667,19 +672,27 @@ export function tickActorStatuses(
   return tickActorStatusesDetailed(actor, content, events).actor;
 }
 
-export function tickCooldownsAndResources(actor: Actor): Actor {
+/** 선택한 쿨다운만 한 단위 감소시킨다. */
+export function tickSelectedCooldowns(actor: Actor, skillIds: ReadonlySet<string>): Actor {
   const nextCooldowns: Record<string, number> = {};
   for (const [skillId, cd] of Object.entries(actor.cooldowns)) {
-    if (cd > 1) {
-      nextCooldowns[skillId] = cd - 1;
-    }
+    if (!skillIds.has(skillId)) nextCooldowns[skillId] = cd;
+    else if (cd > 1) nextCooldowns[skillId] = cd - 1;
   }
+  return { ...actor, cooldowns: nextCooldowns };
+}
+
+/** 자원 회복은 쿨다운·상태 틱과 독립적으로 호출할 수 있다. */
+export function regenerateTurnResources(actor: Actor): Actor {
   return {
     ...actor,
     stamina: Math.min(actor.maxStamina, actor.stamina + 1),
     mana: Math.min(actor.maxMana, actor.mana + 1),
-    cooldowns: nextCooldowns,
   };
+}
+
+export function tickCooldownsAndResources(actor: Actor): Actor {
+  return regenerateTurnResources(tickSelectedCooldowns(actor, new Set(Object.keys(actor.cooldowns))));
 }
 
 export function applyTerrainEffectDetailed(

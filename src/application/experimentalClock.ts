@@ -3,7 +3,7 @@ import { projectObservation } from './session.ts';
 import { publicExperimentalEvents } from './experimentalObservation.ts';
 import { computeFov, mergeExplored } from '../engine/fov.ts';
 import { directionBetween } from '../engine/pathfinding.ts';
-import { isActorStunned } from '../engine/tactics.ts';
+import { isActorStunned, regenerateTurnResources, tickActorStatusesDetailed, tickSelectedCooldowns } from '../engine/tactics.ts';
 import {
   applyPlayerAction,
   createEnemyTurnState,
@@ -20,6 +20,7 @@ const MOVE_IMPACT_MS = 100;
 const MOVE_RECOVERY_MS = 200;
 const MELEE_IMPACT_MS = 200;
 const MELEE_RECOVERY_MS = 400;
+const PLAYER_TICK_MS = 600;
 
 type EnemySchedule = {
   readonly id: string;
@@ -31,6 +32,7 @@ type PendingAction =
   | { readonly kind: 'melee'; readonly targetId: string; readonly impactAt: number };
 type MeleeOutcome = { readonly outcome: 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
 type MoveRejection = RejectionReason | 'unavailable' | 'busy' | 'blocked' | 'unsupported';
+type PlayerTimer = { readonly id: string; readonly at: number };
 type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
@@ -40,6 +42,9 @@ export interface ExperimentalClockState {
   readonly timeMs: number;
   readonly paused: boolean;
   readonly playerReadyAt: number;
+  readonly resourceTickAt: number;
+  readonly statusTicks: readonly PlayerTimer[];
+  readonly cooldownTicks: readonly PlayerTimer[];
   readonly pendingAction: PendingAction | undefined;
   readonly lastMeleeOutcome: MeleeOutcome | undefined;
   readonly enemies: readonly EnemySchedule[];
@@ -52,6 +57,12 @@ export function createExperimentalClock(game: GameState): ExperimentalClockState
     timeMs: 0,
     paused: false,
     playerReadyAt: 0,
+    resourceTickAt: PLAYER_TICK_MS,
+    statusTicks: [...new Set(game.player.statuses.map((status) => status.statusId))]
+      .map((id) => ({ id, at: PLAYER_TICK_MS })),
+    cooldownTicks: Object.entries(game.player.cooldowns)
+      .filter(([, value]) => value > 0)
+      .map(([id]) => ({ id, at: PLAYER_TICK_MS })),
     pendingAction: undefined,
     lastMeleeOutcome: undefined,
     enemies: getCurrentFloorState(game).enemies
@@ -94,6 +105,9 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
         maxHp: observation.player.maxHp,
         stamina: observation.player.stamina,
         mana: observation.player.mana,
+        cooldowns: observation.player.cooldowns,
+        statusTicks: state.statusTicks,
+        cooldownTicks: state.cooldownTicks,
         statuses: observation.player.statuses.map(({ statusId, remainingTurns }) => ({ statusId, remainingTurns })),
       },
       visibleEnemies: observation.visibleEnemies.map(({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss }) =>
@@ -105,9 +119,9 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
           })) }
         : null,
       recentEvents: state.publicEvents.slice(-14),
-      legalActions: state.paused || state.game.pendingBossReward || state.pendingAction || state.timeMs < state.playerReadyAt
-        ? []
-        : observation.legalActions.filter((entry) => entry.kind === 'move').map(({ action, kind }) => ({ action, kind })),
+      legalActions: canAct
+        ? observation.legalActions.filter((entry) => entry.kind === 'move').map(({ action, kind }) => ({ action, kind }))
+        : [],
     },
   };
 }
@@ -182,11 +196,73 @@ export function claimExperimentalReward(
   const result = applyPlayerAction(state.game, { type: 'claim_boss_reward', itemId: choice.id }, content);
   if (!('ok' in result)) return { ok: false, reason: 'unsupported' };
   if (!result.ok) return { ok: false, reason: result.reason };
-  return { ok: true, state: {
+  return { ok: true, state: syncPlayerTimers(state, {
     ...state,
     game: result.state,
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(state.game, result.state, result.events)],
-  } };
+  }) };
+}
+
+/** 적용·갱신된 플레이어 효과의 다음 틱을 적용 시각에서 시작한다. */
+function syncPlayerTimers(before: ExperimentalClockState, after: ExperimentalClockState): ExperimentalClockState {
+  const events = after.game.eventLog.slice(before.game.eventLog.length);
+  const refreshed = new Set<string>();
+  for (const event of events) {
+    if (event.type === 'status_applied' && event.targetId === after.game.player.id) refreshed.add(event.statusId);
+  }
+  const statusIds = new Set(after.game.player.statuses.map((status) => status.statusId));
+  const statusTicks = [...statusIds].map((id) => {
+    const existing = before.statusTicks.find((timer) => timer.id === id);
+    return existing && !refreshed.has(id) ? existing : { id, at: after.timeMs + PLAYER_TICK_MS };
+  });
+  const cooldownTicks = Object.entries(after.game.player.cooldowns)
+    .filter(([, value]) => value > 0)
+    .map(([id, value]) => {
+      const existing = before.cooldownTicks.find((timer) => timer.id === id);
+      const old = before.game.player.cooldowns[id] ?? 0;
+      return existing && value <= old ? existing : { id, at: after.timeMs + PLAYER_TICK_MS };
+    });
+  return { ...after, statusTicks, cooldownTicks };
+}
+
+/** 상태 피해와 만료를 먼저 처리해 같은 시각의 행동보다 사망이 우선한다. */
+function applyPlayerTick(state: ExperimentalClockState, content: ContentPack): ExperimentalClockState {
+  const dueStatuses = new Set(state.statusTicks.filter((timer) => timer.at === state.timeMs).map((timer) => timer.id));
+  const dueCooldowns = new Set(state.cooldownTicks.filter((timer) => timer.at === state.timeMs).map((timer) => timer.id));
+  const events: GameEvent[] = [];
+  const outcome = tickActorStatusesDetailed(state.game.player, content, events, dueStatuses);
+  const died = outcome.actor.hp <= 0;
+  let player = outcome.actor;
+  if (!died) {
+    player = tickSelectedCooldowns(player, dueCooldowns);
+    if (state.resourceTickAt === state.timeMs) player = regenerateTurnResources(player);
+  }
+  if (died) {
+    events.push({ type: 'actor_died', actorId: player.id, actorName: player.name, byActorId: 'status' });
+    events.push({ type: 'defeat_slain', turn: state.game.turn });
+  }
+  const game: GameState = {
+    ...state.game,
+    player,
+    status: died ? 'defeat' : state.game.status,
+    deathCause: died ? outcome.lethalCause ?? { kind: 'unknown' } : state.game.deathCause,
+    eventLog: [...state.game.eventLog, ...events],
+  };
+  const statusIds = new Set(player.statuses.map((status) => status.statusId));
+  return {
+    ...state,
+    game,
+    publicEvents: [...state.publicEvents, ...publicExperimentalEvents(state.game, game, events)],
+    resourceTickAt: state.resourceTickAt === state.timeMs ? state.timeMs + PLAYER_TICK_MS : state.resourceTickAt,
+    statusTicks: state.statusTicks.filter((timer) => statusIds.has(timer.id))
+      .map((timer) => dueStatuses.has(timer.id) ? { ...timer, at: state.timeMs + PLAYER_TICK_MS } : timer),
+    cooldownTicks: state.cooldownTicks.filter((timer) => (player.cooldowns[timer.id] ?? 0) > 0)
+      .map((timer) => dueCooldowns.has(timer.id) ? { ...timer, at: state.timeMs + PLAYER_TICK_MS } : timer),
+    pendingAction: died ? undefined : state.pendingAction,
+    lastMeleeOutcome: died && state.pendingAction?.kind === 'melee'
+      ? { outcome: 'interrupted', timeMs: state.timeMs }
+      : state.lastMeleeOutcome,
+  };
 }
 
 function syncEnemySchedules(state: ExperimentalClockState): ExperimentalClockState {
@@ -257,14 +333,14 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     const settled = settleEnemyConsequences(game, createEnemyTurnState(game));
     game = { ...settled.state, eventLog: [...game.eventLog, ...settled.events] };
   }
-  return syncEnemySchedules({
+  return syncEnemySchedules(syncPlayerTimers(state, {
     ...cleared,
     game,
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
       state.game, game, game.eventLog.slice(state.game.eventLog.length),
     )],
     lastMeleeOutcome: pending.kind === 'melee' ? { outcome: 'hit', timeMs: state.timeMs } : state.lastMeleeOutcome,
-  });
+  }));
 }
 
 function applyEnemy(state: ExperimentalClockState, id: string, content: ContentPack): ExperimentalClockState {
@@ -278,7 +354,7 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
     eventLog: [...state.game.eventLog, ...result.events, ...settled.events],
   };
   const interrupted = game.status !== 'playing' || isActorStunned(game.player, content);
-  return syncEnemySchedules({
+  return syncEnemySchedules(syncPlayerTimers(state, {
     ...state,
     game,
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
@@ -288,10 +364,10 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
     lastMeleeOutcome: interrupted && state.pendingAction?.kind === 'melee'
       ? { outcome: 'interrupted', timeMs: state.timeMs }
       : state.lastMeleeOutcome,
-  });
+  }));
 }
 
-/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 효과, 적 효과, 적 준비, ID 순이다. */
+/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 플레이어 효과, 적 효과, 적 준비, ID 순이다. */
 export function advanceExperimentalClock(
   initial: ExperimentalClockState,
   targetMs: number,
@@ -304,13 +380,18 @@ export function advanceExperimentalClock(
   let state = initial;
   while (state.game.status === 'playing' && !state.game.pendingBossReward) {
     const candidates = [
-      ...(state.pendingAction ? [{ at: state.pendingAction.impactAt, priority: 0, id: '' }] : []),
-      ...state.enemies.map((entry) => ({ at: entry.at, priority: entry.phase === 'impact' ? 1 : 2, id: entry.id })),
+      { at: state.resourceTickAt, priority: 0, id: '' },
+      ...state.statusTicks.map((timer) => ({ at: timer.at, priority: 0, id: '' })),
+      ...state.cooldownTicks.map((timer) => ({ at: timer.at, priority: 0, id: '' })),
+      ...(state.pendingAction ? [{ at: state.pendingAction.impactAt, priority: 1, id: '' }] : []),
+      ...state.enemies.map((entry) => ({ at: entry.at, priority: entry.phase === 'impact' ? 2 : 3, id: entry.id })),
     ].sort((a, b) => a.at - b.at || a.priority - b.priority || a.id.localeCompare(b.id));
     const next = candidates[0];
     if (!next || next.at > targetMs) break;
     state = { ...state, timeMs: next.at };
     if (next.priority === 0) {
+      state = applyPlayerTick(state, content);
+    } else if (next.priority === 1) {
       state = applyPlayerImpact(state, content);
     } else {
       const schedule = state.enemies.find((entry) => entry.id === next.id);
