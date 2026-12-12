@@ -1,0 +1,176 @@
+import {
+  advanceExperimentalClock, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
+  queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
+} from '../application/experimentalClock.ts';
+import { getBrowserContentPack } from '../content/browserPack.ts';
+import { createNewRun } from '../engine/step.ts';
+import { createCrypt, type View } from './crypt.ts';
+
+const headings = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
+const step = Math.PI / 4;
+const heading = (yaw: number) => (Math.round(yaw / step) % 8 + 8) % 8;
+const moves = new Map([['KeyW', 0], ['KeyD', 2], ['KeyS', 4], ['KeyA', 6]]);
+export interface Hud {
+  view: View;
+  facing: number;
+  paused: boolean;
+  note: string;
+  timeMs: number;
+}
+
+function interact(view: View): ClockIntent {
+  switch (view.onStairs) {
+    case 'up': return { kind: 'ascend' };
+    case 'down': return { kind: 'descend' };
+    case 'exit': return { kind: 'use_exit' };
+    default: return { kind: 'pickup' };
+  }
+}
+
+/** 벽시계의 정수 ms만 엔진에 전달한다. RAF는 확정된 좌표 사이의 그림만 보간한다. */
+export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) {
+  const pack = getBrowserContentPack();
+  const scene = createCrypt(canvas);
+  let state = setExperimentalPaused(createExperimentalClock(createNewRun('travel-1', pack, undefined, 'deep_gauntlet', 'warrior')), true);
+  let snapshot = observeExperimentalClock(state, pack);
+  let view = snapshot.observation;
+  let yaw = -step, pitch = -0.11;
+  let from = view.player.pos, movedAt = -200;
+  let held = '', note = '시계를 시작하려면 탐험을 선택하세요';
+  let last = performance.now();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const show = () => publish({ view, facing: heading(yaw), paused: state.paused, note, timeMs: state.timeMs });
+  function refresh() {
+    const old = view;
+    snapshot = observeExperimentalClock(state, pack);
+    view = snapshot.observation;
+    if (old.currentFloor !== view.currentFloor) {
+      from = view.player.pos;
+      held = '';
+      note = '층 이동 완료';
+    } else if (old.player.pos.x !== view.player.pos.x || old.player.pos.y !== view.player.pos.y) {
+      from = old.player.pos;
+      movedAt = state.timeMs;
+    }
+    if (view.pendingBossReward || view.status !== 'playing') {
+      held = '';
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+    }
+    scene.update(view);
+    show();
+  }
+  function pause(message = '일시 정지') {
+    held = '';
+    state = setExperimentalPaused(state, true);
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    note = message;
+    refresh();
+  }
+  function submit(intent: ClockIntent) {
+    let result = submitClockIntent(state, intent, pack);
+    if (!result.ok && result.reason === 'busy') result = queueClockIntent(state, intent, pack);
+    if (result.ok) {
+      state = result.state;
+      note = '';
+    } else note = result.reason === 'busy' ? '행동 중' : '지금은 할 수 없습니다';
+    show();
+  }
+  function look(dx: number, dy: number) {
+    const before = heading(yaw);
+    yaw += dx;
+    pitch = Math.max(-1.25, Math.min(1.25, pitch + dy));
+    if (before !== heading(yaw)) show();
+  }
+  function command(code: string | number) {
+    if (typeof code === 'number') {
+      const result = claimExperimentalReward(state, code, pack);
+      if (result.ok) {
+        state = result.state;
+        pause('보상 획득');
+      }
+      return;
+    }
+    if (view.pendingBossReward || view.status !== 'playing') return;
+    if (code === 'Space' || code === 'KeyP') {
+      if (!state.paused) return pause();
+      if (document.hidden) return;
+      last = performance.now();
+      state = setExperimentalPaused(state, false);
+      note = '';
+      canvas.focus();
+      refresh();
+      return;
+    }
+    if (state.paused) return;
+    const offset = moves.get(code);
+    if (offset !== undefined) {
+      const dir = headings[(heading(yaw) + offset) % 8];
+      if (dir) submit({ kind: 'move', dir });
+    } else if (code === 'Escape') pause();
+    else if (code === 'KeyE') submit(interact(view));
+    else if (code === 'KeyF') {
+      const targetId = snapshot.meleeTargets[0];
+      if (targetId) submit({ kind: 'melee', targetId });
+      else { note = '인접한 적 없음'; show(); }
+    } else if (code === 'ArrowLeft' || code === 'ArrowRight') look(code === 'ArrowLeft' ? -step : step, 0);
+    else if (code === 'ArrowDown' || code === 'ArrowUp') look(0, code === 'ArrowDown' ? -0.15 : 0.15);
+  }
+  const abort = new AbortController();
+  const options = { signal: abort.signal };
+  window.addEventListener('keydown', (event) => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.target instanceof HTMLButtonElement && event.code === 'Space') return;
+    if (!moves.has(event.code) && !['KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (!state.paused && moves.has(event.code)) held = event.code;
+    command(event.code);
+  }, options);
+  window.addEventListener('keyup', (event) => { if (held === event.code) held = ''; }, options);
+  window.addEventListener('blur', () => pause('포커스 이탈'), options);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause('비활성 탭'); }, options);
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== canvas && !state.paused) pause('마우스 잠금 해제');
+  }, options);
+  document.addEventListener('pointerlockerror', () => { note = '방향키로 시점을 조절하세요'; show(); }, options);
+  canvas.addEventListener('click', () => {
+    if (state.paused || view.status !== 'playing' || view.pendingBossReward) return;
+    if (document.pointerLockElement === canvas) command('KeyF');
+    else canvas.requestPointerLock?.()?.catch(() => { note = '방향키로 시점을 조절하세요'; show(); });
+  }, options);
+  document.addEventListener('mousemove', (event) => {
+    if (document.pointerLockElement === canvas && !state.paused) look(event.movementX * 0.003, -event.movementY * 0.003);
+  }, options);
+  const timer = window.setInterval(() => {
+    if (state.paused || view.pendingBossReward || view.status !== 'playing') return;
+    const elapsed = Math.floor(performance.now() - last);
+    if (elapsed > 500 || document.hidden) return pause('시간 지연 감지');
+    if (elapsed <= 0) return;
+    last += elapsed;
+    const result = advanceExperimentalClock(state, state.timeMs + elapsed, pack);
+    if (!result.ok) return pause('시계 정지');
+    const changed = result.state.game !== state.game || state.playerReadyAt > state.timeMs && result.state.timeMs >= state.playerReadyAt;
+    state = result.state;
+    if (changed) refresh();
+    else if (state.timeMs - snapshot.timeMs >= 100) {
+      snapshot = observeExperimentalClock(state, pack);
+      show();
+    }
+    if (held && state.timeMs >= state.playerReadyAt) command(held);
+  }, 20);
+  let frame = 0;
+  function draw() {
+    const t = reduced.matches ? 1 : Math.min(1, (state.timeMs - movedAt) / 120);
+    const p = view.player.pos;
+    scene.draw(from.x + (p.x - from.x) * t, from.y + (p.y - from.y) * t, yaw, pitch);
+    frame = requestAnimationFrame(draw);
+  }
+  refresh();
+  draw();
+  return { command, dispose() {
+    abort.abort();
+    clearInterval(timer);
+    cancelAnimationFrame(frame);
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    scene.dispose();
+  } };
+}

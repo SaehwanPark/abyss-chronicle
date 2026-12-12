@@ -1,6 +1,6 @@
 {
   "name": "gulmasil",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "private": true,
   "description": "굴마실 (Gulmasil) — 브라우저 네이티브 턴제 로그라이크 RPG",
   "type": "module",
@@ -23,6 +23,7 @@
     "pixi.js": "^8.10.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "three": "^0.187.0",
     "yaml": "^2.7.1",
     "zod": "^4.6.7"
   },
@@ -31,6 +32,7 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.7.0",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
