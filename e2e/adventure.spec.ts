@@ -3,13 +3,16 @@ import { clockTrace } from '../src/application/clockReplay.ts';
 import { expect, test } from '@playwright/test';
 
 test('모험 시계 정지 및 시점 기준 이동과 안전 정지', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.goto('/?mode=adventure');
   const map = page.getByRole('img');
   await expect(map).toHaveAccessibleName('지도 20, 8 · 북서쪽');
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.keyboard.press('w');
   await expect(page.locator('header')).toContainText('0.0 s');
   await page.getByText('탐험 시작').click();
   await page.getByText('W 전진').click();
+  await page.clock.fastForward(100);
   await expect(map).toHaveAccessibleName('지도 19, 7 · 북서쪽');
   await page.keyboard.press('ArrowRight');
   await expect(map).toHaveAccessibleName('지도 19, 7 · 북쪽');
@@ -17,8 +20,12 @@ test('모험 시계 정지 및 시점 기준 이동과 안전 정지', async ({ 
   await expect(page.getByText('포커스 이탈')).toBeVisible();
   await page.keyboard.press('w');
   await expect(map).toHaveAccessibleName('지도 19, 7 · 북쪽');
+  await page.clock.fastForward(400);
+  await expect(page.locator('header')).toContainText('0.1 s');
   await page.getByText('탐험 계속').click();
+  await page.clock.fastForward(200);
   await page.keyboard.press('w');
+  await page.clock.fastForward(100);
   await expect(map).toHaveAccessibleName('지도 19, 6 · 북쪽');
 });
 
