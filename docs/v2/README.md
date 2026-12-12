@@ -1,6 +1,6 @@
 # 굴마실 v2 — 모험 모드 확장 제안
 
-상태: 오너 승인 방향의 구현 계획 (2026-12-11). 현재 구현 완료 선언이 아니다. v1.8.5 및 main c70c1309a43a73704c2075b84bd2e1bf920bf72c 기준으로 작성했다. 이 문서군은 v2 모험 모드에 한해 기존 [프로젝트 제안서](../PROJECT_PROPOSAL.md)의 실시간 전투 제외 전제를 확장한다. 클래식 모드의 계약과 기존 [AGENTS.md](../../AGENTS.md), [코드 품질 규범](../engineering/CODE_QUALITY.md)은 유지한다.
+v2.0.0의 지원 범위는 [출시 판정](../audit/v2-release.md)과 [화면·성능 검증](../audit/v2-gui.md)에 정리했다. 아래 설계에는 이후 확장 목표도 포함한다. 이 문서군은 v2 모험 모드에 한해 기존 [프로젝트 제안서](../PROJECT_PROPOSAL.md)의 실시간 전투 제외 전제를 확장한다. 클래식 모드의 계약과 기존 [AGENTS.md](../../AGENTS.md), [코드 품질 규범](../engineering/CODE_QUALITY.md)은 유지한다.
 
 - [ENGINE.md](ENGINE.md): 공유 코어, 독립 액터 시간, 관찰, 저장 및 재현 계약.
 - [EXPERIENCE.md](EXPERIENCE.md): 조작, 타겟팅, 전투 감각, 등급 표현, UI 및 아트.

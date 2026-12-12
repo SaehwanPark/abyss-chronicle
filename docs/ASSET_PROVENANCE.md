@@ -34,7 +34,11 @@
 - 안정적인 애셋 ID, 저장소 경로, 원본 URL 및 리비전/해시, 원저작자, SPDX 라이선스(`CC0-1.0` 또는 `CC-BY-4.0` 권장), 저작자 표시 문구, 수정 여부.
 - NC/ND 조건이나 불명확한 라이선스, GPL 코드/독점 상용 게임 리소스는 포함하지 않습니다.
 
-## 모험 실험 장면
+## 정적 배포 고지
+
+[NOTICES.txt](../public/NOTICES.txt)에 프로젝트 MIT와 빌드에 포함된 의존성의 라이선스 원문을 모았다. Three.js와 DCSS 고지는 별도 파일이다. 의존성 변경 시 빌드한 dist/assets의 JS 소스맵에서 node_modules 항목을 조사하고 설치된 패키지 버전과 LICENSE를 대조한다.
+
+## 모험 장면
 
 `crypt-v1` ([생성 코드](../src/adventure/crypt.ts), v1.19.0, #142)은 외부 모델 대신 Gulmasil Authors의 자체 저작 절차적 상자 메시(MIT)로 석조·횃불·계단·액터를 구성한다. [시각 청사진](v2/concept-art/README.md)은 문서 참조로만 사용한다. [Three.js 0.187.0](https://github.com/mrdoob/three.js/tree/r187)은 [MIT](../public/THREE-LICENSE.txt) 라이브러리이며 모험 진입 시만 불러온다. 현재 엔진에 문 타일이 없어 통행할 수 없는 가짜 문을 표시하지 않는다.
 

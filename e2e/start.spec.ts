@@ -7,7 +7,7 @@ test('모드 선택 전에는 렌더러를 불러오지 않고 모험에 직업�
   });
   await page.goto('/');
   await page.getByLabel('시나리오').selectOption('golden_abyss');
-  await page.getByText('모험 · 실험판').click();
+  await page.getByText('모험', { exact: true }).click();
   await expect(page.getByLabel('시나리오')).toHaveValue('deep_campaign');
   await expect(page.locator('option:disabled')).toHaveCount(3);
   await page.getByLabel('시나리오').selectOption('crypt_relic');

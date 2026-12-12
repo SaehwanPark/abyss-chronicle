@@ -88,7 +88,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
         ? <Pack hud={hud} driver={driver.current}/> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><p>{hud.note}</p><a href={retry}>다시 탐험</a>　<a href="?">시작 화면</a></section>
       : hud.aiming && driver.current ? <Casting hud={hud} driver={driver.current}/>
       : hud.paused ? <section role="dialog" aria-modal="true" aria-label="탐험 정지">
-        <b>G U L M A S I L　 /　 모험 실험판</b>
+        <b>G U L M A S I L　 /　 모험</b>
         <h1>{biome}</h1>
         <Warning {...hud}/>
         <p>{hud.note}</p>

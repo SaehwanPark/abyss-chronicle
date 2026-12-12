@@ -23,7 +23,7 @@ export function Start({ content, invalid }: { content: ContentPack; invalid: boo
               setMode(key);
               if (key === 'adventure' && !selected?.adventure) setScenario('deep_campaign');
             }}/>
-            <b>{key === 'classic' ? '클래식' : '모험 · 실험판'}</b>
+            <b>{key === 'classic' ? '클래식' : '모험'}</b>
             <small>{key === 'classic' ? '턴제 · 위에서 보는 던전' : '실시간 · 1인칭 던전'}</small>
           </label>)}
         </div>
