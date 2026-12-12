@@ -6,6 +6,7 @@ import {
 } from './experimentalClock.ts';
 
 const intent = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.enum(['ascend', 'descend', 'pickup', 'use_exit']) }),
   z.strictObject({ kind: z.literal('move'), dir: z.enum(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']) }),
   z.strictObject({ kind: z.literal('melee'), targetId: z.string().min(1).max(256) }),
 ]);

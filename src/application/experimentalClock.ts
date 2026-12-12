@@ -29,10 +29,13 @@ type EnemySchedule = {
   readonly phase: 'ready' | 'impact';
   readonly at: number;
 };
+type Travel = 'ascend' | 'descend' | 'pickup' | 'use_exit';
 export type ClockIntent =
+  | { readonly kind: Travel }
   | { readonly kind: 'move'; readonly dir: Direction }
   | { readonly kind: 'melee'; readonly targetId: string };
 type PendingAction =
+  | { readonly kind: 'travel'; readonly action: Travel; readonly impactAt: number }
   | { readonly kind: 'move'; readonly dir: Direction; readonly impactAt: number }
   | { readonly kind: 'melee'; readonly targetId: string; readonly impactAt: number };
 type MeleeOutcome = { readonly outcome: 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
@@ -43,6 +46,7 @@ type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
 export interface ExperimentalClockState {
+  readonly frozen: readonly FrozenFloor[];
   readonly game: GameState;
   readonly publicEvents: readonly GameEvent[];
   readonly timeMs: number;
@@ -62,6 +66,7 @@ export interface ExperimentalClockState {
 export function createExperimentalClock(game: GameState): ExperimentalClockState {
   const initial: ExperimentalClockState = {
     game,
+    frozen: [],
     publicEvents: publicExperimentalEvents(game, game, game.eventLog),
     timeMs: 0,
     paused: false,
@@ -97,6 +102,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     paused: state.paused,
     playerReadyAt: state.playerReadyAt,
     queued: state.queued?.intent.kind,
+    pendingTravel: state.pendingAction?.kind === 'travel' ? state.pendingAction.action : undefined,
     pendingMove: state.pendingAction?.kind === 'move',
     decisionPending: Boolean(state.game.pendingBossReward),
     pendingMelee: state.pendingAction?.kind === 'melee',
@@ -109,6 +115,9 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
       status: observation.status,
       currentFloor: observation.currentFloor,
       totalFloors: observation.totalFloors,
+      visibleRelicPos: observation.visibleRelicPos,
+      relicCollected: observation.relicCollected,
+      onStairs: observation.onStairs,
       tiles: observation.tiles,
       visible: observation.visible,
       player: {
@@ -140,7 +149,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
         : null,
       recentEvents: state.publicEvents.slice(-14),
       legalActions: canAct
-        ? observation.legalActions.filter((entry) => entry.kind === 'move').map(({ action, kind }) => ({ action, kind }))
+        ? observation.legalActions.filter((entry) => ['move', 'ascend', 'descend', 'pickup', 'use_exit'].includes(entry.kind)).map(({ action, kind }) => ({ action, kind }))
         : [],
     },
   };
@@ -204,10 +213,17 @@ export function submitExperimentalMelee(
   };
 }
 
-export function submitClockIntent(state: ExperimentalClockState, intent: ClockIntent, content: ContentPack) {
-  return intent.kind === 'move'
-    ? submitExperimentalMove(state, intent.dir, content)
-    : submitExperimentalMelee(state, intent.targetId, content);
+export function submitClockIntent(
+  state: ExperimentalClockState, intent: ClockIntent, content: ContentPack,
+): ReturnType<typeof submitExperimentalMove> {
+  if (intent.kind === 'move') return submitExperimentalMove(state, intent.dir, content);
+  if (intent.kind === 'melee') return submitExperimentalMelee(state, intent.targetId, content);
+  if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
+  if (state.queued || state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
+  const preview = applyPlayerAction(state.game, { type: intent.kind }, content);
+  if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
+  return { ok: true, state: { ...state, playerReadyAt: state.timeMs + MOVE_IMPACT_MS + MOVE_RECOVERY_MS,
+    pendingAction: { kind: 'travel', action: intent.kind, impactAt: state.timeMs + MOVE_IMPACT_MS } } };
 }
 
 /** 정지 중에는 시간 제한 없이 다음 행동 한 건을 지정할 수 있다. */
@@ -392,15 +408,43 @@ function syncEnemySchedules(state: ExperimentalClockState): ExperimentalClockSta
   return { ...state, enemies: schedules };
 }
 
+type FrozenFloor = Pick<ExperimentalClockState, 'enemies' | 'enemyTimers' | 'respawnTickAt'> & {
+  readonly depth: number;
+  readonly leftAt: number;
+};
+
+/** 층 밖에서 보낸 시간을 기한에 더해 출발 순간 남은 지연만 보존한다. */
+function enterFloor(state: ExperimentalClockState, game: GameState): ExperimentalClockState {
+  const saved = state.frozen.find((floor) => floor.depth === game.currentFloor);
+  const frozen = [...state.frozen.filter((floor) => floor.depth !== game.currentFloor), {
+    depth: state.game.currentFloor, leftAt: state.timeMs, enemies: state.enemies,
+    enemyTimers: state.enemyTimers, respawnTickAt: state.respawnTickAt,
+  }];
+  const source = saved ?? createExperimentalClock(game);
+  const elapsed = state.timeMs - (saved?.leftAt ?? 0);
+  const shift = (at: number | undefined) => at === undefined ? undefined : at + elapsed;
+  const shiftTick = (tick: PlayerTimer) => ({ ...tick, at: tick.at + elapsed });
+  return {
+    ...state, game, frozen, queued: undefined,
+    respawnTickAt: shift(source.respawnTickAt),
+    enemies: source.enemies.map((entry) => ({ ...entry, at: entry.at + elapsed })),
+    enemyTimers: source.enemyTimers.map((timer) => ({
+      id: timer.id, regenAt: shift(timer.regenAt), telegraphAt: shift(timer.telegraphAt),
+      queenRegenAt: shift(timer.queenRegenAt), stunImmunityAt: shift(timer.stunImmunityAt),
+      statusTicks: timer.statusTicks.map(shiftTick), cooldownTicks: timer.cooldownTicks.map(shiftTick),
+    })),
+  };
+}
+
 function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack): ExperimentalClockState {
   const pending = state.pendingAction;
   if (!pending) return state;
   const cleared: ExperimentalClockState = { ...state, pendingAction: undefined };
-  let dir: Direction;
+  let dir: Direction | undefined;
   if (pending.kind === 'move') {
     if (occupied(state.game, pending.dir)) return cleared;
     dir = pending.dir;
-  } else {
+  } else if (pending.kind === 'melee') {
     const target = projectObservation(state.game, content).visibleEnemies.find((enemy) => enemy.id === pending.targetId);
     const targetDir = target ? directionBetween(state.game.player.pos, target.pos) : null;
     const interrupted = isActorStunned(state.game.player, content);
@@ -413,8 +457,18 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     }
     dir = targetDir;
   }
-  const result = applyPlayerAction(state.game, { type: 'move', dir }, content);
-  if ('ok' in result || result.kind !== 'turn') {
+  const result = pending.kind === 'travel'
+    ? applyPlayerAction(state.game, { type: pending.action }, content)
+    : dir && applyPlayerAction(state.game, { type: 'move', dir }, content);
+  if (result && !('ok' in result) && (result.kind === 'floor_transition' || result.kind === 'victory')) {
+    const turn = state.game.turn + 1;
+    const events: readonly GameEvent[] = result.kind === 'victory' ? [{ type: 'victory_escaped', turn }] : result.events;
+    const game: GameState = { ...state.game, turn, eventLog: [...state.game.eventLog, ...events],
+      ...(result.kind === 'victory' ? { status: 'victory' } : result.changes) };
+    const next = result.kind === 'victory' ? { ...cleared, game, queued: undefined } : enterFloor(cleared, game);
+    return { ...next, publicEvents: [...state.publicEvents, ...publicExperimentalEvents(state.game, game, events)] };
+  }
+  if (!result || 'ok' in result || result.kind !== 'turn') {
     return pending.kind === 'melee'
       ? { ...cleared, game: { ...state.game, turn: state.game.turn + 1 }, lastMeleeOutcome: { outcome: 'miss', timeMs: state.timeMs } }
       : cleared;
