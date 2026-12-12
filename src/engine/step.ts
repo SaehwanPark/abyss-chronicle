@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.24.0';
+export const ENGINE_VERSION = '1.25.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -161,6 +161,7 @@ function isBossActor(actor: Actor): boolean {
 
 function handleEnemyDefeated(
   dead: Actor,
+  bossOrdinal: number,
   player: Actor,
   classId: string,
   reforgeEnabled: boolean,
@@ -191,7 +192,8 @@ function handleEnemyDefeated(
       progressionStage: equipmentStage,
       count: 3,
       classId,
-      idPrefix: `boss-reward-${dead.id}`,
+      // 보상과 장비 비교에 공개되는 ID에 시야 밖에서 사망한 보스의 식별자를 넣지 않는다.
+      idPrefix: `boss-loot-${bossOrdinal}`,
       player,
       rewardHistory,
       source: 'boss',
@@ -296,6 +298,7 @@ function resolvePlayerEnemyKill(ctx: {
   const defeatedBossIds = appendDefeatedBoss(ctx.defeatedBossIds, dead);
   const dropRes = handleEnemyDefeated(
     dead,
+    defeatedBossIds.length,
     ctx.player,
     ctx.classId,
     ctx.reforgeEnabled,
@@ -1205,7 +1208,7 @@ export function tickSingleEnemy(
   events.push({ type: 'actor_died', actorId: dead.id, actorName: dead.name, byActorId: 'status' });
   const groundItems = [...current.groundItems];
   const drop = handleEnemyDefeated(
-    dead, current.player, state.classId, Boolean(state.reforgeEnabled), content,
+    dead, current.defeatedBossIds.length + 1, current.player, state.classId, Boolean(state.reforgeEnabled), content,
     groundItems, getEquipmentStage(getCurrentFloorState(state)), current.rng,
     current.pendingRewards, current.rewardHistory, repeatWeighting, events,
   );
@@ -1652,6 +1655,7 @@ export function runSingleEnemyTurn(
       defeatedBossIds = appendDefeatedBoss(defeatedBossIds, movedEnemy);
       const dropRes = handleEnemyDefeated(
         movedEnemy,
+        defeatedBossIds.length,
         player,
         state.classId,
         Boolean(state.reforgeEnabled),

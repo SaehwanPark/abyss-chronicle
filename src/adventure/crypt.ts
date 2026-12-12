@@ -111,6 +111,21 @@ export function createCrypt(canvas: HTMLCanvasElement) {
           tile === 'poison_cloud' ? 0xa0d668 : 0xf46138, true);
       }
     }));
+    for (const { pos: { x, y }, kind } of view.loot) {
+      box(x, 0.12, y, 0.22, 0.2, 0.22, kind === 'consumable' ? 0xd24662 : 0x5788bb);
+      box(x, 0.24, y, 0.12, 0.06, 0.12, 0xffda77, true);
+    }
+    for (const { x, y } of view.encounters) {
+      box(x, 0.22, y, 0.45, 0.44, 0.45, 0x696272);
+      box(x, 0.5, y, 0.56, 0.12, 0.56, 0x998799);
+      box(x, 0.72, y, 0.15, 0.23, 0.15, 0xc687ff, true);
+    }
+    if (view.shop) {
+      const { x, y } = view.shop;
+      box(x, 0.26, y, 0.72, 0.52, 0.48, 0x804828);
+      for (const d of [-0.3, 0.3]) box(x + d, 0.86, y, 0.06, 0.72, 0.06, 0x5b361e);
+      for (let n = -2; n <= 2; n++) box(x + n * 0.18, 1.21, y, 0.18, 0.16, 0.74, n % 2 ? 0xffd671 : 0xcd5332, true);
+    }
     for (const tile of area?.tiles ?? []) {
       const main = tile.x === area?.center?.x && tile.y === area.center.y;
       const tint = main ? 0xfff5b0 : 0xffad29;

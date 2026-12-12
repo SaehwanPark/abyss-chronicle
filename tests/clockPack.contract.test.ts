@@ -1,0 +1,93 @@
+import { expect, it } from 'vitest';
+import { clockTrace, replayClock } from '../src/application/clockReplay.ts';
+import { createExperimentalClock, observeExperimentalClock } from '../src/application/experimentalClock.ts';
+import { getNodeContentPack } from '../src/content/nodePack.ts';
+import { createNewRun, getCurrentFloorState } from '../src/engine/step.ts';
+
+const content = getNodeContentPack();
+const base = createNewRun('travel-1', content, undefined, 'deep_gauntlet');
+const floor = getCurrentFloorState(base);
+const potion = base.player.inventory[0];
+const weapon = base.player.equippedWeapon;
+const enemy = floor.enemies[0];
+if (!potion || !weapon || !enemy) throw new Error('초기 장비와 적이 필요합니다');
+const item = { ...weapon, id: 'offer' };
+const shop = { id: 'shop', name: '상점', pos: base.player.pos, stock: [{ item, price: 5, sold: false }] };
+const player = { ...base.player, hp: 1, gold: 5, pendingSkillChoices: [{ level: 2, choices: ['whirlwind'] }] };
+const game = { ...base, player, floors: [{ ...floor, shop, enemies: [] }] };
+
+function play(inputs: unknown) {
+  const result = replayClock(createExperimentalClock(game), clockTrace.parse(inputs), content);
+  if (!result.ok) throw new Error(result.reason);
+  return result.state;
+}
+
+it('물약은 100ms에 한 번만 소모하고 400ms까지 회복한다', () => {
+  const input = { at: 0, command: 'submit', intent: { kind: 'field', action: { type: 'use_item', itemId: potion.id } } };
+  const before = play([input, { at: 99, command: 'advance' }]);
+  expect(before.game.player.inventory).toEqual([potion]);
+  const after = play([input, { at: 100, command: 'advance' }]);
+  expect(after.game.player.inventory).toEqual([]);
+  expect(after.game.player.hp).toBeGreaterThan(1);
+  expect(after.playerReadyAt).toBe(400);
+  expect(after.game.turn).toBe(1);
+});
+
+const paused = { at: 0, command: 'pause' };
+const buy = { at: 0, command: 'manage', action: { type: 'buy_item', itemId: item.id } };
+it('정지 중 구매·기술 학습과 슬롯 이동에는 시간이 들지 않고 재개 후 장착한다', () => {
+  const inputs = [
+    paused, buy,
+    { at: 0, command: 'manage', action: { type: 'learn_skill', skillId: 'whirlwind' } },
+    { at: 0, command: 'manage', action: { type: 'equip_skill', skillId: 'whirlwind', slotIndex: 0 } },
+    { at: 0, command: 'queue', intent: { kind: 'field', action: { type: 'equip_item', itemId: item.id } } },
+  ];
+  const state = play(inputs);
+  const view = observeExperimentalClock(state, content).observation;
+  expect(view.turn).toBe(0);
+  expect(view.gold).toBe(0);
+  expect(view.skills[0]?.id).toBe('whirlwind');
+  expect(view.equipmentPreviews.some(entry => entry.itemId === item.id)).toBe(true);
+  const equipped = play([...inputs, { at: 0, command: 'resume' }, { at: 100, command: 'advance' }]);
+  expect(equipped.game.player.equippedWeapon?.id).toBe(item.id);
+  expect(equipped.playerReadyAt).toBe(600);
+});
+
+it('정지로 시야 내 적의 거래·교체 제한을 우회할 수 없다', () => {
+  const danger = createExperimentalClock({ ...game, floors: [{ ...floor, shop, enemies: [{ ...enemy, pos: player.pos }] }] });
+  for (const input of [buy, { at: 0, command: 'manage', action: { type: 'equip_skill', skillId: 'iron_guard', slotIndex: 0 } }]) {
+    expect(replayClock(danger, clockTrace.parse([paused, input]), content)).toMatchObject({ ok: false, reason: 'cannot_rest_in_danger' });
+  }
+});
+
+it('공개 조우 선택지가 효과 시점에만 해결된다', () => {
+  const encounter = floor.encounters[0];
+  if (!encounter) throw new Error('조우가 필요합니다');
+  const initial = createExperimentalClock({ ...base, floors: [{ ...floor, enemies: [], encounters: [{ ...encounter, pos: player.pos }] }] });
+  const choice = observeExperimentalClock(initial, content).observation.encounterChoicesHere[0];
+  if (!choice) throw new Error('선택지가 필요합니다');
+  const result = replayClock(initial, clockTrace.parse([
+    { at: 0, command: 'submit', intent: { kind: 'field', action: { type: 'interact', choiceId: choice.id } } },
+    { at: 100, command: 'advance' },
+  ]), content);
+  if (!result.ok) throw new Error(result.reason);
+  expect(observeExperimentalClock(result.state, content).observation.encounterHere).toBeNull();
+});
+
+it('가방 만석에서 보상과 교환한 물건은 같은 시각 발밑에 남는다', () => {
+  const inventory = Array.from({ length: 12 }, (_, n) => ({ ...potion, id: 'bag-' + n }));
+  const initial = createExperimentalClock({
+    ...game, player: { ...player, inventory },
+    pendingBossReward: { bossId: 'boss', bossName: '파수꾼', choices: [item] },
+  });
+  const claim = { at: 0, command: 'claim', index: 0 };
+  expect(replayClock(initial, clockTrace.parse([claim]), content)).toMatchObject({ ok: false, reason: 'inventory_full' });
+  const result = replayClock(initial, clockTrace.parse([{ ...claim, dropId: 'bag-2' }]), content);
+  if (!result.ok) throw new Error(result.reason);
+  const view = observeExperimentalClock(result.state, content).observation;
+  expect(view.pendingBossReward).toBeNull();
+  expect(view.inventory).toHaveLength(12);
+  expect(view.inventory).toContainEqual(item);
+  expect(view.itemsHere).toContainEqual(inventory[2]);
+  expect(result.state.timeMs).toBe(0);
+});
