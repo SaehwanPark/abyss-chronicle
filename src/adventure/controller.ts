@@ -138,7 +138,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   }
   function target(code: string) {
     const intent = aim(code);
-    if (state.rules === 3 && !lab && intent) {
+    if (state.rules >= 3 && !lab && intent) {
       const enemy = predicted(intent);
       return enemy ? { intent, enemy } : undefined;
     }
@@ -171,7 +171,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     view = snapshot.observation;
     if (!view.skills[slot]) slot = 0;
     strike = strikeAt(before, snapshot, strike, walks);
-    walks = settings.reduced || state.rules === 3 ? new Map() : trackWalks(old, view, walks, state.timeMs);
+    walks = settings.reduced || state.rules >= 3 ? new Map() : trackWalks(old, view, walks, state.timeMs);
     if (view.visibleBoss && view.visibleBoss.id !== before.observation.visibleBoss?.id) sound.play('heavy', mix, 'stone');
     const warning = view.visibleTelegraphs.find(t => !old.visibleTelegraphs.some(prior => prior.actorId === t.actorId));
     if (warning) {
@@ -423,7 +423,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     } else if (code === 'Escape') pause();
     else if (code === 'KeyE') submit(interact(view));
     else if (code === 'KeyF' || code === 'KeyT' || code.startsWith('Digit')) {
-      const direct = state.rules === 3 && !lab ? aim(code) : undefined;
+      const direct = state.rules >= 3 && !lab ? aim(code) : undefined;
       if (direct) return submit(direct);
       const choice = target(code);
       if (choice) submit(choice.intent);
@@ -449,7 +449,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     event.preventDefault();
     if (event.repeat) return;
     if (!tactical && !state.paused && moves.has(code)) {
-      if (state.rules === 3) {
+      if (state.rules >= 3) {
         auto = undefined;
         tap = !movement.size && !state.position && document.pointerLockElement !== canvas
           ? { code, at: state.timeMs } : undefined;
@@ -517,7 +517,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   function advance(elapsed: number) {
     const result = advanceExperimentalClock(state, state.timeMs + elapsed, pack);
     if (!result.ok) return pause('시계 정지');
-    const changed = result.state.game !== state.game || state.playerReadyAt > state.timeMs && result.state.timeMs >= state.playerReadyAt ||
+    const changed = result.state.enemies !== state.enemies || result.state.game !== state.game || state.playerReadyAt > state.timeMs && result.state.timeMs >= state.playerReadyAt ||
       !canBufferAttack(state) && canBufferAttack(result.state);
     const before = view;
     const events = state.publicEvents.length;
@@ -554,7 +554,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     // 20ms 타이머 사이의 프레임도 부드럽게 그리되 판정 시계는 앞당기지 않는다.
     const frozen = state.paused || view.pendingBossReward || view.status !== 'playing';
     const now = state.timeMs + (frozen ? 0 : Math.min(20, Math.max(0, performance.now() - last)));
-    const walk = state.rules === 3 ? undefined : walks.get(view.player.id);
+    const walk = state.rules >= 3 ? undefined : walks.get(view.player.id);
     const p = walk ? position(walk, now) : { ...view.position, t: 1 };
     const phase = state.steering ? state.timeMs / 300 : p.t;
     const bob = settings.bob ? 0.016 * Math.sin(phase * Math.PI) ** 2 : 0;

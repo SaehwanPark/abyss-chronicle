@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '2.3.0';
+export const ENGINE_VERSION = '2.4.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1242,6 +1242,7 @@ export function runSingleEnemyTurn(
   content: ContentPack,
   repeatWeighting: MajorRewardRepeatWeighting,
   timing: 'classic' | 'external' = 'classic',
+  direct?: 'melee' | 'shoot' | 'miss' | 'approach',
 ): { readonly state: EnemyTurnState; readonly events: readonly GameEvent[] } {
   const start = timing === 'classic'
     ? tickSingleEnemy(state, current, i, content, repeatWeighting, { kind: 'classic' })
@@ -1397,8 +1398,9 @@ export function runSingleEnemyTurn(
     return finish();
   }
 
+  if (direct === 'miss') return finish();
   const dist = chebyshevDistance(enemy.pos, player.pos);
-  const seesPlayer =
+  const seesPlayer = direct === 'melee' || direct === 'shoot' ||
     dist <= enemy.fovRadius &&
     hasLineOfSight(floor.map, enemy.pos, player.pos);
 
@@ -1526,8 +1528,10 @@ export function runSingleEnemyTurn(
 
   // 근접 또는 원거리 공격 판정
   const rangedRange = enemy.rangedRange ?? 0;
-  const canRanged = seesPlayer && dist > 1 && rangedRange >= dist;
-  if (seesPlayer && (dist === 1 || canRanged)) {
+  // 준비가 없으면 사거리 안으로 들어온 상대에게 즉시 반격하지 않고 거리를 유지한다.
+  if (direct === 'approach' && seesPlayer && dist <= Math.max(1, rangedRange)) return finish();
+  const canRanged = direct === 'shoot' || direct === undefined && seesPlayer && dist > 1 && rangedRange >= dist;
+  if (canRanged || direct === 'melee' || direct === undefined && seesPlayer && dist === 1) {
     const rawDmg = canRanged
       ? Math.max(
           1,

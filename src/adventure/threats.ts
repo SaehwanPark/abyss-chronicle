@@ -46,6 +46,15 @@ export function warning(view: View, now: number, facing: number) {
     const ms = t.earliestImpactAt === null ? Infinity : Math.max(0, t.earliestImpactAt - now);
     const time = Number.isFinite(ms) ? `최단 ${(Math.ceil(ms / 100) / 10).toFixed(1)}초` : '대기';
     return { danger, ms, text: `${danger ? '⚠ 위험' : arrow} · ${t.label} · ${time}` };
-  }).sort((a,b) => Number(b.danger) - Number(a.danger) || a.ms - b.ms);
-  return entries[0]?.text;
+  });
+  const direct = view.visibleEnemies.flatMap(enemy => {
+    const attack = enemy.warning;
+    if (!attack) return [];
+    const ms = Math.max(0, attack.impactAt - now);
+    const direction = relativeArrow(view.position, enemy.pos, facing);
+    const label = attack.ranged ? '사격' : '근접';
+    const text = `${attack.danger ? '⚠ 위험' : '범위 밖'} ${direction} ${enemy.name} · ${label} ${(Math.ceil(ms / 100) / 10).toFixed(1)}초`;
+    return [{ ms, danger: attack.danger, text }];
+  });
+  return [...entries, ...direct].sort((a,b) => Number(b.danger) - Number(a.danger) || a.ms - b.ms)[0]?.text;
 }
