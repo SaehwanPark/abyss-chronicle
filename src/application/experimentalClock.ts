@@ -9,12 +9,13 @@ import {
   applyPlayerAction,
   createEnemyTurnState,
   getCurrentFloorState,
+  MAX_INVENTORY_SIZE,
   maybeRespawnMinions,
   runSingleEnemyTurn,
   settleEnemyConsequences,
   tickSingleEnemy,
 } from '../engine/step.ts';
-import { offsetCoord, sameCoord, type Direction, type GameState, type GameEvent, type RejectionReason } from '../engine/types.ts';
+import { offsetCoord, sameCoord, type Direction, type GameAction, type GameState, type GameEvent, type RejectionReason } from '../engine/types.ts';
 
 const ENEMY_READY_MS = 600;
 const ENEMY_WINDUP_MS = 200;
@@ -46,13 +47,19 @@ export type CastIntent =
 export type RangedIntent =
   | { readonly kind: 'shoot'; readonly targetId: string }
   | { readonly kind: 'skill'; readonly targetId: string; readonly skillId: string };
+export type FieldAction =
+  | Extract<GameAction, { type: 'use_item' | 'equip_item' | 'drop_item' | 'rest_turn' }>
+  | { readonly type: 'interact'; readonly choiceId: string };
+export type Management = Extract<GameAction, { type: 'buy_item' | 'sell_item' | 'learn_skill' | 'equip_skill' }>;
 export type ClockIntent =
+  | { readonly kind: 'field'; readonly action: FieldAction }
   | RangedIntent
   | CastIntent
   | { readonly kind: Travel }
   | { readonly kind: 'move'; readonly dir: Direction }
   | { readonly kind: 'melee'; readonly targetId: string };
 type PendingAction =
+  | { readonly kind: 'field'; readonly action: FieldAction; readonly impactAt: number }
   | { readonly kind: 'ranged'; readonly intent: RangedIntent | CastIntent; readonly start: number; readonly impactAt: number }
   | { readonly kind: 'travel'; readonly action: Travel; readonly impactAt: number }
   | { readonly kind: 'move'; readonly dir: Direction; readonly impactAt: number }
@@ -153,6 +160,11 @@ function rangedAction(game: GameState, intent: RangedIntent | CastIntent, conten
 /** 현재 공개 관찰만 반환하며 미인지 적과 그 행동 시각을 노출하지 않는다. */
 export function observeExperimentalClock(state: ExperimentalClockState, content: ContentPack) {
   const observation = projectObservation(state.game, content);
+  const previewIds = new Set([
+    ...observation.player.inventory, ...observation.itemsHere,
+    ...(observation.shopHere?.stock.map(entry => entry.item) ?? []),
+    ...(observation.pendingBossReward?.choices ?? []),
+  ].map(item => item.id));
   const canAct = !state.paused && !state.game.pendingBossReward && !state.pendingAction && state.timeMs >= state.playerReadyAt &&
     state.game.status === 'playing' && !isActorStunned(state.game.player, content);
   const meleeTargets = canAct
@@ -173,6 +185,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     paused: state.paused,
     playerReadyAt: state.playerReadyAt,
     queued: state.queued?.intent.kind,
+    pendingField: state.pendingAction?.kind === 'field' ? state.pendingAction.action : undefined,
     pendingTravel: state.pendingAction?.kind === 'travel' ? state.pendingAction.action : undefined,
     pendingMove: state.pendingAction?.kind === 'move',
     decisionPending: Boolean(state.game.pendingBossReward),
@@ -190,7 +203,26 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
       scenarioName: observation.scenarioName,
       relicRequired: observation.relicRequired,
       relicName: observation.relicName,
+      classId: observation.classId,
       className: observation.className,
+      inventory: observation.player.inventory,
+      weapon: observation.player.equippedWeapon,
+      armor: observation.player.equippedArmor,
+      level: observation.player.level,
+      equipmentPreviews: observation.equipmentPreviews.filter(item => previewIds.has(item.itemId)),
+      loot: observation.visibleGroundItems.filter(({ pos }) => observation.visible[pos.y]?.[pos.x])
+        .map(({ item, pos }) => ({ pos, kind: item.kind })),
+      encounters: observation.visibleEncounters.map(entry => entry.pos),
+      shop: observation.visibleShop?.pos,
+      gold: observation.gold,
+      shopHere: observation.shopHere,
+      encounterHere: observation.encounterHere,
+      encounterChoicesHere: observation.encounterChoicesHere.map(({ id, label }) => ({ id, label })),
+      itemsHere: observation.itemsHere,
+      relicHere: observation.relicHere,
+      learnedSkills: observation.learnedSkills,
+      pendingSkillChoices: observation.pendingSkillChoices,
+      canSwapSkills: observation.canSwapSkills,
       wielded: weapon === 'bow' ? 'bow' as const : weapon === 'staff' ? 'spell' as const : style,
       shootRange: observation.shootRange,
       seed: observation.seed,
@@ -237,7 +269,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
       }),
       pendingBossReward: observation.pendingBossReward
         ? { choices: observation.pendingBossReward.choices.map((item, index) => ({
-            index, name: item.name, kind: item.kind, rarity: item.rarity, description: item.description,
+            index, ...item,
           })) }
         : null,
       recentEvents: state.publicEvents.slice(-14),
@@ -330,6 +362,14 @@ export function submitClockIntent(
       pendingAction: { kind: 'ranged', intent, start: state.timeMs, impactAt }, lastRangedOutcome: undefined,
     } };
   }
+  if (intent.kind === 'field') {
+    const preview = applyPlayerAction(state.game, intent.action, content);
+    if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
+    if (preview.kind !== 'turn') return { ok: false, reason: 'unsupported' };
+    const duration = intent.action.type === 'use_item' ? 400 : 600;
+    return { ok: true, state: { ...state, playerReadyAt: state.timeMs + duration,
+      pendingAction: { kind: 'field', action: intent.action, impactAt: state.timeMs + 100 } } };
+  }
   const preview = applyPlayerAction(state.game, { type: intent.kind }, content);
   if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
   return { ok: true, state: { ...state, playerReadyAt: state.timeMs + MOVE_IMPACT_MS + MOVE_RECOVERY_MS,
@@ -363,16 +403,10 @@ function startQueuedIntent(state: ExperimentalClockState, content: ContentPack):
   return result.ok ? result.state : cleared;
 }
 
-/** 보상 선택은 논리 시간을 소비하지 않으며 사용자 정지는 해제하지 않는다. */
-export function claimExperimentalReward(
-  state: ExperimentalClockState,
-  choiceIndex: number,
-  content: ContentPack,
-): { readonly ok: true; readonly state: ExperimentalClockState } | { readonly ok: false; readonly reason: MoveRejection } {
-  if (!state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
-  const choice = Number.isSafeInteger(choiceIndex) ? state.game.pendingBossReward.choices[choiceIndex] : undefined;
-  if (!choice) return { ok: false, reason: 'item_not_found' };
-  const result = applyPlayerAction(state.game, { type: 'claim_boss_reward', itemId: choice.id }, content);
+function applyFreeAction(
+  state: ExperimentalClockState, action: Management | Extract<GameAction, { type: 'claim_boss_reward' }>, content: ContentPack,
+): ReturnType<typeof submitClockIntent> {
+  const result = applyPlayerAction(state.game, action, content);
   if (!('ok' in result)) return { ok: false, reason: 'unsupported' };
   if (!result.ok) return { ok: false, reason: result.reason };
   return { ok: true, state: syncPlayerTimers(state, {
@@ -380,6 +414,43 @@ export function claimExperimentalReward(
     game: result.state,
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(state.game, result.state, result.events)],
   }) };
+}
+
+/** 진행 중인 행동의 장비·비용을 거래나 기술 변경으로 바꿀 수 없다. */
+export function manageClock(
+  state: ExperimentalClockState, action: Management, content: ContentPack,
+): ReturnType<typeof submitClockIntent> {
+  if (!state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
+  if (state.pendingAction || state.queued) return { ok: false, reason: 'busy' };
+  return applyFreeAction(state, action, content);
+}
+
+/** 보상 선택은 논리 시간을 소비하지 않으며 사용자 정지는 해제하지 않는다. */
+export function claimExperimentalReward(
+  state: ExperimentalClockState,
+  choiceIndex: number,
+  content: ContentPack,
+  dropId?: string,
+): { readonly ok: true; readonly state: ExperimentalClockState } | { readonly ok: false; readonly reason: MoveRejection } {
+  if (!state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
+  const choice = Number.isSafeInteger(choiceIndex) ? state.game.pendingBossReward.choices[choiceIndex] : undefined;
+  if (!choice) return { ok: false, reason: 'item_not_found' };
+  const action = { type: 'claim_boss_reward', itemId: choice.id } as const;
+  if (dropId === undefined) return applyFreeAction(state, action, content);
+  // 보상 대기는 시계를 막는다. 만석일 때만 명시적으로 고른 한 개를 바닥에 놓고 원자적으로 교환한다.
+  const game = state.game;
+  if (game.unlimitedInventory || game.player.inventory.length !== MAX_INVENTORY_SIZE) return { ok: false, reason: 'unavailable' };
+  const item = game.player.inventory.find(entry => entry.id === dropId);
+  if (!item) return { ok: false, reason: 'item_not_found' };
+  const swap: GameState = {
+    ...game,
+    player: { ...game.player, inventory: game.player.inventory.filter(entry => entry.id !== dropId) },
+    floors: game.floors.map((floor, index) => index !== game.currentFloor - 1 ? floor : {
+      ...floor, groundItems: [...floor.groundItems, { item, pos: game.player.pos }],
+    }),
+    eventLog: [...game.eventLog, { type: 'item_dropped', itemId: item.id, itemName: item.name }],
+  };
+  return applyFreeAction({ ...state, game: swap }, action, content);
 }
 
 /** 적용·갱신된 플레이어 효과의 다음 틱을 적용 시각에서 시작한다. */
@@ -569,7 +640,9 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     }
     dir = targetDir;
   }
-  const result = pending.kind === 'travel'
+  const result = pending.kind === 'field'
+    ? applyPlayerAction(state.game, pending.action, content)
+    : pending.kind === 'travel'
     ? applyPlayerAction(state.game, { type: pending.action }, content)
     : pending.kind === 'ranged'
       ? rangedAction(state.game, pending.intent, content)

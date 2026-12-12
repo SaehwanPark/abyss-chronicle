@@ -935,6 +935,9 @@ describe('실험용 독립 가상 시계', () => {
     expect(observeExperimentalClock(advance(createExperimentalClock(alternate), 1000), content)).toEqual(observation);
     const claimed = claimExperimentalReward(result, 0, content);
     if (!claimed.ok) throw new Error('보상 선택이 필요합니다');
+    const alternateClaim = claimExperimentalReward(advance(createExperimentalClock(alternate), 1000), 0, content);
+    if (!alternateClaim.ok) throw new Error('대체 보상 선택이 필요합니다');
+    expect(observeExperimentalClock(alternateClaim.state, content)).toEqual(observeExperimentalClock(claimed.state, content));
     expect(JSON.stringify(observeExperimentalClock(claimed.state, content))).not.toContain('hidden-boss');
   });
 

@@ -1,7 +1,7 @@
 import type { Launch } from '../application/launch.ts';
 import {
   advanceExperimentalClock, cancelClockIntent, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
-  queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
+  manageClock, type Management, type FieldAction, queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
 } from '../application/experimentalClock.ts';
 import { createSound, strikeAt, type Strike, type Mix } from './feel.ts';
 import { signalScene } from './signalScene.ts';
@@ -20,6 +20,7 @@ const moves = new Map([['KeyW', 0], ['KeyD', 2], ['KeyS', 4], ['KeyA', 6]]);
 export interface Hud {
   view: View;
   fixture: boolean;
+  packOpen: boolean;
   preview: Preview | undefined;
   tactical: boolean;
   aiming: boolean;
@@ -60,6 +61,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   let yaw = fixture || demo && !lab ? 0 : -step, pitch = fixture ? -0.28 : -0.11;
   let from = view.player.pos, movedAt = -200;
   let damage = '', damageUntil = 0;
+  let packOpen = false;
   let held = '', note = '시계를 시작하려면 탐험을 선택하세요';
   let last = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -92,7 +94,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
     const area = preview();
     scene.mark(area);
-    publish({ view, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
+    publish({ view, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
   }
   function refresh(redraw = true) {
     const old = view;
@@ -130,6 +132,8 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     } else if (old.player.pos.x !== view.player.pos.x || old.player.pos.y !== view.player.pos.y) {
       from = old.player.pos;
       movedAt = state.timeMs;
+      note = view.relicHere ? 'E 유물 회수' : view.encounterHere ? 'E ' + view.encounterHere.name
+        : view.shopHere ? 'E ' + view.shopHere.name : view.itemsHere.length ? 'E 줍기 · ' + view.itemsHere[0]?.name : '';
     }
     if (view.pendingBossReward || view.status !== 'playing') {
       clearSelection();
@@ -156,6 +160,23 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       return refresh();
     } else note = result.reason === 'busy' ? '행동 중' : '지금은 할 수 없습니다';
     show();
+  }
+  function reserve(intent: ClockIntent) {
+    if (!packOpen) return;
+    submit(intent);
+    if (state.queued?.intent === intent) {
+      packOpen = false;
+      show();
+    }
+  }
+  function manage(action: Management) {
+    if (!packOpen) return;
+    const result = manageClock(state, action, pack);
+    if (result.ok) {
+      state = result.state;
+      note = '변경 완료 · 시간 정지';
+    } else note = result.reason === 'busy' ? '행동 또는 예약을 먼저 마치세요' : '현재 조건에서는 변경할 수 없습니다';
+    refresh();
   }
   function look(dx: number, dy: number) {
     const before = heading(yaw);
@@ -201,9 +222,9 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     }
     show();
   }
-  function command(code: string | number) {
+  function command(code: string | number, dropId?: string) {
     if (typeof code === 'number') {
-      const result = claimExperimentalReward(state, code, pack);
+      const result = claimExperimentalReward(state, code, pack, dropId);
       if (result.ok) {
         state = result.state;
         pause('보상 획득');
@@ -211,6 +232,17 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       return;
     }
     if (view.pendingBossReward || view.status !== 'playing') return;
+    if (packOpen) {
+      if (code === 'Escape' || code === 'KeyI') {
+        packOpen = false;
+        pause('일시 정지');
+      }
+      return;
+    }
+    if (!selection && !lab && (code === 'KeyI' || (code === 'KeyE' && !view.relicHere && (view.shopHere || view.encounterHere)))) {
+      packOpen = true;
+      return pause('한 행동을 예약한 뒤 P로 재개하세요');
+    }
     if (code === 'Space' || code === 'KeyP') {
       if (!state.paused) return pause();
       if (document.hidden) return;
@@ -260,11 +292,12 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   const abort = new AbortController();
   const options = { signal: abort.signal };
   window.addEventListener('keydown', (event) => {
+    if (view.pendingBossReward || (packOpen && event.code !== 'KeyI')) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
     if (event.altKey || event.metaKey || event.ctrlKey || event.target instanceof HTMLButtonElement && event.code === 'Space') return;
     if (event.code === 'Tab' && (!selection || event.shiftKey || event.target !== canvas)) return;
     if (event.code === 'Enter' && (!selection || event.target instanceof HTMLButtonElement)) return;
-    if (!moves.has(event.code) && !/^Digit[1-9]$/.test(event.code) && !['Tab', 'Enter', 'KeyR', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
+    if (!moves.has(event.code) && !/^Digit[1-9]$/.test(event.code) && !['Tab', 'Enter', 'KeyI', 'KeyR', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
     event.preventDefault();
     if (event.repeat) return;
     if (!selection && !state.paused && moves.has(event.code)) held = event.code;
@@ -341,7 +374,8 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       refresh();
     }
   }
-  return { command, selectTile, replay, setMix(value: Mix) { mix = value; }, dispose() {
+  return { command, manage, field(action: FieldAction) { reserve({ kind: 'field', action }); },
+    pickup() { reserve({ kind: 'pickup' }); }, selectTile, replay, setMix(value: Mix) { mix = value; }, dispose() {
     sound.dispose();
     abort.abort();
     clearInterval(timer);

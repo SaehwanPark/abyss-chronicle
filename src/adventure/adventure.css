@@ -53,3 +53,12 @@
 .crypt header.compact br { display: none; }
 .crypt header.compact small { margin-left: .75rem; }
 .crypt .boss { top: max(6%, 34px); }
+.crypt .pack { color: inherit; width: min(95vw, 640px); max-height: 85dvh; padding: 0 16px 16px; background: #161924; border: 1px solid #b29661; border-radius: 8px; }
+.pack::backdrop { background: #0708109c; }
+.pack .pack-top { position: sticky; top: 0; padding: 14px 0; background: #161924; border-bottom: 1px solid #594733; }
+.pack-top button { float: right; }
+.pack article { margin-top: 8px; background: #222635; padding: 12px; }
+.crypt .pack strong { position: static; transform: none; font: inherit; }
+.pack h2 { font-size: 1.1rem; margin-bottom: 4px; }
+.crypt .pack button { padding: 5px 9px; }
+.crypt .pack button:disabled { opacity: .55; cursor: default; }

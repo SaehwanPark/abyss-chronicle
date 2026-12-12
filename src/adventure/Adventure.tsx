@@ -4,6 +4,7 @@ import { connect, type Hud } from './controller.ts';
 import { Casting } from './Casting.tsx';
 import { ThreatHud } from './ThreatHud.tsx';
 import { dangerTiles } from './threats.ts';
+import { Pack } from './Pack.tsx';
 import { Lab } from './Lab.tsx';
 import './adventure.css';
 
@@ -16,6 +17,9 @@ function MapPanel({ view, facing }: Hud) {
       const fill = tile === 'wall' ? '#46404b' : tile.startsWith('stairs') ? '#62e6df' : tile === 'floor' ? '#ab9779' : '#e87c35';
       return <rect key={i} x={i} y={j} width=".96" height=".96" fill={fill} opacity={view.visible[j]?.[i] ? 1 : 0.48}/>;
     }))}
+    {view.encounters.map(({x, y}) => <rect key={x + ':' + y} x={x + .2} y={y + .2} width=".6" height=".6" fill="#cf8fff"/>)}
+    {view.shop && <rect x={view.shop.x + .15} y={view.shop.y + .15} width=".7" height=".7" fill="#ffd36c"/>}
+    {view.loot.map(({pos}, index) => <circle key={index} cx={pos.x + .5} cy={pos.y + .5} r=".21" fill="white"/>)}
     {dangerTiles(view).map(({x, y}) => <path key={x + ',' + y} d={`M${x} ${y}l1 1m-1 0l1 -1`} stroke="#ff5b45" strokeWidth=".21"/>)}
     {view.visibleEnemies.map(e => <circle key={e.id} cx={e.pos.x + 0.5} cy={e.pos.y + 0.5} r=".38" fill="#ff4331"/>)}
     <path transform={`translate(${x + 0.5} ${y + 0.5}) rotate(${45 * facing})`} d="M0 -.83 L.58 .6 L0 .3 L-.58 .6Z" fill="#ffed92" stroke="#211524" strokeWidth=".12"/>
@@ -24,7 +28,7 @@ function MapPanel({ view, facing }: Hud) {
 
 const controls = [
   ['ArrowLeft', '↶'], ['KeyA', 'A 좌'], ['KeyW', 'W 전진'], ['KeyS', 'S 후진'], ['KeyD', 'D 우'], ['ArrowRight', '↷'],
-  ['KeyE', 'E 조사'], ['KeyF', 'F 근접'], ['KeyP', 'P 정지'],
+  ['KeyI', 'I 가방·기술'], ['KeyE', 'E 조사'], ['KeyF', 'F 근접'], ['KeyP', 'P 정지'],
 ];
 
 export default function Adventure({ launch }: { launch: Launch }) {
@@ -48,7 +52,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
     {error && <section>WebGL 2를 사용할 수 없습니다. <a href="?">시작 화면</a></section>}
     {hud && view && player && <>
       <aside>
-        <b>{view.className}</b>　HP {player.hp} / {player.maxHp}
+        <b>{view.className} Lv.{view.level}</b>　HP {player.hp} / {player.maxHp}
         <div><div style={{ width: `${100 * player.hp / player.maxHp}%` }}/></div>
         <span>MP {player.mana}</span>　<em>ST {player.stamina}</em>
       </aside>
@@ -61,9 +65,8 @@ export default function Adventure({ launch }: { launch: Launch }) {
       {hud.damage && <div className="incoming">{hud.damage}</div>}
       {!hud.paused && (hud.focus || hud.phase) && <div className="aim">{hud.focus || hud.phase}</div>}
       <strong aria-hidden="true">＋</strong>
-      {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : view.pendingBossReward ? <section><h2>보상 선택</h2>
-        {view.pendingBossReward.choices.map(item => <button key={item.index} onClick={() => driver.current?.command(item.index)}>{item.name}</button>)}
-      </section> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><a href={location.search}>다시 탐험</a>　<a href="?">시작 화면</a></section>
+      {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : (view.pendingBossReward || hud.packOpen) && driver.current
+        ? <Pack hud={hud} driver={driver.current}/> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><a href={location.search}>다시 탐험</a>　<a href="?">시작 화면</a></section>
       : hud.aiming && driver.current ? <Casting hud={hud} driver={driver.current}/>
       : hud.paused ? <section>
         <b>G U L M A S I L　 /　 모험 실험판</b>
@@ -73,9 +76,10 @@ export default function Adventure({ launch }: { launch: Launch }) {
         <p>{view.scenarioName} · {view.totalFloors}층 · 시드 {launch.seed}</p>
         {hud.timeMs > 0 && <div>{view.skills.map((skill, index) => skill.aoe &&
           <button key={skill.id} onClick={() => driver.current?.command('Digit' + (index + 1))}>{skill.name} 예약</button>)}</div>}
+        <button onClick={() => driver.current?.command('KeyI')}>I 가방·기술</button>
         <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　{hud.timeMs === 0 && <a href="?">시작 화면</a>}
       </section> : <footer>
-        <p>{hud.note || (view.onStairs ? 'E 계단 이용' : view.relicCollected || !view.relicRequired ? '출구 찾기' : view.relicName + ' 찾기')}</p>
+        <p>{view.pendingSkillChoices.length > 0 && 'I 기술 학습 가능 · '}{hud.note || (view.onStairs ? 'E 계단 이용' : view.relicCollected || !view.relicRequired ? '출구 찾기' : view.relicName + ' 찾기')}</p>
         {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>T 사격</button>}
         {view.skills.map((skill, index) => <button key={skill.id} disabled={!skill.usableNow}
           onClick={() => driver.current?.command('Digit' + (index + 1))}>

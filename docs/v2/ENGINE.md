@@ -91,3 +91,7 @@ CLI 및 MCP의 new_run/observe/act 등의 실제 계약을 확장하여 모드 �
 ### 가방과 성장 (#145)
 
 물약은 준비 100ms와 회복 300ms, 장착·버리기·조우 선택은 준비 100ms와 회복 500ms로 시작한다. 정지 중 하나만 예약하고 재개 후 실행 시점과 효과 시점에 공통 규칙으로 다시 검사한다. 거래와 기술 학습·교체는 정지 상태에서만 시간을 소비하지 않고 처리한다. 전투 중 거래·교체 금지 조건은 공통 행동 규칙을 따른다.
+
+리플레이의 submit/queue에 `{"kind":"field","action":{"type":"use_item","itemId":"…"}}` 형태를 쓴다. equip_item/drop_item도 itemId를 받고 interact는 choiceId, rest_turn은 추가 인자 없이 600ms다. 정지 중에는 `{"at":0,"command":"manage","action":{"type":"learn_skill","skillId":"…"}}` 형식으로 학습한다. equip_skill은 0부터 시작하는 slotIndex를 추가한다. buy_item/sell_item은 itemId를 받는다. 진행 중인 행동이나 예약이 있으면 관리 명령을 거부한다. 보상과 장비 비교에 쓰는 보스 장비 ID는 숨은 액터 ID를 포함하지 않는다.
+
+가방 만석일 때만 claim에 dropId로 소지품 한 개를 지정해 발밑에 놓고 보상과 교환할 수 있다. 필수 보상 대기에서 진행이 막히지 않도록 이 교환은 한 번의 0ms 결정으로 처리한다.

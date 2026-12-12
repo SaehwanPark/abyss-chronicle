@@ -1,11 +1,23 @@
 import { z } from 'zod';
 import type { ContentPack } from '../content/schema.ts';
 import {
-  advanceExperimentalClock, cancelClockIntent, claimExperimentalReward,
+  advanceExperimentalClock, cancelClockIntent, claimExperimentalReward, manageClock,
   queueClockIntent, setExperimentalPaused, submitClockIntent, type ExperimentalClockState,
 } from './experimentalClock.ts';
 
+const id = z.string().min(1).max(256);
+const field = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.enum(['use_item', 'equip_item', 'drop_item']), itemId: id }),
+  z.strictObject({ type: z.literal('interact'), choiceId: id }),
+  z.strictObject({ type: z.literal('rest_turn') }),
+]);
+const management = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.enum(['buy_item', 'sell_item']), itemId: id }),
+  z.strictObject({ type: z.literal('learn_skill'), skillId: id }),
+  z.strictObject({ type: z.literal('equip_skill'), skillId: id, slotIndex: z.number().int().min(0).max(3) }),
+]);
 const intent = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('field'), action: field }),
   z.strictObject({ kind: z.enum(['ascend', 'descend', 'pickup', 'use_exit']) }),
   z.strictObject({ kind: z.literal('move'), dir: z.enum(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']) }),
   z.strictObject({ kind: z.enum(['melee', 'shoot']), targetId: z.string().min(1).max(256) }),
@@ -18,7 +30,8 @@ const at = z.number().int().nonnegative();
 export const clockInput = z.discriminatedUnion('command', [
   z.strictObject({ at, command: z.literal('submit'), intent }),
   z.strictObject({ at, command: z.literal('queue'), intent }),
-  z.strictObject({ at, command: z.literal('claim'), index: z.number().int().nonnegative() }),
+  z.strictObject({ at, command: z.literal('manage'), action: management }),
+  z.strictObject({ at, command: z.literal('claim'), index: z.number().int().nonnegative(), dropId: id.optional() }),
   z.strictObject({ at, command: z.enum(['pause', 'resume', 'cancel', 'advance']) }),
 ]);
 export const clockTrace = z.array(clockInput).max(4096);
@@ -41,10 +54,12 @@ export function replayClock(initial: ExperimentalClockState, inputs: readonly z.
       case 'cancel':
         state = cancelClockIntent(state);
         break;
+      case 'manage':
       case 'claim':
       case 'queue':
       case 'submit': {
-        const result = input.command === 'claim' ? claimExperimentalReward(state, input.index, content)
+        const result = input.command === 'manage' ? manageClock(state, input.action, content)
+          : input.command === 'claim' ? claimExperimentalReward(state, input.index, content, input.dropId)
           : input.command === 'queue' ? queueClockIntent(state, input.intent, content)
           : submitClockIntent(state, input.intent, content);
         if (!result.ok) return { ok: false, index, reason: result.reason } as const;
