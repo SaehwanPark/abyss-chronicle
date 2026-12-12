@@ -3,6 +3,7 @@ import {
   queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
 } from '../application/experimentalClock.ts';
 import { createSound, strikeAt, type Strike, type Mix } from './feel.ts';
+import { signalScene } from './signalScene.ts';
 import { aimFloor } from './aim.ts';
 import { previewSkill, type Preview } from '../application/skillPreview.ts';
 import type { Coord } from '../engine/types.ts';
@@ -17,6 +18,7 @@ const heading = (yaw: number) => (Math.round(yaw / step) % 8 + 8) % 8;
 const moves = new Map([['KeyW', 0], ['KeyD', 2], ['KeyS', 4], ['KeyA', 6]]);
 export interface Hud {
   view: View;
+  fixture: boolean;
   preview: Preview | undefined;
   tactical: boolean;
   aiming: boolean;
@@ -50,18 +52,19 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
   const demo = hero === 'ranger' || hero === 'pyromancer';
   const chosen = demo || hero === 'rogue' || hero === 'paladin' ? hero : 'warrior';
   const seed = lab ? 'crypt-370' : demo ? 'crypt-1728' : 'travel-1';
-  const run = createNewRun(seed, pack, undefined, 'deep_gauntlet', chosen);
+  const fixture = lab ? undefined : signalScene(query.get('signals'), pack);
+  const run = fixture ?? createNewRun(seed, pack, undefined, 'deep_gauntlet', chosen);
   let state = setExperimentalPaused(createExperimentalClock(run), true);
   let snapshot = observeExperimentalClock(state, pack);
   let view = snapshot.observation;
-  let yaw = demo && !lab ? 0 : -step, pitch = -0.11;
+  let yaw = fixture || demo && !lab ? 0 : -step, pitch = fixture ? -0.28 : -0.11;
   let from = view.player.pos, movedAt = -200;
   let damage = '', damageUntil = 0;
   let held = '', note = '시계를 시작하려면 탐험을 선택하세요';
   let last = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let mix: Mix = reduced.matches ? { level: 0.35, off: ['shake', 'sparks', 'stop'] } : { level: 1, off: [] };
-  const primary = hero === 'ranger' ? 'KeyT' : hero === 'pyromancer' ? 'Digit1' : 'KeyF';
+  const primary = fixture ? 'KeyF' : hero === 'ranger' ? 'KeyT' : hero === 'pyromancer' ? 'Digit1' : 'KeyF';
   let selection: string | undefined;
   let cursor: Coord | undefined;
   let tactical = false;
@@ -89,7 +92,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
       : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
     const area = preview();
     scene.mark(area);
-    publish({ view, preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
+    publish({ view, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
   }
   function refresh(redraw = true) {
     const old = view;
@@ -98,6 +101,10 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
     snapshot = observeExperimentalClock(state, pack);
     view = snapshot.observation;
     strike = strikeAt(before, snapshot, strike);
+    if (view.visibleBoss && view.visibleBoss.id !== before.observation.visibleBoss?.id) sound.play('heavy', mix, 'stone');
+    if (view.visibleTelegraphs.some(t => !old.visibleTelegraphs.some(prior => prior.actorId === t.actorId))) {
+      sound.play('spell', mix);
+    }
     if (strike && !before.attack && snapshot.attack) sound.play(strike.family, mix);
     if (strike && before.attack && !snapshot.attack && strike.hits[0]) sound.play(strike.family, mix, strike.hits[0].material);
     const count = snapshot.eventCount - before.eventCount;
@@ -129,7 +136,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
       held = '';
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     }
-    if (redraw) scene.update(view);
+    if (redraw) scene.invalidate();
     show();
   }
   function pause(message = '일시 정지') {

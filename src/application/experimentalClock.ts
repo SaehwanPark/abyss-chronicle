@@ -1,6 +1,7 @@
 import type { ContentPack } from '../content/schema.ts';
 import { projectObservation } from './session.ts';
 import { publicExperimentalEvents } from './experimentalObservation.ts';
+import { queenRegeneration } from '../engine/enemyTurn.ts';
 import { computeFov, mergeExplored } from '../engine/fov.ts';
 import { directionBetween } from '../engine/pathfinding.ts';
 import { isActorStunned, regenerateTurnResources, tickActorStatusesDetailed, tickSelectedCooldowns } from '../engine/tactics.ts';
@@ -193,6 +194,8 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
       turn: observation.turn,
       status: observation.status,
       currentFloor: observation.currentFloor,
+      biome: observation.biome,
+      visibleBoss: observation.visibleBoss,
       totalFloors: observation.totalFloors,
       visibleRelicPos: observation.visibleRelicPos,
       relicCollected: observation.relicCollected,
@@ -212,8 +215,16 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
         cooldownTicks: state.cooldownTicks,
         statuses: observation.player.statuses.map(({ statusId, remainingTurns }) => ({ statusId, remainingTurns })),
       },
-      visibleEnemies: observation.visibleEnemies.map(({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss, kind }) =>
-        ({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss, material: content.enemies.get(kind)?.material ?? 'organic' })),
+      visibleEnemies: observation.visibleEnemies.map(enemy => {
+        const { id, name, pos, hp, maxHp, tier, eliteTrait, isBoss, kind } = enemy;
+        const definition = content.enemies.get(kind);
+        return {
+          id, name, pos, hp, maxHp, tier, eliteTrait, isBoss,
+          material: definition?.material ?? 'organic', silhouette: definition?.silhouette,
+          phase: enemy.bossPhase ?? 1, regeneration: queenRegeneration(enemy),
+          protected: enemy.statuses.some(status => status.statusId === 'shielded'),
+        };
+      }),
       visibleTelegraphs: observation.visibleTelegraphs.map((telegraph) => {
         const enemy = observation.visibleEnemies.find((entry) => entry.id === telegraph.actorId);
         const nextTick = state.enemyTimers.find((entry) => entry.id === telegraph.actorId)?.telegraphAt;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Preview } from '../application/skillPreview.ts';
 import { eyeHeight } from './aim.ts';
+import { dangerTiles } from './threats.ts';
+import { ornaments } from './ornaments.ts';
 import { createRig } from './rig.ts';
 import { pose, type Strike, type Mix } from './feel.ts';
 import type { observeExperimentalClock } from '../application/experimentalClock.ts';
@@ -24,7 +26,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   const stone = new THREE.MeshLambertMaterial();
   const glow = new THREE.MeshBasicMaterial();
   const blocks = new THREE.InstancedMesh(cube, stone, 20000);
-  const lights = new THREE.InstancedMesh(cube, glow, 2000);
+  const lights = new THREE.InstancedMesh(cube, glow, 6000);
   scene.add(blocks, lights);
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
@@ -42,7 +44,11 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     area = next;
     dirty = true;
   }
-  function update(view: View, strike?: Strike, flinch = 0) {
+  function update(view: View, strike?: Strike, flinch = 0, time = 0) {
+    const fungal = view.biome === 'fungal_cavern';
+    const volcanic = view.biome === 'obsidian_sanctum';
+    lantern.color.setHex(fungal ? 0x92daff : volcanic ? 0xff8956 : 0xffcf94);
+    for (const torch of torches) torch.color.setHex(fungal ? 0x796bff : volcanic ? 0xff4318 : 0xff792e);
     dirty = true;
     blocks.count = lights.count = 0;
     const flames: THREE.Vector3[] = [];
@@ -54,7 +60,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
         box(x, 0.9, z, 0.96, 1.8, 0.96, 0x312e39);
         for (let j = 0; j < 6; j++) {
           for (const side of [-1, 1]) {
-            const shade = 0x665e61 + ((seed + j * 3 + side) % 5) * 0x060605;
+            const shade = (fungal ? 0x36305a : volcanic ? 0x392f37 : 0x665e61) + ((seed + j * 3 + side) % 5) * 0x060605;
             const split = j % 2 ? 0.31 : 0.64;
             const width = side < 0 ? split : 1 - split;
             for (const face of [-1, 1]) {
@@ -69,11 +75,19 @@ export function createCrypt(canvas: HTMLCanvasElement) {
         }
         box(x, 0.08, z, 1.08, 0.16, 1.08, 0x48434c);
         box(x, 1.54, z, 1.09, 0.12, 1.09, 0x78695b);
-        if ((x + z * 2) % 4 === 0) {
+        const pillar = view.tiles[z - 1]?.[x] === 'floor' && view.tiles[z + 1]?.[x] === 'floor';
+        if (pillar || (x + z * 2) % 4 === 0) {
           const face = [[0, 1], [1, 0], [-1, 0], [0, -1]].find(([dx = 0, dz = 0]) => view.tiles[z + dz]?.[x + dx] === 'floor');
           if (face) {
             const [dx = 0, dz = 0] = face;
             const a = x + dx * 0.58, b = z + dz * 0.58;
+            if (fungal) {
+              box(a, 0.96, b, 0.08, 0.35, 0.08, 0x87b1ce);
+              box(a, 1.12, b, 0.32, 0.1, 0.32, 0x51e6ff, true);
+              box(a, 1.2, b, 0.24, 0.085, 0.24, 0x9954ff, true);
+              flames.push(new THREE.Vector3(a + dx * 0.17, 1.1, b + dz * 0.17));
+              return;
+            }
             box(a, 0.91, b, 0.06, 0.37, 0.06, 0x4b3022);
             box(a, 1.06, b, 0.14, 0.08, 0.14, 0x382b2a);
             box(a, 1.16, b, 0.1, 0.15, 0.1, 0xff9a27, true);
@@ -83,7 +97,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
         }
         return;
       }
-      box(x, -0.065, z, 0.989, 0.13, 0.989, 0x645b57 + seed * 0x030303);
+      box(x, -0.065, z, 0.989, 0.13, 0.989, (fungal ? 0x363950 : volcanic ? 0x41393e : 0x645b57) + seed * 0x030303);
       box(x, 1.85, z, 1, 0.12, 1, 0x453d43);
       if (seed % 4 === 0) box(x + 0.24, 0.008, z - 0.26, 0.15, 0.016, 0.09, 0x534b4e);
       if (tile.startsWith('stairs')) {
@@ -110,6 +124,18 @@ export function createCrypt(canvas: HTMLCanvasElement) {
         box(tile.x, h, tile.y, 0.05, 0.02, 0.35, tint, true);
       }
     }
+    for (const { x, y } of dangerTiles(view)) {
+      const h = view.tiles[y]?.[x]?.startsWith('stairs') ? 0.35 : 0.052;
+      for (const edge of [-0.4, 0.4]) {
+        for (const k of [-0.3, 0, 0.3]) {
+          box(x + edge, h, y + k, 0.055, 0.02, 0.18, 0xff352e, true);
+          box(x + k, h, y + edge, 0.18, 0.02, 0.055, 0xff352e, true);
+        }
+      }
+      for (let i = -2; i <= 2; i++) {
+        box(x + i * 0.1, h, y + i * 0.1, 0.13, 0.018, 0.11, 0xff5e49, true);
+      }
+    }
     if (view.visibleRelicPos) {
       const { x, y } = view.visibleRelicPos;
       box(x, 0.34, y, 0.13, 0.35, 0.13, 0xffc24b, true);
@@ -119,12 +145,15 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       const dx = enemy.pos.x - p.x, dy = enemy.pos.y - p.y;
       const lean = strike?.hits.some(hit => hit.id === enemy.id) ? flinch / Math.hypot(dx, dy) : 0;
       const x = enemy.pos.x + dx * lean, y = enemy.pos.y + dy * lean;
+      const scale = enemy.isBoss ? 1.29 : enemy.eliteTrait ? 1.1 : 1;
+      actor.scale.setScalar(scale);
       actor.position.set(x, 0, y);
       actor.rotation.set(-lean, Math.atan2(-dx, -dy), lean, 'YXZ');
       actor.updateMatrix();
-      if (area?.targets.includes(enemy.id)) box(x, 1.4, y, 0.18, 0.1, 0.18, 0xffcd4f, true);
+      ornaments(box, enemy, time, view.visibleTelegraphs.some(t => t.actorId === enemy.id));
+      if (area?.targets.includes(enemy.id)) box(x, Math.min(1.73, 1.42 * scale), y, 0.18, 0.1, 0.18, 0xffcd4f, true);
       const skin = enemy.material === 'organic' ? 0x91a361 : 0xd3c9b4;
-      const cloth = enemy.eliteTrait ? 0x8954af : 0x754343;
+      const cloth = enemy.isBoss ? 0x5a2564 : enemy.eliteTrait ? 0x8954af : 0x754343;
       const helmet = enemy.material === 'metal' ? 0x848898 : 0x50444b;
       box(0, 0.63, 0, 0.38, 0.49, 0.27, cloth, false, true);
       box(0, 0.48, 0, 0.4, 0.087, 0.3, 0x372732, false, true);
@@ -168,14 +197,15 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   resize.observe(canvas);
   let moving = false, lastDraw = -1;
   let lastMix: Mix | undefined;
-  return { update, mark,
+  return { invalidate() { dirty = true; }, mark,
     draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, strike?: Strike) {
       if (!dirty && time === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       lastDraw = time;
       lastMix = mix;
       const motion = strike && time < strike.ready ? pose(strike, time, mix) : undefined;
-      if (motion || moving || dirty) {
-        update(view, strike, motion?.flinch);
+      const animated = mix.level > 0.35 && view.visibleEnemies.some(e => e.eliteTrait || e.regeneration === 'active');
+      if (motion || moving || dirty || animated) {
+        update(view, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
         rig.particles(strike, motion);
       }
       moving = Boolean(motion);

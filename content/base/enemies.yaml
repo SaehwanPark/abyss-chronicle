@@ -1,4 +1,4 @@
-version: 2
+version: 3
 enemies:
   # 1구역: 잊힌 납골당 (1~4층)
   - id: goblin
@@ -75,6 +75,7 @@ enemies:
     role: summoner
     summonEnemyId: skeleton
   - id: crypt_guardian
+    silhouette: guardian
     material: stone
     name: 납골당 파수꾼
     maxHp: 46
@@ -165,6 +166,7 @@ enemies:
     telegraphDamage: 10
     telegraphRadius: 0
   - id: fungal_queen
+    silhouette: queen
     name: 균사의 여왕
     maxHp: 64
     attack: 8
@@ -273,6 +275,7 @@ enemies:
     inflictDuration: 2
     role: ranged
   - id: abyss_warden
+    silhouette: overlord
     name: 심연의 감시자
     maxHp: 38
     attack: 7
@@ -295,6 +298,7 @@ enemies:
       - obsidian_crossbow
       - abyssal_focus_staff
   - id: abyss_overlord
+    silhouette: overlord
     name: 심연의 지배자
     maxHp: 82
     attack: 10

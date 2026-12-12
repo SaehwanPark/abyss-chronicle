@@ -1,0 +1,46 @@
+import type { View } from './crypt.ts';
+import { chebyshevDistance, type Coord } from '../engine/types.ts';
+
+export const traits = {
+  berserk: { label: '▲ 광폭', tint: 0xff5033 },
+  regenerating: { label: '✚ 재생', tint: 0x72ff9b },
+  venomous: { label: '● 맹독', tint: 0xdf65ff },
+  warded: { label: '◇ 수호', tint: 0x62d9ff },
+};
+
+export function threatened(view: View, tile: Coord) {
+  return view.visibleTelegraphs.some(t => chebyshevDistance(tile, t.targetPos) <= t.radius);
+}
+
+/** 예고는 플레이어 burst와 달리 중심으로부터의 거리만 판정한다. */
+export function dangerTiles(view: View): Coord[] {
+  const result: Coord[] = [];
+  const marked = new Set<number>();
+  for (const { targetPos, radius } of view.visibleTelegraphs) {
+    for (let y = targetPos.y - radius; y <= targetPos.y + radius; y++) {
+      const row = view.tiles[y];
+      if (!row) continue;
+      for (let x = targetPos.x - radius; x <= targetPos.x + radius; x++) {
+        const tile = row[x];
+        const index = y * row.length + x;
+        if (!tile || tile === 'unknown' || tile === 'wall' || marked.has(index)) continue;
+        result.push({ x, y });
+        marked.add(index);
+      }
+    }
+  }
+  return result;
+}
+
+export function warning(view: View, now: number, facing: number) {
+  const origin = view.player.pos;
+  const entries = view.visibleTelegraphs.map(t => {
+    const danger = chebyshevDistance(origin, t.targetPos) <= t.radius;
+    const angle = Math.atan2(t.targetPos.x - origin.x, origin.y - t.targetPos.y);
+    const arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][(Math.round(angle * 4 / Math.PI) + 16 - facing) % 8];
+    const ms = t.earliestImpactAt === null ? Infinity : Math.max(0, t.earliestImpactAt - now);
+    const time = Number.isFinite(ms) ? `최단 ${(Math.ceil(ms / 100) / 10).toFixed(1)}초` : '대기';
+    return { danger, ms, text: `${danger ? '⚠ 위험' : arrow} · ${t.label} · ${time}` };
+  }).sort((a,b) => Number(b.danger) - Number(a.danger) || a.ms - b.ms);
+  return entries[0]?.text;
+}
