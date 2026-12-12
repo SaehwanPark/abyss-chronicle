@@ -58,11 +58,15 @@ export { createRng, nextFloat, nextInt, pick, type RngState } from './rng.ts';
 export { deserializeSave, serializeSave, type LoadSaveResult } from './save.ts';
 export {
   createNewRun,
+  createEnemyTurnState,
   ENGINE_VERSION,
   getCurrentFloorState,
   MAX_EQUIPPED_SKILLS,
   MAX_INVENTORY_SIZE,
   RESPAWN_TURN_INTERVAL,
+  runSingleEnemyTurn,
+  type EnemyTurnState,
+  type PendingMajorRewardState,
   SAVE_SCHEMA_VERSION,
   stepGame,
 } from './step.ts';

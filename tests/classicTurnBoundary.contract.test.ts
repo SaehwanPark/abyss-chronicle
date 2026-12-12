@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
-import { createNewRun, getCurrentFloorState, stepGame } from '../src/engine/index.ts';
+import { createEnemyTurnState, createNewRun, getCurrentFloorState, runSingleEnemyTurn, stepGame } from '../src/engine/index.ts';
 
 const content = getNodeContentPack();
 
@@ -53,6 +53,12 @@ describe('클래식 플레이어 턴 경계', () => {
       ...initial,
       floors: [{ ...floor, enemies: [{ ...enemy, id: 'z' }, { ...enemy, id: 'a' }] }],
     };
+    const phase = createEnemyTurnState(state);
+    const single = runSingleEnemyTurn(state, phase, 0, content, 'normal');
+    expect(single.state.enemies.map((actor) => actor.hp)).toEqual([3, 5]);
+    expect(phase.enemies.map((actor) => actor.hp)).toEqual([5, 5]);
+    expect(single.events.filter((event) => event.type === 'status_ticked').map((event) => event.targetId))
+      .toEqual(['a']);
     const result = stepGame(state, { type: 'wait' }, content);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -64,6 +70,68 @@ describe('클래식 플레이어 턴 경계', () => {
       .toEqual(['a', 'z']);
     expect(result.events.filter((event) => event.type === 'actor_stunned').map((event) => event.actorId))
       .toEqual(['a', 'z']);
+  });
+
+
+  it('소환수는 소환된 턴에 행동하지 않고 다음 턴부터 행동한다', () => {
+    const initial = createNewRun('v2-summon-boundary', content, 1);
+    const floor = getCurrentFloorState(initial);
+    const template = floor.enemies[0];
+    if (!template) throw new Error('기준 시드에 적이 필요합니다');
+    const tiles = floor.map.tiles.map((row) => [...row]);
+    for (let y = 3; y <= 8; y += 1) {
+      for (let x = 3; x <= 8; x += 1) {
+        const row = tiles[y];
+        if (!row) throw new Error('열린 조우 공간이 필요합니다');
+        row[x] = 'floor';
+      }
+    }
+    const state = {
+      ...initial,
+      player: { ...initial.player, pos: { x: 5, y: 5 } },
+      floors: [{
+        ...floor,
+        map: { ...floor.map, tiles },
+        enemies: [{ ...template, id: 'summoner', kind: 'necromancer', pos: { x: 5, y: 7 }, fovRadius: 8, statuses: [], cooldowns: {}, summonCount: 0 }],
+      }],
+    };
+    const first = stepGame(state, { type: 'wait' }, content);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const summoned = getCurrentFloorState(first.state).enemies.find((actor) => actor.isSummoned);
+    expect(summoned).toBeDefined();
+    if (!summoned) return;
+    expect(first.events.some((event) => 'attackerId' in event && event.attackerId === summoned.id)).toBe(false);
+    expect(first.events.some((event) => event.type === 'moved' && event.actorId === summoned.id)).toBe(false);
+    const second = stepGame(first.state, { type: 'wait' }, content);
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.events.some((event) => event.type === 'attacked' && event.attackerId === summoned.id)).toBe(true);
+  });
+
+  it('먼저 행동한 적이 플레이어를 처치하면 뒤의 적은 행동하지 않는다', () => {
+    const initial = createNewRun('v2-enemy-defeat', content, 1);
+    const floor = getCurrentFloorState(initial);
+    const template = floor.enemies[0];
+    if (!template) throw new Error('기준 시드에 적이 필요합니다');
+    const tiles = floor.map.tiles.map((row) => [...row]);
+    const row = tiles[5];
+    if (!row) throw new Error('열린 조우 공간이 필요합니다');
+    for (let x = 4; x <= 6; x += 1) row[x] = 'floor';
+    const enemy = { ...template, kind: 'skeleton', attack: 100, fovRadius: 8, statuses: [], cooldowns: {} };
+    const state = {
+      ...initial,
+      player: { ...initial.player, pos: { x: 5, y: 5 }, hp: 1 },
+      floors: [{ ...floor, map: { ...floor.map, tiles }, enemies: [
+        { ...enemy, id: 'z', pos: { x: 6, y: 5 } },
+        { ...enemy, id: 'a', pos: { x: 4, y: 5 } },
+      ] }],
+    };
+    const result = stepGame(state, { type: 'wait' }, content);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.state.status).toBe('defeat');
+    expect(result.events.filter((event) => event.type === 'attacked').map((event) => event.attackerId)).toEqual(['a']);
   });
 
 });
