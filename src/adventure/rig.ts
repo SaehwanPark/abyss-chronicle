@@ -27,11 +27,11 @@ export function createRig(cube: THREE.BoxGeometry, scene: THREE.Scene) {
     equipment.setMatrixAt(equipment.count, matrix);
     equipment.setColorAt(equipment.count++, color.setHex(tint));
   }
-  function hands(family: Family, motion: Motion | undefined, aspect: number) {
+  function hands(family: Family, motion: Motion | undefined, aspect: number, stride: number) {
     const swing = motion?.swing ?? 0, kick = motion?.kick ?? 0;
-    const side = Math.min(0.43, aspect * 0.26);
+    const side = Math.min(0.39, aspect * 0.24);
     equipment.count = 0;
-    pivot.position.set(-side, -0.37, -0.6);
+    pivot.position.set(-side, -0.37 + stride * 0.018, -0.6);
     pivot.rotation.set(-0.2, 0.55, -0.22);
     pivot.updateMatrix();
     if (family !== 'bow') {
@@ -40,11 +40,14 @@ export function createRig(cube: THREE.BoxGeometry, scene: THREE.Scene) {
         part(i * 0.055, 0, 0, 0.055, height, 0.045, 0xa58452);
         part(i * 0.055, 0, 0.009, 0.049, height - 0.045, 0.05, 0x334274);
       }
+      for (const i of [-2, -1, 1, 2]) {
+        part(i * 0.055, 0.152 - Math.abs(i) * 0.017, 0.038, 0.016, 0.016, 0.012, 0xe8c37d);
+      }
       part(0, 0, 0.05, 0.09, 0.1, 0.05, 0xdeaf5e);
     }
     const ranged = family === 'bow' || family === 'spell';
-    pivot.position.set(side - swing * (ranged ? 0.08 : 0.29), -0.34 + swing * 0.17, -0.59 - swing * 0.1 + kick * 0.055);
-    pivot.rotation.set(-0.36 - swing * (ranged ? 0.29 : 0.85) + kick * 0.23, -0.42, -0.35 + swing * (ranged ? 0.2 : 1.3));
+    pivot.position.set(side - stride * 0.016 - swing * (ranged ? 0.08 : 0.29), -0.385 - stride * 0.022 + swing * 0.17, -0.59 - swing * 0.1 + kick * 0.055);
+    pivot.rotation.set(-0.36 - swing * (ranged ? 0.29 : 0.85) + kick * 0.23, -0.42, -0.26 + stride * 0.055 + swing * (ranged ? 0.2 : 1.3));
     pivot.updateMatrix();
     part(0, -0.1, 0, 0.09, 0.24, 0.095, 0x59392b);
     part(0, -0.012, 0, 0.11, 0.048, 0.11, 0x927354);
@@ -66,6 +69,8 @@ export function createRig(cube: THREE.BoxGeometry, scene: THREE.Scene) {
       }
     } else {
       part(0, 0.115, 0, 0.235, 0.046, 0.069, 0xc89040);
+      part(0, 0.12, 0.035, 0.062, 0.064, 0.026, 0x80502c);
+      part(0, 0.12, 0.053, 0.038, 0.041, 0.015, 0x459ba9);
       const length = family === 'dagger' ? 0.2 : 0.4;
       part(0, 0.13 + length / 2, 0, 0.079, length, 0.034, 0xabb1c4);
       part(-0.021, 0.13 + length / 2, 0.004, 0.036, length, 0.035, 0xe1e8ff);
@@ -98,8 +103,8 @@ export function createRig(cube: THREE.BoxGeometry, scene: THREE.Scene) {
     if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
   }
   return { particles,
-    draw(renderer: THREE.WebGLRenderer, aspect: number, family: Family, motion?: Motion) {
-      hands(family, motion, aspect);
+    draw(renderer: THREE.WebGLRenderer, aspect: number, family: Family, stride: number, motion?: Motion) {
+      hands(family, motion, aspect, stride);
       eye.aspect = aspect;
       eye.updateProjectionMatrix();
       renderer.autoClear = false;
