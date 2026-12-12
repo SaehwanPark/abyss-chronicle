@@ -196,8 +196,15 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       if (flame) torch.position.copy(flame);
     });
     for (const mesh of [blocks, lights]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      // 활성 상자만 전송한다. 맵 최대 용량 전체를 매 프레임 전송할 필요가 없다.
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
+      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+        if (!attribute) continue;
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
       mesh.computeBoundingSphere();
     }
   }

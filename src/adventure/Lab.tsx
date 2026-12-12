@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { channels, type Mix } from './feel.ts';
+import { channels, labMix, type Mix } from './feel.ts';
 import type { connect, Hud } from './controller.ts';
 
 const labels = { stop: '정지', recoil: '반동', shake: '시점', sparks: '파편', sound: '소리', flinch: '피격' };
 
 export function Lab({ hud, driver }: { hud: Hud; driver: ReturnType<typeof connect> }) {
-  const [mix, set] = useState<Mix>(() => matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? { level: 0.35, off: ['shake', 'sparks', 'stop'] } : { level: 1, off: [] });
+  const [mix, set] = useState<Mix>(() => labMix(hud.settings.reduced));
   function change(next: Mix) {
     set(next);
     driver.setMix(next);

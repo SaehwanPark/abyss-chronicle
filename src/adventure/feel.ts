@@ -12,6 +12,11 @@ export interface Mix {
   readonly volume?: number;
   readonly off: readonly Channel[];
 }
+/** 실험은 게임 음량 슬라이더와 분리해 처음과 강도 재선택 시 같은 이득을 적용한다. */
+export function labMix(reduced: boolean): Mix {
+  return reduced ? { level: 0.35, off: ['shake', 'sparks', 'stop'] } : { level: 1, off: [] };
+}
+
 export type Strike = Attack & {
   readonly ready: number;
   readonly hits: readonly Enemy[];

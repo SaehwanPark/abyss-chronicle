@@ -7,7 +7,7 @@ import type { Launch } from '../application/launch.ts';
 import { useEffect, useRef, useState } from 'react';
 import { connect, type Hud } from './controller.ts';
 import { Casting } from './Casting.tsx';
-import { ThreatHud } from './ThreatHud.tsx';
+import { ThreatHud, Warning } from './ThreatHud.tsx';
 import { dangerTiles } from './threats.ts';
 import { Pack } from './Pack.tsx';
 import { Lab } from './Lab.tsx';
@@ -90,6 +90,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
       : hud.paused ? <section role="dialog" aria-modal="true" aria-label="탐험 정지">
         <b>G U L M A S I L　 /　 모험 실험판</b>
         <h1>{biome}</h1>
+        <Warning {...hud}/>
         <p>{hud.note}</p>
         <p>{key('KeyW')}{key('KeyA')}{key('KeyS')}{key('KeyD')} 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>
           {key('KeyF')} 근접 · {key('KeyT')} 활 · 숫자 기술 · 조준 중 Tab 지도 · {key('KeyE')} 줍기 / 계단 · {key('KeyO')} 자동 탐색·줍기 · {key('KeyR')} 휴식 · {key('KeyP')} 또는 Space 정지</p>
@@ -101,6 +102,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
         {!hud.fixture && <button onClick={() => driver.current?.save()}>모험 저장</button>}
         <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　{(hud.timeMs === 0 || hud.saved) && <a href="?">시작 화면</a>}
       </section> : <footer>
+        <Warning {...hud}/>
         <p>{view.pendingSkillChoices.length > 0 && key('KeyI') + ' 기술 학습 가능 · '}{hud.note || (view.onStairs ? key('KeyE') + ' 계단 이용' : objective(view))}</p>
         {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>{key('KeyT')} 사격</button>}
         {view.skills.map((skill, index) => <button key={skill.id} disabled={!skill.usableNow}
