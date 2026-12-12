@@ -1,3 +1,4 @@
+import { skillTint } from './skillLight.ts';
 import {
   Application,
   Assets,
@@ -913,6 +914,10 @@ export function DungeonCanvas({
             : container.x === targetX && container.y === targetY;
 
         if (!alreadyAtTarget) {
+          // 직전 돌진이 끝날 때 이전 칸으로 되돌리지 않는다.
+          activeEffectsRef.current = activeEffectsRef.current.filter(
+            fx => fx.kind !== 'lunge' || fx.target !== container,
+          );
           if (durationMs <= 0) {
             container.x = targetX;
             container.y = targetY;
@@ -1110,6 +1115,32 @@ export function DungeonCanvas({
           if (pos) {
             spawnFloatText(pos.x, pos.y, `+${ev.healed}`, 0xa3be8c);
           }
+        } else if (ev.type === 'skill_used' && ev.actorId === observation.player.id) {
+          const origin = observation.player.pos;
+          const tint = skillTint(ev.skillId);
+          const pulse = (at: Coord, radius: number) => {
+            const halo = new Graphics();
+            halo.blendMode = 'add';
+            for (let i = 1; i <= 5; i++) {
+              halo.circle(0, 0, radius * i / 3).fill({ color: tint, alpha: 0.085 });
+            }
+            halo.circle(0, 0, radius).stroke({ width: 1.8, color: tint });
+            for (let i = 0; i < 8; i++) {
+              const a = i * Math.PI / 4;
+              const x = radius * Math.cos(a), y = radius * Math.sin(a);
+              halo.moveTo(x * 0.83, y * 0.83).lineTo(x * 1.21, y * 1.21)
+                .stroke({ width: 1.6, color: 0xfff5ce });
+            }
+            halo.position.set((at.x + 0.5) * TILE_SIZE, (at.y + 0.5) * TILE_SIZE);
+            fxLayer.addChild(halo);
+            activeEffectsRef.current.push({ kind: 'ring_burst', node: halo, startTime: now,
+              durationMs: Math.round(400 * fxScale) });
+          };
+          const target = ev.targetPos;
+          if (target && observation.visible[target.y]?.[target.x] && (target.x !== origin.x || target.y !== origin.y)) {
+            pulse(target, 17);
+            pulse(origin, 10);
+          } else pulse(origin, 17);
         } else if (ev.type === 'leveled_up') {
           const pos = findActorPos('player');
           if (pos) {

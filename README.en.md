@@ -6,7 +6,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 **Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
-## Start playing v2.0.0
+## Start playing v2.0.1
 
 Choose a mode, class, scenario and seed on the start screen. The mode stays fixed for the run. The game interface is in Korean.
 

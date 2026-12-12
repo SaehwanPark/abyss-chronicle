@@ -1,3 +1,4 @@
+import { skillTint } from '../renderer/skillLight.ts';
 import type { observeExperimentalClock } from '../application/experimentalClock.ts';
 
 type Frame = ReturnType<typeof observeExperimentalClock>;
@@ -18,6 +19,8 @@ export function labMix(reduced: boolean): Mix {
 }
 
 export type Strike = Attack & {
+  readonly casting: boolean;
+  readonly burst?: { readonly center: Enemy['pos']; readonly tint: number };
   readonly ready: number;
   readonly hits: readonly Enemy[];
   readonly origin: Enemy['pos'];
@@ -27,10 +30,12 @@ const stopMs = { sword: 55, dagger: 30, heavy: 90, bow: 26, spell: 80 };
 export const colors = { sword: 0xffce73, dagger: 0xadefff, heavy: 0xffaa52, bow: 0xffe89c, spell: 0xff682a };
 export const frequencies = { bone: 760, metal: 1280, organic: 220, stone: 410, slime: 145, ethereal: 940 };
 
-/** 공개된 피해 사건만 연출한다. 사망한 적은 직전 공개 위치를 사용한다. */
+/** 공개된 시전과 피해 사건만 연출한다. 사망한 적은 직전 공개 위치를 사용한다. */
 export function strikeAt(before: Frame, after: Frame, active?: Strike): Strike | undefined {
   const { attack, observation: view } = after;
-  if (attack) return { ...attack, ready: after.playerReadyAt, hits: [], origin: view.player.pos };
+  if (attack) return { ...attack,
+    casting: after.pendingRanged !== undefined && after.pendingRanged !== 'shoot',
+    ready: after.playerReadyAt, hits: [], origin: view.player.pos };
   if (!active || after.timeMs >= active.ready || before.observation.currentFloor !== view.currentFloor) return undefined;
   if (!before.attack) return active;
   if (after.timeMs < active.impactAt) return undefined;
@@ -44,7 +49,32 @@ export function strikeAt(before: Frame, after: Frame, active?: Strike): Strike |
       if (enemy) hits.push(enemy);
     }
   }
+  const used = events.find(e => e.type === 'skill_used' && e.actorId === view.player.id);
+  if (used?.type === 'skill_used') {
+    return { ...active, hits, burst: { center: used.targetPos ?? active.origin, tint: skillTint(used.skillId) } };
+  }
+  // 다수 타격으로 최근 사건 창에서 발동이 밀려난 경우에도 확정된 지점은 보존한다.
+  const cast = before.pendingCast;
+  if (cast && after.lastRangedOutcome?.outcome === 'resolved') {
+    const center = cast.kind === 'cast' ? cast.target : active.origin;
+    return { ...active, hits, burst: { center, tint: skillTint(cast.skillId) } };
+  }
   return { ...active, hits };
+}
+
+/** 준비는 수렴하고 확정된 효과만 퍼진다. 저자극 모드에서는 동적 조명을 끈다. */
+export function castLight(strike: Strike, now: number, mix: Mix) {
+  if (!strike.casting || mix.level <= 0.35 || now < strike.start || now >= strike.ready) return;
+  const charge = now < strike.impactAt;
+  if (!charge && !strike.burst) return;
+  const t = charge ? (now - strike.start) / (strike.impactAt - strike.start)
+    : (now - strike.impactAt) / (strike.ready - strike.impactAt);
+  const center = strike.burst?.center ?? strike.origin;
+  return {
+    center, charge, t, tint: strike.burst?.tint ?? 0xa684ff,
+    intensity: Math.min(1.4, mix.level) * (charge ? 0.4 + 2.6 * t * t : 7 * (1 - t) ** 2),
+    radius: charge ? 0.88 - 0.4 * t : 0.18 + 0.87 * (1 - (1 - t) ** 3),
+  };
 }
 
 /** 공격당 하나의 반동과 국소 정지를 합성한다. 모든 값은 렌더링 전용이다. */
