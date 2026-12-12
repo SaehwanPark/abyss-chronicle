@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '2.2.0';
+export const ENGINE_VERSION = '2.3.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1948,6 +1948,28 @@ export function applyPlayerAction(
   repeatWeighting: MajorRewardRepeatWeighting = 'normal',
   cooldownClock: 'classic' | 'external' = 'classic',
 ): PlayerActionResult {
+  return resolvePlayerAction(state, action, content, repeatWeighting, cooldownClock);
+}
+
+/** 모드의 공간 판정이 끝난 뒤 공통 비용, 피해, 처치와 보상을 한 번만 적용한다. */
+export function applyAttackEffects(
+  state: GameState, content: ContentPack,
+  attack: 'melee' | 'shoot' | { skillId: string }, ids: readonly string[], point: Coord,
+): PlayerActionResult {
+  const action: GameAction | { type: 'melee_hit' } = attack === 'melee' ? { type: 'melee_hit' }
+    : attack === 'shoot' ? { type: 'shoot', target: point }
+    : { type: 'use_skill', skillId: attack.skillId, target: point };
+  return resolvePlayerAction(state, action, content, 'normal', 'external', ids);
+}
+
+function resolvePlayerAction(
+  state: GameState,
+  action: GameAction | { type: 'melee_hit' },
+  content: ContentPack,
+  repeatWeighting: MajorRewardRepeatWeighting = 'normal',
+  cooldownClock: 'classic' | 'external' = 'classic',
+  hits?: readonly string[],
+): PlayerActionResult {
   if (state.status !== 'playing') {
     return reject('game_over', '게임이 이미 종료되었습니다.');
   }
@@ -1976,7 +1998,7 @@ export function applyPlayerAction(
     };
   }
 
-  const reforgeResult = resolveReforgeAction(state, action);
+  const reforgeResult = action.type === 'melee_hit' ? undefined : resolveReforgeAction(state, action);
   if (reforgeResult) return reforgeResult;
 
   if (action.type === 'buy_item' || action.type === 'sell_item') {
@@ -2868,7 +2890,8 @@ export function applyPlayerAction(
     }
 
     let resolvedTargetIds: string[] = [];
-    if (skillDef.target !== 'self') {
+    if (hits) resolvedTargetIds = [...hits];
+    else if (skillDef.target !== 'self') {
       if (!action.target) {
         return reject('no_target', '스킬 대상을 지정해야 합니다.');
       }
@@ -3072,33 +3095,38 @@ export function applyPlayerAction(
       }
     }
   } else if (action.type === 'shoot') {
-    const check = validateShootTarget(player, floor, action.target);
-    if (!check.ok) {
-      return reject(check.reason, check.message);
-    }
-    const pierceCount = player.equippedWeapon?.shootPierceCount ?? 0;
-    const shootTargetIds: string[] = [enemies[check.enemyIndex]!.id];
-    if (pierceCount > 0) {
-      const shootRange = getPlayerShootRange(player);
-      const dx = action.target.x - player.pos.x;
-      const dy = action.target.y - player.pos.y;
-      const maxD = Math.max(Math.abs(dx), Math.abs(dy), 1);
-      const rayEnd: Coord = {
-        x: player.pos.x + Math.round((dx / maxD) * shootRange),
-        y: player.pos.y + Math.round((dy / maxD) * shootRange),
-      };
-      const line = getLineCoords(player.pos, rayEnd);
-      for (const coord of line) {
-        if (sameCoord(coord, player.pos)) continue;
-        if (chebyshevDistance(player.pos, coord) > shootRange) break;
-        const tile = floor.map.tiles[coord.y]?.[coord.x];
-        if (!tile || tile === 'wall') break;
-        const hitEnemy = enemies.find(
-          (e) => e.hp > 0 && sameCoord(e.pos, coord),
-        );
-        if (hitEnemy && !shootTargetIds.includes(hitEnemy.id)) {
-          shootTargetIds.push(hitEnemy.id);
-          if (shootTargetIds.length >= 1 + pierceCount) break;
+    const shootTargetIds = hits ? [...hits] : [];
+    if (!hits) {
+      const check = validateShootTarget(player, floor, action.target);
+      if (!check.ok) {
+        return reject(check.reason, check.message);
+      }
+      const pierceCount = player.equippedWeapon?.shootPierceCount ?? 0;
+      const first = enemies[check.enemyIndex];
+      if (!first) return reject('no_target', '사격 대상이 없습니다.');
+      shootTargetIds.push(first.id);
+      if (pierceCount > 0) {
+        const shootRange = getPlayerShootRange(player);
+        const dx = action.target.x - player.pos.x;
+        const dy = action.target.y - player.pos.y;
+        const maxD = Math.max(Math.abs(dx), Math.abs(dy), 1);
+        const rayEnd: Coord = {
+          x: player.pos.x + Math.round((dx / maxD) * shootRange),
+          y: player.pos.y + Math.round((dy / maxD) * shootRange),
+        };
+        const line = getLineCoords(player.pos, rayEnd);
+        for (const coord of line) {
+          if (sameCoord(coord, player.pos)) continue;
+          if (chebyshevDistance(player.pos, coord) > shootRange) break;
+          const tile = floor.map.tiles[coord.y]?.[coord.x];
+          if (!tile || tile === 'wall') break;
+          const hitEnemy = enemies.find(
+            (e) => e.hp > 0 && sameCoord(e.pos, coord),
+          );
+          if (hitEnemy && !shootTargetIds.includes(hitEnemy.id)) {
+            shootTargetIds.push(hitEnemy.id);
+            if (shootTargetIds.length >= 1 + pierceCount) break;
+          }
         }
       }
     }
@@ -3157,8 +3185,9 @@ export function applyPlayerAction(
         rng = hitRes.rng;
       }
     }
-  } else if (action.type === 'move') {
-    const dest = offsetCoord(player.pos, action.dir);
+  } else if (action.type === 'move' || action.type === 'melee_hit') {
+    const dest = action.type === 'melee_hit' ? enemies.find(e => e.id === hits?.[0] && e.hp > 0)?.pos : offsetCoord(player.pos, action.dir);
+    if (!dest) return reject('no_target', '공격 대상이 없습니다.');
     if (!inBounds(floor.map, dest)) {
       return reject('out_of_bounds', '던전 경계 밖으로 이동할 수 없습니다.');
     }

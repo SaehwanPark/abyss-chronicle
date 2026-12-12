@@ -1,3 +1,4 @@
+import { contacts, type Direct } from '../application/direct.ts';
 import { motionMs } from '../application/motion.ts';
 import { relativeArrow } from './threats.ts';
 import { position, trackReactions, type Reactions, trackWalks, type Walks } from './walk.ts';
@@ -123,14 +124,33 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     cursor = undefined;
     tactical = false;
   }
+  function aim(code: string): Direct | undefined {
+    if (code === 'KeyF') return { kind: 'aim', attack: 'melee', yaw };
+    if (code === 'KeyT') return { kind: 'aim', attack: 'shoot', yaw };
+    const skill = view.skills[Number(code.slice(5)) - 1];
+    if (skill && !skill.aoe && skill.target !== 'self') return { kind: 'aim', attack: 'skill', skillId: skill.id, yaw };
+    return undefined;
+  }
+  function predicted(intent: Direct) {
+    const reach = intent.attack === 'skill' ? view.skills.find(s => s.id === intent.skillId)?.range : view.shootRange;
+    const shape = intent.attack === 'melee' ? view.meleeArc : { reach: reach ?? 0, halfAngle: 0 };
+    return contacts(view.tiles, view.position, intent.yaw, shape, view.visibleEnemies)[0];
+  }
   function target(code: string) {
+    const intent = aim(code);
+    if (state.rules === 3 && !lab && intent) {
+      const enemy = predicted(intent);
+      return enemy ? { intent, enemy } : undefined;
+    }
     if (code === 'KeyF') return pickTarget(view, yaw, 'melee');
     if (code === 'KeyT') return pickTarget(view, yaw, 'shoot');
     return pickTarget(view, yaw, 'skill', view.skills[Number(code.slice(5)) - 1]?.id);
   }
   function show() {
     const attacking = strike && state.timeMs < strike.ready ? strike : undefined;
-    const enemy = attacking ? view.visibleEnemies.find(e => e.id === attacking.targetId) : target(primary)?.enemy;
+    const enemy = attacking && 'aim' in attacking && attacking.aim && state.timeMs < attacking.impactAt
+      ? predicted(attacking.aim) : attacking ? attacking.hits[0] ?? view.visibleEnemies.find(e => e.id === attacking.targetId)
+        : target(primary)?.enemy;
     const progress = attacking ? (state.timeMs - attacking.start) / (attacking.ready - attacking.start) : undefined;
     const focus = enemy ? `${enemy.name} · ${roles[enemy.role ?? 'melee']} · HP ${enemy.hp}/${enemy.maxHp}` : '';
     const phase = snapshot.pendingMelee || snapshot.pendingRanged ? '준비 중'
@@ -151,7 +171,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     view = snapshot.observation;
     if (!view.skills[slot]) slot = 0;
     strike = strikeAt(before, snapshot, strike, walks);
-    walks = settings.reduced ? new Map() : trackWalks(old, view, walks, state.timeMs);
+    walks = settings.reduced || state.rules === 3 ? new Map() : trackWalks(old, view, walks, state.timeMs);
     if (view.visibleBoss && view.visibleBoss.id !== before.observation.visibleBoss?.id) sound.play('heavy', mix, 'stone');
     const warning = view.visibleTelegraphs.find(t => !old.visibleTelegraphs.some(prior => prior.actorId === t.actorId));
     if (warning) {
@@ -403,6 +423,8 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     } else if (code === 'Escape') pause();
     else if (code === 'KeyE') submit(interact(view));
     else if (code === 'KeyF' || code === 'KeyT' || code.startsWith('Digit')) {
+      const direct = state.rules === 3 && !lab ? aim(code) : undefined;
+      if (direct) return submit(direct);
       const choice = target(code);
       if (choice) submit(choice.intent);
       else {

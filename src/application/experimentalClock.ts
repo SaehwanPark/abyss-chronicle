@@ -1,3 +1,4 @@
+import { arcs, contacts, type Direct } from './direct.ts';
 import { bodyRadius, cell, crossCell, motionMs, stride } from './motion.ts';
 import type { ContentPack } from '../content/schema.ts';
 import { projectObservation } from './session.ts';
@@ -7,7 +8,7 @@ import { computeFov, mergeExplored } from '../engine/fov.ts';
 import { directionBetween } from '../engine/pathfinding.ts';
 import { isActorStunned, regenerateTurnResources, tickActorStatusesDetailed, tickSelectedCooldowns } from '../engine/tactics.ts';
 import {
-  applyPlayerAction,
+  applyAttackEffects, applyPlayerAction,
   createEnemyTurnState,
   getCurrentFloorState,
   MAX_INVENTORY_SIZE,
@@ -56,6 +57,7 @@ export type FieldAction =
 export type Management = Extract<GameAction, { type: 'buy_item' | 'sell_item' | 'learn_skill' | 'equip_skill' }>;
 export type ClockIntent =
   | { readonly kind: 'field'; readonly action: FieldAction }
+  | Direct
   | RangedIntent
   | CastIntent
   | { readonly kind: Travel }
@@ -63,7 +65,7 @@ export type ClockIntent =
   | { readonly kind: 'melee'; readonly targetId: string };
 type PendingAction =
   | { readonly kind: 'field'; readonly action: FieldAction; readonly impactAt: number }
-  | { readonly kind: 'ranged'; readonly intent: RangedIntent | CastIntent; readonly start: number; readonly impactAt: number }
+  | { readonly kind: 'ranged'; readonly intent: RangedIntent | CastIntent | Direct; readonly start: number; readonly impactAt: number }
   | { readonly kind: 'travel'; readonly action: Travel; readonly impactAt: number }
   | { readonly kind: 'move'; readonly dir: Direction; readonly impactAt: number }
   | { readonly kind: 'melee'; readonly targetId: string; readonly impactAt: number };
@@ -190,11 +192,14 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
   const pending = state.pendingAction;
   const style = meleeStyle(state.game, content);
   const weapon = state.game.player.equippedWeapon?.weaponType;
+  const directMelee = pending?.kind === 'ranged' && pending.intent.kind === 'aim' && pending.intent.attack === 'melee';
   const attack = pending?.kind === 'melee'
     ? { family: style, targetId: pending.targetId, impactAt: pending.impactAt, start: pending.impactAt - meleeTimes[style].windup }
     : pending?.kind === 'ranged'
-      ? { family: pending.intent.kind === 'shoot' || weapon === 'bow' ? 'bow' as const : 'spell' as const,
+      ? { family: pending.intent.kind === 'aim' && pending.intent.attack === 'melee' ? style
+          : pending.intent.kind === 'shoot' || weapon === 'bow' ? 'bow' as const : 'spell' as const,
           targetId: 'targetId' in pending.intent ? pending.intent.targetId : undefined,
+          aim: pending.intent.kind === 'aim' ? pending.intent : undefined,
           impactAt: pending.impactAt, start: pending.start }
       : undefined;
   return {
@@ -210,9 +215,9 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     eventCount: state.publicEvents.length,
     pendingCast: pending?.kind === 'ranged' && (pending.intent.kind === 'cast' || pending.intent.kind === 'self')
       ? pending.intent : undefined,
-    pendingRanged: state.pendingAction?.kind === 'ranged' ? state.pendingAction.intent.kind : undefined,
+    pendingRanged: !directMelee && pending?.kind === 'ranged' ? pending.intent.kind === 'aim' ? pending.intent.attack : pending.intent.kind : undefined,
     lastRangedOutcome: state.lastRangedOutcome,
-    pendingMelee: state.pendingAction?.kind === 'melee',
+    pendingMelee: directMelee || pending?.kind === 'melee',
     lastMeleeOutcome: state.lastMeleeOutcome,
     meleeTargets,
     observation: {
@@ -246,6 +251,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
       pendingSkillChoices: observation.pendingSkillChoices,
       canSwapSkills: observation.canSwapSkills,
       wielded: weapon === 'bow' ? 'bow' as const : weapon === 'staff' ? 'spell' as const : style,
+      meleeArc: arcs[style],
       shootRange: observation.shootRange,
       seed: observation.seed,
       turn: observation.turn,
@@ -372,6 +378,27 @@ export function submitExperimentalMelee(
   };
 }
 
+function directShape(state: ExperimentalClockState, intent: Direct, content: ContentPack) {
+  const view = projectObservation(state.game, content);
+  if (intent.attack === 'melee') return arcs[meleeStyle(state.game, content)];
+  if (intent.attack === 'shoot') return view.shootRange ? { reach: view.shootRange, halfAngle: 0 } : undefined;
+  if (intent.attack !== 'skill') return undefined;
+  const skill = view.skills.find(sk => sk.id === intent.skillId && !sk.aoe && sk.target !== 'self');
+  return skill?.usableNow ? { reach: skill.range, halfAngle: 0 } : undefined;
+}
+
+function directImpact(state: ExperimentalClockState, intent: Direct, content: ContentPack) {
+  const shape = directShape(state, intent, content);
+  if (!shape || isActorStunned(state.game.player, content)) return undefined;
+  const view = projectObservation(state.game, content);
+  const targets = contacts(view.tiles, state.position ?? view.player.pos, intent.yaw, shape, view.visibleEnemies);
+  const first = targets[0];
+  if (!first) return undefined;
+  const count = intent.attack === 'shoot' ? 1 + (state.game.player.equippedWeapon?.shootPierceCount ?? 0) : 1;
+  return applyAttackEffects(state.game, content, intent.attack === 'skill' ? intent : intent.attack,
+    targets.slice(0, count).map(target => target.id), first.pos);
+}
+
 export function submitClockIntent(
   state: ExperimentalClockState, intent: ClockIntent, content: ContentPack,
 ): ReturnType<typeof submitExperimentalMove> {
@@ -379,6 +406,17 @@ export function submitClockIntent(
   if (intent.kind === 'melee') return submitExperimentalMelee(state, intent.targetId, content);
   if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
   if (state.queued || state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
+  if (intent.kind === 'aim') {
+    if (state.rules !== 3 || !Number.isFinite(intent.yaw) || isActorStunned(state.game.player, content) ||
+      !directShape(state, intent, content)) return { ok: false, reason: 'unavailable' };
+    const timing = intent.attack === 'melee' ? meleeTimes[meleeStyle(state.game, content)]
+      : { windup: 300, total: intent.attack === 'shoot' ? 800 : 700 };
+    return { ok: true, state: {
+      ...state, playerReadyAt: state.timeMs + timing.total,
+      ...(intent.attack === 'melee' ? { lastMeleeOutcome: undefined } : { lastRangedOutcome: undefined }),
+      pendingAction: { kind: 'ranged', intent, start: state.timeMs, impactAt: state.timeMs + timing.windup },
+    } };
+  }
   if (intent.kind === 'shoot' || intent.kind === 'skill' || intent.kind === 'cast' || intent.kind === 'self') {
     const preview = rangedAction(state.game, intent, content);
     if (!preview) return { ok: false, reason: 'no_target' };
@@ -653,6 +691,7 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
   const pending = state.pendingAction;
   if (!pending) return state;
   const cleared: ExperimentalClockState = { ...state, pendingAction: undefined };
+  const directMelee = pending.kind === 'ranged' && pending.intent.kind === 'aim' && pending.intent.attack === 'melee';
   let dir: Direction | undefined;
   if (pending.kind === 'move') {
     if (occupied(state.game, pending.dir)) return cleared;
@@ -675,7 +714,8 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     : pending.kind === 'travel'
     ? applyPlayerAction(state.game, { type: pending.action }, content)
     : pending.kind === 'ranged'
-      ? rangedAction(state.game, pending.intent, content)
+      ? pending.intent.kind === 'aim' ? directImpact(state, pending.intent, content)
+        : rangedAction(state.game, pending.intent, content)
       : dir && applyPlayerAction(state.game, { type: 'move', dir }, content);
   if (result && !('ok' in result) && (result.kind === 'floor_transition' || result.kind === 'victory')) {
     const turn = state.game.turn + 1;
@@ -686,11 +726,11 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     return { ...next, publicEvents: [...state.publicEvents, ...publicExperimentalEvents(state.game, game, events)] };
   }
   if (!result || 'ok' in result || result.kind !== 'turn') {
-    if (pending.kind === 'ranged') return {
+    if (pending.kind === 'ranged' && !directMelee) return {
       ...cleared, game: { ...state.game, turn: state.game.turn + 1 },
       lastRangedOutcome: { outcome: isActorStunned(state.game.player, content) ? 'interrupted' : 'miss', timeMs: state.timeMs },
     };
-    return pending.kind === 'melee'
+    return pending.kind === 'melee' || directMelee
       ? { ...cleared, game: { ...state.game, turn: state.game.turn + 1 }, lastMeleeOutcome: { outcome: 'miss', timeMs: state.timeMs } }
       : cleared;
   }
@@ -731,11 +771,11 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
       state.game, game, game.eventLog.slice(state.game.eventLog.length),
     )],
-    lastRangedOutcome: pending.kind === 'ranged' ? {
+    lastRangedOutcome: pending.kind === 'ranged' && !directMelee ? {
       outcome: pending.intent.kind === 'cast' || pending.intent.kind === 'self' ? 'resolved' : 'hit',
       timeMs: state.timeMs,
     } : state.lastRangedOutcome,
-    lastMeleeOutcome: pending.kind === 'melee' ? { outcome: 'hit', timeMs: state.timeMs } : state.lastMeleeOutcome,
+    lastMeleeOutcome: pending.kind === 'melee' || directMelee ? { outcome: 'hit', timeMs: state.timeMs } : state.lastMeleeOutcome,
   })));
 }
 

@@ -1,0 +1,64 @@
+import type { Coord } from '../engine/types.ts';
+import { bodyRadius, cell } from './motion.ts';
+
+export type Direct =
+  | { readonly kind: 'aim'; readonly attack: 'melee' | 'shoot'; readonly yaw: number }
+  | { readonly kind: 'aim'; readonly attack: 'skill'; readonly skillId: string; readonly yaw: number };
+
+export const arcs = {
+  dagger: { reach: 0.9, halfAngle: Math.PI / 8 },
+  sword: { reach: 1.2, halfAngle: Math.PI * 40 / 180 },
+  heavy: { reach: 1.45, halfAngle: Math.PI / 3 },
+};
+
+type Tiles = readonly (readonly string[])[];
+/** 선분이 모서리에 닿으면 두 벽 모두 검사한다. 공개되지 않은 지형 너머로 조준하지 않는다. */
+export function clearPath(tiles: Tiles, from: Coord, to: Coord) {
+  let { x, y } = cell(from);
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  let tx = dx ? (x + sx / 2 - from.x) / dx : Infinity;
+  let ty = dy ? (y + sy / 2 - from.y) / dy : Infinity;
+  const blocked = (i: number, j: number) => {
+    const tile = tiles[j]?.[i];
+    return !tile || tile === 'unknown' || tile === 'wall';
+  };
+  while (Math.min(tx, ty) <= 1) {
+    const horizontal = tx <= ty + 1e-9;
+    const vertical = ty <= tx + 1e-9;
+    if (horizontal && vertical && (blocked(x + sx, y) || blocked(x, y + sy))) return false;
+    if (horizontal) { x += sx; tx += 1 / Math.abs(dx); }
+    if (vertical) { y += sy; ty += 1 / Math.abs(dy); }
+    if (blocked(x, y)) return false;
+  }
+  return true;
+}
+
+interface Target { readonly pos: Coord; readonly id: string }
+
+/** 근접 부채꼴과 원거리 선분에 몸체가 닿는 후보를 가까운 순으로 돌려준다. */
+export function contacts<T extends Target>(
+  tiles: Tiles, origin: Coord, yaw: number, shape: { reach: number; halfAngle: number },
+  candidates: readonly T[],
+) {
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  return candidates.flatMap(target => {
+    const dx = target.pos.x - origin.x, dy = target.pos.y - origin.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > shape.reach + bodyRadius + 1e-9) return [];
+    const along = dx * sin - dy * cos;
+    const lateral = dx * cos + dy * sin;
+    const across = Math.abs(lateral);
+    const angle = Math.atan2(across, along);
+    const outside = Math.max(0, angle - shape.halfAngle);
+    const nearest = Math.min(shape.reach, Math.max(0, distance * Math.cos(outside)));
+    const gap = Math.hypot(distance * Math.cos(outside) - nearest, distance * Math.sin(outside));
+    if (gap > bodyRadius + (shape.halfAngle ? 0 : 0.12)) return [];
+    // 부채꼴의 가장 가까운 점이 몸체에 닿으면 그 접점까지의 벽을 검사한다.
+    const bearing = yaw + Math.sign(lateral) * Math.min(angle, shape.halfAngle);
+    const point = { x: origin.x + nearest * Math.sin(bearing), y: origin.y - nearest * Math.cos(bearing) };
+    if (!clearPath(tiles, origin, point)) return [];
+    return [{ target, distance, angle }];
+  }).sort((a, b) => a.distance - b.distance || a.angle - b.angle ||
+    (a.target.id < b.target.id ? -1 : a.target.id > b.target.id ? 1 : 0)).map(entry => entry.target);
+}

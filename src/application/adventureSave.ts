@@ -90,6 +90,8 @@ export function decodeAdventure(raw: string, content: ContentPack) {
     !validFloor(game, game.currentFloor, time, clock) ||
     new Set(clock.frozen.map(f => f.depth)).size !== clock.frozen.length ||
     clock.frozen.some(f => f.depth === game.currentFloor || f.leftAt > time || !validFloor(game, f.depth, f.leftAt, f))) return undefined;
+  if (parsed.data.rules < 3 && (clock.queued?.intent.kind === 'aim' ||
+    clock.pendingAction?.kind === 'ranged' && clock.pendingAction.intent.kind === 'aim')) return undefined;
   if (clock.position && (parsed.data.rules !== 3 || !sameCoord(cell(clock.position), game.player.pos) ||
     !fits(game, clock.position))) return undefined;
   const state: ExperimentalClockState = {
