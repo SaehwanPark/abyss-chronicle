@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import { createNewRun } from '../src/engine/step.ts';
-import { advanceExperimentalClock, createExperimentalClock, observeExperimentalClock, submitClockIntent } from '../src/application/experimentalClock.ts';
+import { advanceExperimentalClock, createExperimentalClock, observeExperimentalClock, queueClockIntent, submitClockIntent } from '../src/application/experimentalClock.ts';
 import { clockTrace, replayClock } from '../src/application/clockReplay.ts';
 import { pickTarget } from '../src/adventure/target.ts';
 
@@ -57,4 +57,18 @@ it('공개 관찰에 있어도 맞닿은 벽 모서리에 가린 적은 자동 �
   const view = observeExperimentalClock(createExperimentalClock(game), pack).observation;
   expect(view.rangedChoices).toContainEqual(firebolt);
   expect(pickTarget(view, Math.PI / 4, 'skill', 'firebolt')).toBeUndefined();
+});
+
+it('이동 회복 마지막 150ms부터 직접 기술을 조준하고 회복 후 한 번만 실행한다', () => {
+  const move = submitClockIntent(start('pyromancer'), { kind: 'move', dir: 'n' }, pack);
+  if (!move.ok) throw new Error(move.reason);
+  const early = advance(move.state, 149);
+  expect(observeExperimentalClock(early, pack).observation.rangedChoices).toEqual([]);
+  const ready = advance(early, 150);
+  expect(observeExperimentalClock(ready, pack).observation.rangedChoices).toContainEqual(firebolt);
+  const queued = queueClockIntent(ready, firebolt, pack);
+  if (!queued.ok) throw new Error(queued.reason);
+  expect(observeExperimentalClock(queued.state, pack).observation.rangedChoices).toEqual([]);
+  expect(advance(queued.state, 599).game.player.mana).toBe(19);
+  expect(advance(queued.state, 600).game.player.mana).toBe(15);
 });

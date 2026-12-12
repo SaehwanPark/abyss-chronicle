@@ -124,3 +124,5 @@
 .crypt .pause-actions > button { margin: 0; padding: .55em .75em; }
 .pause-actions > a { padding: .55em .2em; }
 .crypt .pack { word-break: keep-all; overflow-wrap: anywhere; text-align: left; }
+
+.crypt footer button.quick[aria-current="true"] { outline: 2px solid #ffce78; outline-offset: 1px; opacity: 1; }

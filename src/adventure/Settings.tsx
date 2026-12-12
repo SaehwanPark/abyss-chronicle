@@ -21,7 +21,7 @@ export function Settings({ initial, apply }: { initial: Options; apply: (value: 
       <h2>탐험</h2>
       <p>유물을 회수하고 출구로 탈출하세요. 지도에서 흰 점은 아이템, 보라색은 조우, 금색은 상점입니다.
         방향키로 둘러보거나 화면을 클릭해 마우스를 잠급니다. Esc로 잠금을 풀면 시간이 멈춥니다.</p>
-      <p>하단 숫자로 기술을 씁니다. 다중 사격은 표시된 대상을 확인한 뒤 확정하세요. 조준 중 Tab으로 지도를 열고 방향키로 이동한 뒤 Enter로 확정합니다.
+      <p>화면 클릭으로 마우스를 잠그면 좌클릭으로 기본 공격합니다. 휠로 기술을 골라 우클릭하거나 숫자키로 씁니다. 조준 중 다시 우클릭하면 확정하고 휠로 전환하면 취소합니다. 다중 사격은 표시된 대상을 확인한 뒤 확정하세요. 조준 중 Tab으로 지도를 열고 방향키로 이동한 뒤 Enter로 확정합니다.
         Esc로 조준이나 예약을 취소합니다. Space로 정지·재개합니다. 자동 탐색은 적이나 피해를 감지하면 멈춥니다.</p>
       <div className="option-grid">
         {ranges.map(([key, label, min, max, step]) => <label key={key}>{label} {settings[key]}

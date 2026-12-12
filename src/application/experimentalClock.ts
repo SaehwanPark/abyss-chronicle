@@ -161,6 +161,14 @@ function rangedAction(game: GameState, intent: RangedIntent | CastIntent, conten
     : { type: 'use_skill', skillId: intent.skillId, target: target.pos }, content, 'normal', 'external');
 }
 
+const bufferMs = 150;
+
+/** 회복 끝에 다음 직접 공격의 공개 후보를 미리 조준할 수 있는 구간이다. */
+export function canBufferAttack(state: ExperimentalClockState) {
+  const remaining = state.playerReadyAt - state.timeMs;
+  return !state.queued && !state.pendingAction && !state.paused && remaining > 0 && remaining <= bufferMs;
+}
+
 /** 현재 공개 관찰만 반환하며 미인지 적과 그 행동 시각을 노출하지 않는다. */
 export function observeExperimentalClock(state: ExperimentalClockState, content: ContentPack) {
   const observation = projectObservation(state.game, content);
@@ -169,9 +177,11 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     ...(observation.shopHere?.stock.map(entry => entry.item) ?? []),
     ...(observation.pendingBossReward?.choices ?? []),
   ].map(item => item.id));
-  const canAct = !state.paused && !state.game.pendingBossReward && !state.pendingAction && state.timeMs >= state.playerReadyAt &&
+  const active = !state.paused && !state.game.pendingBossReward && !state.pendingAction &&
     state.game.status === 'playing' && !isActorStunned(state.game.player, content);
-  const meleeTargets = canAct
+  const canAct = active && state.timeMs >= state.playerReadyAt;
+  const canAim = canAct || active && canBufferAttack(state);
+  const meleeTargets = canAim
     ? observation.visibleEnemies.filter((enemy) => directionBetween(state.game.player.pos, enemy.pos) !== null).map((enemy) => enemy.id)
     : [];
   const pending = state.pendingAction;
@@ -280,7 +290,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
       recentEvents: state.publicEvents.slice(-14),
       meleeTargets,
       skills: observation.skills.map(sk => ({ ...sk, requiresLos: content.skills.get(sk.id)?.requiresLos ?? true })),
-      rangedChoices: canAct ? rangedChoices(observation) : [],
+      rangedChoices: canAim ? rangedChoices(observation) : [],
       legalActions: canAct
         ? observation.legalActions.filter((entry) => ['move', 'ascend', 'descend', 'pickup', 'use_exit'].includes(entry.kind)).map(({ action, kind }) => ({ action, kind }))
         : [],
@@ -386,7 +396,7 @@ export function queueClockIntent(
   state: ExperimentalClockState, intent: ClockIntent, content: ContentPack,
 ): ReturnType<typeof submitClockIntent> {
   if (state.pendingAction?.kind === 'move' || state.queued || (!state.paused && (state.playerReadyAt <= state.timeMs ||
-    state.playerReadyAt - state.timeMs > 150))) return { ok: false, reason: 'busy' };
+    state.playerReadyAt - state.timeMs > bufferMs))) return { ok: false, reason: 'busy' };
   const preview = submitClockIntent({ ...state, paused: false, playerReadyAt: state.timeMs,
     pendingAction: undefined }, intent, content);
   if (!preview.ok) return preview;
