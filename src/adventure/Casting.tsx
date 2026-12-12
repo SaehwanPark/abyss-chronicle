@@ -1,3 +1,4 @@
+import { cell } from '../application/motion.ts';
 import { Warning } from './ThreatHud.tsx';
 import { keyName } from './options.ts';
 import type { connect, Hud } from './controller.ts';
@@ -23,7 +24,7 @@ export function Casting({ hud, driver }: { hud: Hud; driver: ReturnType<typeof c
         const disabled = tile === 'unknown' || distance > Math.max(5, skill.range) || skill.target === 'self';
         const pos = { x, y };
         const player = sameCoord(view.player.pos, pos);
-        const target = view.visibleEnemies.some(e => sameCoord(e.pos, pos));
+        const target = view.visibleEnemies.some(e => sameCoord(cell(e.pos), pos));
         const covered = preview.tiles.some(t => sameCoord(t, pos));
         return <button key={x} aria-label={`지도 ${x}, ${y}`} disabled={disabled} tabIndex={-1}
           className={tile === 'wall' ? 'wall' : tile === 'unknown' ? 'unknown' : [covered ? 'covered' : '', threatened(view, pos) ? 'danger' : ''].join(' ')}

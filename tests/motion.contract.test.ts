@@ -60,3 +60,30 @@ it('소수 좌표는 저장하지만 이동 입력은 재개하지 않으며 칸
   expect(old?.state.rules).toBe(2);
   expect(clockTrace.safeParse([{ at: 0, command: 'steer', yaw: Infinity }]).success).toBe(false);
 });
+
+it('한 걸음은 열린 모서리로 우회하고 양쪽이 막힌 대각선은 거부한다', () => {
+  const wall = makeOpenArena(game, center, [], { x: 6, y: 4 });
+  const input = clockTrace.parse([{ at: 0, command: 'submit', intent: { kind: 'move', dir: 'ne' } }]);
+  const moving = replayClock(createExperimentalClock(wall), input, content);
+  if (!moving.ok) throw new Error(moving.reason);
+  expect(observeExperimentalClock(advance(moving.state, 50), content).observation.position).toEqual({ x: 5, y: 3 });
+  expect(advance(moving.state, 100).game.player.pos).toEqual({ x: 6, y: 3 });
+  const floors = wall.floors.map(f => ({ ...f, map: { ...f.map, tiles: f.map.tiles.map((row, y) =>
+    row.map((tile, x) => y === 3 && x === 5 ? 'wall' as const : tile)) } }));
+  expect(replayClock(createExperimentalClock({ ...wall, floors }), input, content)).toMatchObject({
+    ok: false, reason: 'blocked_by_wall',
+  });
+});
+
+it('추격 중 표시된 몸체와 효과 시점 판정은 같은 위치를 사용한다', () => {
+  const chasing = createExperimentalClock(makeOpenArena(game, center, [makeEnemy('near', 5, 2)]));
+  const frame = advance(chasing, 900);
+  expect(observeExperimentalClock(frame, content).observation.visibleEnemies[0]?.pos.y).toBe(2.5);
+  const attack = replayClock(advance(chasing, 700), clockTrace.parse([
+    { at: 700, command: 'submit', intent: { kind: 'aim', attack: 'melee', yaw: 0 } },
+    { at: 900, command: 'advance' },
+  ]), content);
+  if (!attack.ok) throw new Error(attack.reason);
+  expect(attack.state.lastMeleeOutcome?.outcome).toBe('miss');
+  expect(observeExperimentalClock(advance(frame, 1200), content).observation.visibleEnemies[0]?.pos.y).toBe(3);
+});

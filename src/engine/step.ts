@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '2.5.0';
+export const ENGINE_VERSION = '2.6.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1244,6 +1244,7 @@ export function runSingleEnemyTurn(
   timing: 'classic' | 'external' = 'classic',
   direct?: 'melee' | 'shoot' | 'miss' | 'approach',
   areaHit?: boolean,
+  route?: (goal: Coord) => Coord | undefined,
 ): { readonly state: EnemyTurnState; readonly events: readonly GameEvent[] } {
   const start = timing === 'classic'
     ? tickSingleEnemy(state, current, i, content, repeatWeighting, { kind: 'classic' })
@@ -1606,27 +1607,31 @@ export function runSingleEnemyTurn(
     return finish();
   }
 
-  const occupiedKeys = new Set<string>([`${player.pos.x},${player.pos.y}`]);
-  for (const other of enemies) {
-    if (other.id !== enemy.id && other.hp > 0) {
-      occupiedKeys.add(`${other.pos.x},${other.pos.y}`);
+  let nextStep: Coord | undefined;
+  if (route) nextStep = route(targetPos);
+  else {
+    const occupiedKeys = new Set<string>([`${player.pos.x},${player.pos.y}`]);
+    for (const other of enemies) {
+      if (other.id !== enemy.id && other.hp > 0) {
+        occupiedKeys.add(`${other.pos.x},${other.pos.y}`);
+      }
     }
+
+    const path = findPath(
+      enemy.pos,
+      targetPos,
+      floor.map.width,
+      floor.map.height,
+      (c: Coord) => {
+        const tile = floor.map.tiles[c.y]?.[c.x];
+        if (!tile || tile === 'wall') return false;
+        if (sameCoord(c, player.pos)) return true;
+        return !occupiedKeys.has(`${c.x},${c.y}`);
+      },
+    );
+
+    nextStep = path?.[0];
   }
-
-  const path = findPath(
-    enemy.pos,
-    targetPos,
-    floor.map.width,
-    floor.map.height,
-    (c: Coord) => {
-      const tile = floor.map.tiles[c.y]?.[c.x];
-      if (!tile || tile === 'wall') return false;
-      if (sameCoord(c, player.pos)) return true;
-      return !occupiedKeys.has(`${c.x},${c.y}`);
-    },
-  );
-
-  const nextStep = path?.[0];
   if (nextStep && !sameCoord(nextStep, player.pos)) {
     const from = enemy.pos;
     const clearedLastSeen =
