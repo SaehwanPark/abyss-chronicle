@@ -1,4 +1,4 @@
-version: 1
+version: 2
 items:
   # 소모품
   - id: healing_potion
@@ -98,6 +98,7 @@ items:
     minDepth: 2
     description: 근접 위력 +4.
   - id: iron_mace
+    meleeStyle: heavy
     name: 강철 철퇴
     kind: weapon
     weaponType: melee
@@ -130,6 +131,7 @@ items:
     minDepth: 6
     description: 주문 위력 +7, 지능 +2, 최대 MP +6.
   - id: battle_axe
+    meleeStyle: heavy
     name: 전투 도끼
     kind: weapon
     weaponType: melee
@@ -209,6 +211,7 @@ items:
 
   # 보스 고유 보상 (9종 = 3보스 × 3종)
   - id: guardian_halberd
+    meleeStyle: heavy
     name: 파수꾼의 미늘창
     kind: weapon
     weaponType: melee
@@ -370,6 +373,7 @@ items:
     minDepth: 99
     description: 사거리 6, 원거리 위력 +6, 민첩 +2, 기본 사격 관통 +1.
   - id: ga_giant_axe
+    meleeStyle: heavy
     name: 거인 도끼
     kind: weapon
     weaponType: melee
@@ -425,6 +429,7 @@ items:
 
   # 잊힌 왕국 고유 장비
   - id: fk_royal_greatsword
+    meleeStyle: heavy
     name: 왕가의 대검
     kind: weapon
     weaponType: melee
@@ -487,6 +492,7 @@ items:
 
   # 마왕의 일곱 성채 고유 장비
   - id: sc_bone_scythe
+    meleeStyle: heavy
     name: 해골왕의 낫
     kind: weapon
     weaponType: melee
@@ -550,6 +556,7 @@ items:
     minDepth: 99
     description: 주문 위력 +5, 처치 시 MP +4·HP +3.
   - id: sc_golden_halberd
+    meleeStyle: heavy
     name: 황금 거인의 미늘창
     kind: weapon
     weaponType: melee
@@ -560,6 +567,7 @@ items:
     minDepth: 99
     description: 근접 위력 +7, 힘 +2, 민첩 +2.
   - id: forge_titans_edge
+    meleeStyle: heavy
     name: 대장간의 거인날
     kind: weapon
     weaponType: melee

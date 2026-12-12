@@ -1,13 +1,18 @@
+import { readFileSync } from 'node:fs';
+import { clockTrace } from '../src/application/clockReplay.ts';
 import { expect, test } from '@playwright/test';
 
 test('모험 시계 정지 및 시점 기준 이동과 안전 정지', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.goto('/?mode=adventure');
   const map = page.getByRole('img');
   await expect(map).toHaveAccessibleName('지도 20, 8 · 북서쪽');
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.keyboard.press('w');
   await expect(page.locator('header')).toContainText('0.0 s');
   await page.getByText('탐험 시작').click();
   await page.getByText('W 전진').click();
+  await page.clock.fastForward(100);
   await expect(map).toHaveAccessibleName('지도 19, 7 · 북서쪽');
   await page.keyboard.press('ArrowRight');
   await expect(map).toHaveAccessibleName('지도 19, 7 · 북쪽');
@@ -15,39 +20,57 @@ test('모험 시계 정지 및 시점 기준 이동과 안전 정지', async ({ 
   await expect(page.getByText('포커스 이탈')).toBeVisible();
   await page.keyboard.press('w');
   await expect(map).toHaveAccessibleName('지도 19, 7 · 북쪽');
+  await page.clock.fastForward(400);
+  await expect(page.locator('header')).toContainText('0.1 s');
   await page.getByText('탐험 계속').click();
+  await page.clock.fastForward(200);
   await page.keyboard.press('w');
+  await page.clock.fastForward(100);
   await expect(map).toHaveAccessibleName('지도 19, 6 · 북쪽');
 });
 
-test('travel-1 키 입력으로 첫 층 이동 후 긴 지연은 자동 정지', async ({ page }) => {
+test('travel-1 키 입력으로 전투와 층 이동, 지연 정지, 유물 획득과 탈출', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 800, height: 540 });
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.goto('/?mode=adventure');
   await page.getByText('탐험 시작').waitFor();
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.keyboard.press('p');
-  const sequence = 'nw n ne n ne e ne se se se s s s s s s s sw w sw sw w w w melee melee nw nw w w sw sw nw w w nw n n nw nw n ne ne';
+  const sequence = clockTrace.parse(JSON.parse(readFileSync('tests/fixtures/clock-travel.json', 'utf8')));
   const directions = 'n ne e se s sw w nw'.split(' ');
   let heading = 7;
-  for (const action of sequence.split(' ')) {
-    if (action === 'melee') {
-      await page.keyboard.press('f');
-      await page.clock.fastForward(300);
-    } else {
-      const next = directions.indexOf(action);
+  let time = 0;
+  for (const input of sequence) {
+    if (input.command !== 'submit') throw new Error('예상하지 못한 경로');
+    while (time < input.at) {
+      const elapsed = Math.min(300, input.at - time);
+      await page.clock.fastForward(elapsed);
+      time += elapsed;
+    }
+    if (input.intent.kind === 'melee') await page.keyboard.press('f');
+    else if (input.intent.kind === 'move') {
+      const next = directions.indexOf(input.intent.dir);
       const turns = (next - heading + 12) % 8 - 4;
       for (let i = 0; i < Math.abs(turns); i++) await page.keyboard.press(turns > 0 ? 'ArrowRight' : 'ArrowLeft');
       heading = next;
       await page.keyboard.press('w');
+    } else {
+      if (input.intent.kind === 'descend') await expect(page.getByText('E 계단 이용')).toBeVisible();
+      await page.keyboard.press('e');
+      if (input.at === 13500) {
+        await page.clock.fastForward(160);
+        time += 160;
+        await expect(page.locator('header')).toContainText('2층');
+        await page.clock.fastForward(800);
+        await expect(page.getByText('시간 지연 감지')).toBeVisible();
+        await page.keyboard.press('p');
+      }
     }
-    await page.clock.fastForward(300);
   }
-  await expect(page.getByText('E 계단 이용')).toBeVisible();
-  await page.keyboard.press('e');
-  await page.clock.fastForward(150);
-  await expect(page.locator('header')).toContainText('2층');
-  await page.clock.fastForward(800);
-  await expect(page.getByText('시간 지연 감지')).toBeVisible();
+  await page.clock.fastForward(100);
+  await expect(page.getByText('탈출 성공')).toBeVisible();
+  await expect(page.locator('header')).toContainText('25.0 s');
 });
 
 test('클래식에서는 모험 번들을 요청하지 않는다', async ({ page }) => {
@@ -80,3 +103,30 @@ for (const hero of ['ranger', 'pyromancer']) {
     if (hero === 'pyromancer') await expect(page.locator('aside')).toContainText('MP 15');
   });
 }
+
+test('Combat Feel Lab 효과를 끄고 다시 재생해도 같은 시점에 같은 피해가 발생한다', async ({ page }) => {
+  await page.goto('/?mode=adventure&lab=1');
+  const capture = page.getByText('명중 +55ms');
+  await capture.click();
+  const lab = page.locator('.feel-lab');
+  await expect(lab).toContainText('2855 ms');
+  await expect(lab).toContainText('8 피해');
+  await page.getByLabel('파편').uncheck();
+  await page.getByLabel('강도').selectOption('0.35');
+  await capture.click();
+  await expect(lab).toContainText('2855 ms');
+  await expect(lab).toContainText('8 피해');
+});
+
+test('crypt-1728 무대응 화염술사의 사망 후에는 입력으로 시계를 재개할 수 없다', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.goto('/?mode=adventure&hero=pyromancer');
+  await page.getByText('탐험 시작').waitFor();
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.keyboard.press('p');
+  for (let i = 0; i < 30; i++) await page.clock.fastForward(500);
+  await expect(page.getByText('탐험 종료')).toBeVisible();
+  await page.keyboard.press('p');
+  await page.clock.fastForward(300);
+  await expect(page.locator('header')).toContainText('14.6 s');
+});
