@@ -43,7 +43,8 @@ test('재련 순위표와 이전 규칙의 기록을 키보드와 포인터로 �
       records: [forgeFirst, forgeSecond, legacy],
     }),
   });
-  await page.goto('/');
+  await page.goto('/?mode=classic');
+  await expect(page.locator('.dungeon-viewport-frame')).toHaveAttribute('data-renderer-status', 'ready');
   await page.keyboard.press('KeyM');
   await page.getByRole('button', { name: '저장 불러오기' }).click();
   const viewport = page.locator('.dungeon-viewport-frame');

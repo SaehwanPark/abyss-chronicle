@@ -39,7 +39,7 @@ export function openClockSession(raw: unknown, content: ContentPack, restore: bo
   if (!parsed.success) return undefined;
   const save = parsed.data;
   if (save.contentVersion !== content.version || !content.classes.has(save.classId) ||
-    !content.scenarios.has(save.scenarioId) || save.inputs.some((input) => input.at > save.timeMs)) return undefined;
+    !content.scenarios.get(save.scenarioId)?.adventure || save.inputs.some((input) => input.at > save.timeMs)) return undefined;
   const game = createNewRun(save.seed, content, undefined, save.scenarioId, save.classId);
   const replay = replayClock(createExperimentalClock(game), save.inputs, content);
   if (!replay.ok || replay.state.timeMs !== save.timeMs) return undefined;

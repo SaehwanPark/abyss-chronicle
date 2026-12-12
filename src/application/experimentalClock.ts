@@ -187,6 +187,9 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     meleeTargets,
     observation: {
       version: observation.version,
+      scenarioName: observation.scenarioName,
+      relicRequired: observation.relicRequired,
+      relicName: observation.relicName,
       className: observation.className,
       wielded: weapon === 'bow' ? 'bow' as const : weapon === 'staff' ? 'spell' as const : style,
       shootRange: observation.shootRange,

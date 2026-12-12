@@ -109,7 +109,7 @@ async function loadSavedRun(page: Page, savedRun: string): Promise<void> {
     window.localStorage.setItem('gulmasil:save:v1', save);
     window.sessionStorage.setItem('gulmasil:qa-fixture-loaded', '1');
   }, savedRun);
-  await page.goto('/');
+  await page.goto('/?mode=classic');
   const viewport = page.locator('.dungeon-viewport-frame');
   await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
     timeout: 15_000,

@@ -1,3 +1,4 @@
+import type { Launch } from '../application/launch.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   didPlayerTakeDamage,
@@ -126,7 +127,7 @@ function createBrowserRunId(): string {
   return `browser-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function App() {
+export function App({ launch }: { launch: Launch }) {
   const contentPack = useMemo(() => getBrowserContentPack(), []);
   const classList = useMemo(
     () => [...contentPack.classes.values()],
@@ -136,21 +137,22 @@ export function App() {
     () => [...contentPack.scenarios.values()],
     [contentPack],
   );
-  const [seedInput, setSeedInput] = useState('abyss-0');
-  const [selectedClassId, setSelectedClassId] = useState('warrior');
-  const [selectedScenarioId, setSelectedScenarioId] = useState('deep_campaign');
+  const [seedInput, setSeedInput] = useState(launch.seed);
+  const [selectedClassId, setSelectedClassId] = useState(launch.classId);
+  const [selectedScenarioId, setSelectedScenarioId] = useState(launch.scenarioId);
   const [unlimitedInventory, setUnlimitedInventory] = useState(false);
-  const sessionRef = useRef<GameSession>(
+  const [session] = useState(() =>
     new GameSession(
-      'abyss-0',
+      launch.seed,
       contentPack,
       undefined,
-      'deep_campaign',
-      'warrior',
+      launch.scenarioId,
+      launch.classId,
       createBrowserRunId(),
       false,
     ),
   );
+  const sessionRef = useRef(session);
   const [observation, setObservation] = useState<PlayerObservation>(() =>
     sessionRef.current.observe(),
   );
@@ -1330,6 +1332,7 @@ export function App() {
           >
             기록 · TOP 10
           </button>
+          {observation.turn === 0 && <a href="?">시작 화면</a>}
           <button
             type="button"
             onClick={() => transitionMode({ kind: 'menu' })}

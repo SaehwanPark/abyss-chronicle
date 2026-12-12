@@ -39,6 +39,9 @@ const content = getNodeContentPack();
 if (!content.classes.has(options.class) || (options.scenario && !content.scenarios.has(options.scenario))) {
   throw new Error('시나리오 또는 직업을 찾을 수 없습니다');
 }
+if (options.scenario && !content.scenarios.get(options.scenario)?.adventure) {
+  throw new Error('클래식 전용 시나리오입니다');
+}
 let state = createExperimentalClock(createNewRun(options.seed, content, options.scenario ? undefined : 1,
   options.scenario ?? 'crypt_relic', options.class));
 if (options.trace !== undefined) {

@@ -1,0 +1,25 @@
+.start { min-height: 100dvh; padding: clamp(12px,4vh,48px) 12px; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 20%, #382e4099, #0b0e14f2 78%), url('/assets/dcss/wall/crypt.png') center / 96px; }
+.start form { width: min(100%, 620px); border: 1px solid #8d734c; border-radius: 10px; background: #12141cf7; padding: clamp(16px, 4vw, 32px); box-shadow: 0 18px 80px #020305aa; }
+.start header,.start small { text-align: center; }
+.start header span { font: 12px Georgia, serif; letter-spacing: .32em; color: #e9bf7b; }
+.start h1 { margin: 4px auto; font: bold 42px serif; color: #ffe5af; }
+.start p,.start small { display: block; font-size: 14px; line-height: 1.5; color: #c0c6d1; margin: 6px 0 15px; }
+.start [role=alert] { color: #ffb6a0; }
+.start fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
+.start legend,.start form>label { color: #e4bd83; font-size: 14px; }
+.start fieldset div { display: grid; gap: 7px; margin: 7px auto; }
+.start .modes { grid-template-columns: repeat(2,1fr); margin-bottom: 18px; }
+.start .heroes { grid-template-columns: repeat(5,1fr); }
+.start fieldset label { position: relative; display: grid; place-items: center; text-align: center; cursor: pointer; border: 1px solid #414654; padding: 9px 1px; border-radius: 6px; background: #1b202b; font-size: 14px; }
+.start fieldset input { position: absolute; opacity: 0; }
+.start fieldset label:has(:checked) { border-color: #efc783; background: #392e26; color: #ffe0a7; }
+.start fieldset label:has(:focus-visible) { outline: 2px solid #8ed4ff; outline-offset: 2px; }
+.start fieldset small { margin: 3px 0 0; }
+.start img { width: min(48px, 12vw); image-rendering: pixelated; }
+.start select,.start input[type=text],.start #seed { width: 100%; min-width: 0; color: #f4eedf; background: #0d1017; border: 1px solid #535867; padding: .62rem; font-size: 15px; border-radius: 5px; }
+.start select,.start .seed-row { margin-top: 6px; }
+.start .seed-row { display: flex; gap: 6px; white-space: nowrap; }
+.start .begin { width: 100%; font-weight: 700; background: #ecc279; color: #24191c; font-size: 17px; padding: 12px; }
+.start .begin:hover:not(:disabled) { background: #ffda99; }
+.start form>small { margin-bottom: 0; }
+.start .heroes label { word-break: keep-all; align-content: start; }

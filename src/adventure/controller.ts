@@ -1,3 +1,4 @@
+import type { Launch } from '../application/launch.ts';
 import {
   advanceExperimentalClock, cancelClockIntent, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
   queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
@@ -41,19 +42,18 @@ function interact(view: View): ClockIntent {
 }
 
 /** 벽시계의 정수 ms만 엔진에 전달한다. RAF는 확정된 좌표 사이의 그림만 보간한다. */
-export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) {
+export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, launch: Launch) {
   const pack = getBrowserContentPack();
   const scene = createCrypt(canvas);
   const query = new URLSearchParams(location.search);
   const lab = query.get('lab') === '1';
-  const hero = query.get('hero');
+  const hero = launch.classId;
   const sound = createSound();
   let strike: Strike | undefined;
   const demo = hero === 'ranger' || hero === 'pyromancer';
-  const chosen = demo || hero === 'rogue' || hero === 'paladin' ? hero : 'warrior';
-  const seed = lab ? 'crypt-370' : demo ? 'crypt-1728' : 'travel-1';
+  const seed = lab ? 'crypt-370' : launch.seed;
   const fixture = lab ? undefined : signalScene(query.get('signals'), pack);
-  const run = fixture ?? createNewRun(seed, pack, undefined, 'deep_gauntlet', chosen);
+  const run = fixture ?? createNewRun(seed, pack, undefined, launch.scenarioId, hero);
   let state = setExperimentalPaused(createExperimentalClock(run), true);
   let snapshot = observeExperimentalClock(state, pack);
   let view = snapshot.observation;

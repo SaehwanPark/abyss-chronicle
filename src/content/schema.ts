@@ -314,6 +314,7 @@ export const ScenarioGraphSchema = z.object({
 });
 
 export const ScenarioDefinitionSchema = z.object({
+  adventure: z.boolean().optional(),
   id: z.string().min(1),
   name: z.string().min(1),
   description: z.string().min(1),
