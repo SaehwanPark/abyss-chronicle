@@ -23,3 +23,5 @@
   .crypt { font-size: 13px; }
   .crypt :is(aside,header,button) { padding: .3rem; }
 }
+.crypt .aim { position: absolute; top: 28%; left: 50%; transform: translateX(-50%); padding: .25rem .75rem; color: #ffe39c; background: #201723dc; pointer-events: none; }
+.crypt button:disabled { color: #c2bcb6; background: #3f3841; cursor: default; }

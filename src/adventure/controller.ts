@@ -2,6 +2,7 @@ import {
   advanceExperimentalClock, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
   queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
 } from '../application/experimentalClock.ts';
+import { pickTarget } from './target.ts';
 import { getBrowserContentPack } from '../content/browserPack.ts';
 import { createNewRun } from '../engine/step.ts';
 import { createCrypt, type View } from './crypt.ts';
@@ -15,6 +16,8 @@ export interface Hud {
   facing: number;
   paused: boolean;
   note: string;
+  focus: string;
+  phase: string;
   timeMs: number;
 }
 
@@ -31,19 +34,42 @@ function interact(view: View): ClockIntent {
 export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) {
   const pack = getBrowserContentPack();
   const scene = createCrypt(canvas);
-  let state = setExperimentalPaused(createExperimentalClock(createNewRun('travel-1', pack, undefined, 'deep_gauntlet', 'warrior')), true);
+  const hero = new URLSearchParams(location.search).get('hero');
+  const demo = hero === 'ranger' || hero === 'pyromancer';
+  const run = createNewRun(demo ? 'crypt-1728' : 'travel-1', pack, undefined, 'deep_gauntlet', demo ? hero : 'warrior');
+  let state = setExperimentalPaused(createExperimentalClock(run), true);
   let snapshot = observeExperimentalClock(state, pack);
   let view = snapshot.observation;
-  let yaw = -step, pitch = -0.11;
+  let yaw = demo ? 0 : -step, pitch = -0.11;
   let from = view.player.pos, movedAt = -200;
   let held = '', note = '시계를 시작하려면 탐험을 선택하세요';
   let last = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const show = () => publish({ view, facing: heading(yaw), paused: state.paused, note, timeMs: state.timeMs });
+  const primary = hero === 'ranger' ? 'KeyT' : hero === 'pyromancer' ? 'Digit1' : 'KeyF';
+  function target(code: string) {
+    if (code === 'KeyF') return pickTarget(view, yaw, 'melee');
+    if (code === 'KeyT') return pickTarget(view, yaw, 'shoot');
+    return pickTarget(view, yaw, 'skill', view.skills[Number(code.slice(5)) - 1]?.id);
+  }
+  function show() {
+    const enemy = target(primary)?.enemy;
+    const focus = enemy ? `${enemy.name} · HP ${enemy.hp}/${enemy.maxHp}` : '';
+    const phase = snapshot.pendingMelee || snapshot.pendingRanged ? '준비 중'
+      : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
+    publish({ view, facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
+  }
   function refresh() {
     const old = view;
+    const previous = snapshot.timeMs;
     snapshot = observeExperimentalClock(state, pack);
     view = snapshot.observation;
+    const outcome = [snapshot.lastMeleeOutcome, snapshot.lastRangedOutcome].find(hit => hit && hit.timeMs > previous);
+    if (outcome) {
+      const event = [...view.recentEvents].reverse().find(e => e.type === 'attacked' && e.attackerId === view.player.id);
+      note = outcome.outcome === 'hit' && event?.type === 'attacked'
+        ? `${event.targetName} · ${event.damage} 피해`
+        : outcome.outcome === 'miss' ? '빗나감' : outcome.outcome === 'interrupted' ? '중단됨' : '명중';
+    }
     if (old.currentFloor !== view.currentFloor) {
       from = view.player.pos;
       held = '';
@@ -72,14 +98,16 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
     if (result.ok) {
       state = result.state;
       note = '';
+      return refresh();
     } else note = result.reason === 'busy' ? '행동 중' : '지금은 할 수 없습니다';
     show();
   }
   function look(dx: number, dy: number) {
     const before = heading(yaw);
+    const oldTarget = target(primary)?.enemy.id;
     yaw += dx;
     pitch = Math.max(-1.25, Math.min(1.25, pitch + dy));
-    if (before !== heading(yaw)) show();
+    if (before !== heading(yaw) || oldTarget !== target(primary)?.enemy.id) show();
   }
   function command(code: string | number) {
     if (typeof code === 'number') {
@@ -108,10 +136,13 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
       if (dir) submit({ kind: 'move', dir });
     } else if (code === 'Escape') pause();
     else if (code === 'KeyE') submit(interact(view));
-    else if (code === 'KeyF') {
-      const targetId = snapshot.meleeTargets[0];
-      if (targetId) submit({ kind: 'melee', targetId });
-      else { note = '인접한 적 없음'; show(); }
+    else if (code === 'KeyF' || code === 'KeyT' || code.startsWith('Digit')) {
+      const choice = target(code);
+      if (choice) submit(choice.intent);
+      else {
+        note = state.playerReadyAt > state.timeMs ? '행동 중' : '시야와 사거리, 사용 조건을 확인하세요';
+        show();
+      }
     } else if (code === 'ArrowLeft' || code === 'ArrowRight') look(code === 'ArrowLeft' ? -step : step, 0);
     else if (code === 'ArrowDown' || code === 'ArrowUp') look(0, code === 'ArrowDown' ? -0.15 : 0.15);
   }
@@ -119,7 +150,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
   const options = { signal: abort.signal };
   window.addEventListener('keydown', (event) => {
     if (event.altKey || event.metaKey || event.ctrlKey || event.target instanceof HTMLButtonElement && event.code === 'Space') return;
-    if (!moves.has(event.code) && !['KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
+    if (!moves.has(event.code) && !['Digit1', 'Digit2', 'Digit3', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
     event.preventDefault();
     if (event.repeat) return;
     if (!state.paused && moves.has(event.code)) held = event.code;
@@ -134,7 +165,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
   document.addEventListener('pointerlockerror', () => { note = '방향키로 시점을 조절하세요'; show(); }, options);
   canvas.addEventListener('click', () => {
     if (state.paused || view.status !== 'playing' || view.pendingBossReward) return;
-    if (document.pointerLockElement === canvas) command('KeyF');
+    if (document.pointerLockElement === canvas) command(primary);
     else canvas.requestPointerLock?.()?.catch(() => { note = '방향키로 시점을 조절하세요'; show(); });
   }, options);
   document.addEventListener('mousemove', (event) => {
