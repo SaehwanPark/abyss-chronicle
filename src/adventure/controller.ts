@@ -1,3 +1,4 @@
+import { motionMs } from '../application/motion.ts';
 import { relativeArrow } from './threats.ts';
 import { position, trackReactions, type Reactions, trackWalks, type Walks } from './walk.ts';
 import { trapDialogTab } from '../ui/dialogFocus.ts';
@@ -10,7 +11,7 @@ import { didPlayerTakeDamage, projectObservation } from '../application/session.
 import type { Launch } from '../application/launch.ts';
 import {
   advanceExperimentalClock, canBufferAttack, cancelClockIntent, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
-  manageClock, type Management, type FieldAction, queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
+  manageClock, type Management, type FieldAction, queueClockIntent, setExperimentalPaused, steer, submitClockIntent, type ClockIntent,
 } from '../application/experimentalClock.ts';
 import { createSound, bearing } from './sound.ts';
 import { labMix, strikeAt, type Strike, type Mix } from './feel.ts';
@@ -87,6 +88,19 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   let auto: AutoPlan | undefined;
   let packOpen = false;
   let held = '', note = restored ? '저장된 모험 · 일시 정지' : '시계를 시작하려면 탐험을 선택하세요';
+  const movement = new Set<string>();
+  let tap: { code: string; at: number } | undefined;
+  function stopWalking() {
+    movement.clear();
+    tap = undefined;
+    held = '';
+    if (state.steering) state = steer(state, null);
+  }
+  function redirect() {
+    const forward = Number(movement.has('KeyW')) - Number(movement.has('KeyS'));
+    const right = Number(movement.has('KeyD')) - Number(movement.has('KeyA'));
+    state = steer(state, forward || right ? yaw + Math.atan2(right, forward) : null);
+  }
   let last = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let settings = lab ? defaults(reduced.matches) : loadOptions(reduced.matches);
@@ -170,7 +184,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
         : outcome.outcome === 'miss' ? '빗나감' : outcome.outcome === 'interrupted' ? '중단됨' : '시전 완료';
     }
     if (old.currentFloor !== view.currentFloor) {
-      held = '';
+      stopWalking();
       clearSelection();
       note = '층 이동 완료';
     } else if (old.player.pos.x !== view.player.pos.x || old.player.pos.y !== view.player.pos.y) {
@@ -181,7 +195,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     }
     if (view.pendingBossReward || view.status !== 'playing') {
       clearSelection();
-      held = '';
+      stopWalking();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     }
     if (view.status !== 'playing' && !completed && !fixture && !lab) {
@@ -211,7 +225,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   function pause(message = '일시 정지') {
     if (completed) return;
     auto = undefined;
-    held = '';
+    stopWalking();
     state = setExperimentalPaused(state, true);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     note = message;
@@ -265,6 +279,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const before = heading(yaw);
     const oldTarget = target(primary)?.enemy.id;
     yaw += dx;
+    if (movement.size) redirect();
     pitch = Math.max(-1.25, Math.min(1.25, pitch + dy));
     if (selection && !tactical && (dx || dy)) cursor = undefined;
     if (selection || before !== heading(yaw) || oldTarget !== target(primary)?.enemy.id) show();
@@ -280,6 +295,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       note = '조준 취소';
     } else if (code === 'Tab') {
       tactical = !tactical;
+      if (tactical) stopWalking();
       cursor = tactical ? cursor ?? aimFloor(view, yaw, pitch) ?? view.player.pos : undefined;
       if (tactical && document.pointerLockElement === canvas) pause('지도 · 마우스 잠금 해제');
     } else if (code === 'KeyR') {
@@ -359,7 +375,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
         note = '행동이 끝난 뒤 다시 시도하세요';
         return show();
       }
-      held = '';
+      stopWalking();
       auto = { mode: code === 'KeyO' ? 'explore' : 'rest', steps: 0 };
       return nextAuto();
     }
@@ -410,10 +426,28 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (!moves.has(code) && !/^Digit[1-9]$/.test(code) && !['Tab', 'Enter', 'KeyI', 'KeyO', 'KeyR', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(code)) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (!tactical && !state.paused && moves.has(code)) held = code;
+    if (!tactical && !state.paused && moves.has(code)) {
+      if (state.rules === 3) {
+        auto = undefined;
+        tap = !movement.size && !state.position && document.pointerLockElement !== canvas
+          ? { code, at: state.timeMs } : undefined;
+        movement.add(code);
+        redirect();
+        return;
+      }
+      held = code;
+    }
     command(code);
   }, options);
-  window.addEventListener('keyup', (event) => { if (held === inputCode(settings, event.code)) held = ''; }, options);
+  window.addEventListener('keyup', (event) => {
+    const code = inputCode(settings, event.code);
+    if (held === code) held = '';
+    if (!movement.delete(code)) return;
+    redirect();
+    // 잠금 없이 한 논리 틱보다 짧게 누르는 키보드 입력은 기존 한 걸음 명령으로 보존한다.
+    if (tap?.code === code && state.timeMs - tap.at < motionMs) command(code);
+    tap = undefined;
+  }, options);
   window.addEventListener('blur', () => pause('포커스 이탈'), options);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause('비활성 탭'); }, options);
   document.addEventListener('pointerlockchange', () => {
@@ -467,6 +501,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const events = state.publicEvents.length;
     state = result.state;
     if (changed) refresh();
+    else if (state.position !== view.position && state.position) refresh(false);
     else if (state.timeMs - snapshot.timeMs >= 100) {
       refresh(false);
     }
@@ -497,9 +532,10 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     // 20ms 타이머 사이의 프레임도 부드럽게 그리되 판정 시계는 앞당기지 않는다.
     const frozen = state.paused || view.pendingBossReward || view.status !== 'playing';
     const now = state.timeMs + (frozen ? 0 : Math.min(20, Math.max(0, performance.now() - last)));
-    const walk = walks.get(view.player.id);
-    const p = walk ? position(walk, now) : { ...view.player.pos, t: 1 };
-    const bob = settings.bob && p.t < 1 ? 0.016 * Math.sin(p.t * Math.PI) ** 2 : 0;
+    const walk = state.rules === 3 ? undefined : walks.get(view.player.id);
+    const p = walk ? position(walk, now) : { ...view.position, t: 1 };
+    const phase = state.steering ? state.timeMs / 300 : p.t;
+    const bob = settings.bob ? 0.016 * Math.sin(phase * Math.PI) ** 2 : 0;
     const kick = mix.off.includes('shake') ? 0 : 0.03 * Math.max(0, (damageUntil - now - 350) / 200) ** 2;
     scene.draw(p.x, p.y, yaw, pitch, view, state.timeMs, mix, walks, reactions, now, strike, bob - kick);
     frame = requestAnimationFrame(draw);

@@ -46,7 +46,7 @@ export function openClockSession(raw: unknown, content: ContentPack, restore: bo
   if (!restore || replay.state.paused) return { state: replay.state, save };
   if (save.inputs.length >= 4096) return undefined;
   return {
-    state: { ...replay.state, paused: true },
+    state: { ...replay.state, steering: undefined, paused: true },
     save: { ...save, inputs: [...save.inputs, { command: 'pause', at: save.timeMs }] },
   };
 }

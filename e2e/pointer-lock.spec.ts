@@ -28,14 +28,15 @@ test('crypt-1728 이동 중 휠 선택, 우클릭 조준과 확정 후 기술 �
   await expect(page.locator('.casting')).toBeVisible();
   await page.clock.fastForward(200);
   await page.keyboard.up('w');
+  await expect(page.getByRole('img')).toHaveAccessibleName('지도 8, 16 · 북쪽');
   await page.keyboard.press('r');
   await expect(page.locator('.casting p')).toContainText('보이는 적 1명');
   await page.mouse.down({ button: 'right' });
   await page.mouse.up({ button: 'right' });
-  await expect(page.locator('footer')).toContainText('예약됨');
+  await expect(page.locator('.aim')).toContainText('준비 중');
   await page.mouse.wheel(0, -100);
   await expect(current).toContainText('MP 4');
-  await page.clock.fastForward(400);
+  await page.clock.fastForward(300);
   await expect(page.locator('aside')).toContainText('MP 13');
   await expect(page.locator('.quick').nth(1)).toContainText('대기');
 });

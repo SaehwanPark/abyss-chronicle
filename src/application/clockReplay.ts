@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { ContentPack } from '../content/schema.ts';
 import {
   advanceExperimentalClock, cancelClockIntent, claimExperimentalReward, manageClock,
-  queueClockIntent, setExperimentalPaused, submitClockIntent, type ExperimentalClockState,
+  queueClockIntent, setExperimentalPaused, steer, submitClockIntent, type ExperimentalClockState,
 } from './experimentalClock.ts';
 
 const id = z.string().min(1).max(256);
@@ -34,6 +34,7 @@ export const intent = z.discriminatedUnion('kind', [
 ]);
 const at = z.number().int().nonnegative();
 export const clockInput = z.discriminatedUnion('command', [
+  z.strictObject({ at, command: z.literal('steer'), yaw: z.number().finite().nullable() }),
   z.strictObject({ at, command: z.literal('submit'), intent }),
   z.strictObject({ at, command: z.literal('queue'), intent }),
   z.strictObject({ at, command: z.literal('manage'), action: management }),
@@ -51,6 +52,12 @@ export function replayClock(initial: ExperimentalClockState, inputs: readonly z.
     state = advanced.state;
     if (state.timeMs !== input.at) return { ok: false, index, reason: 'clock_stopped' } as const;
     switch (input.command) {
+      case 'steer': {
+        const next = steer(state, input.yaw);
+        if (next === state) return { ok: false, index, reason: 'unavailable' } as const;
+        state = next;
+        break;
+      }
       case 'advance':
         break;
       case 'pause':
