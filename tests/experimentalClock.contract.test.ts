@@ -1,9 +1,12 @@
+import { clockTrace, replayClock } from '../src/application/clockReplay.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import {
   advanceExperimentalClock,
+  queueClockIntent,
+  cancelClockIntent,
   createExperimentalClock,
   claimExperimentalReward,
   observeExperimentalClock,
@@ -42,6 +45,71 @@ function advance(state: ReturnType<typeof createExperimentalClock>, target: numb
 }
 
 describe('실험용 독립 가상 시계', () => {
+  it('회복 마지막 150ms에 한 건만 예약하고 취소하면 원래 회복과 RNG를 유지한다', () => {
+    const move = submitExperimentalMove(createExperimentalClock(arena()), 'e', content);
+    if (!move.ok) throw new Error(move.reason);
+    const intent = { kind: 'move', dir: 'w' } as const;
+    expect(queueClockIntent(advance(move.state, 149), intent, content).ok).toBe(false);
+    const ready = advance(move.state, 150);
+    const queued = queueClockIntent(ready, intent, content);
+    if (!queued.ok) throw new Error(queued.reason);
+    expect(queueClockIntent(queued.state, intent, content)).toEqual({ ok: false, reason: 'busy' });
+    expect(cancelClockIntent(queued.state)).toEqual(ready);
+    expect(advance(queued.state, 399).game.player.pos.x).toBe(6);
+    expect(advance(queued.state, 400).game.player.pos.x).toBe(5);
+  });
+
+  it('정지 중 예약한 근접 대상이 사라지면 대체 공격과 비용이 없다', () => {
+    const base = arena();
+    const game = { ...base, visible: base.visible.map((row) => row.map(() => true)) };
+    const paused = setExperimentalPaused(createExperimentalClock(game), true);
+    const queued = queueClockIntent(paused, { kind: 'melee', targetId: 'a' }, content);
+    if (!queued.ok) throw new Error(queued.reason);
+    expect(advance(queued.state, 500)).toEqual(queued.state);
+    const floor = getCurrentFloorState(game);
+    const replaced = { ...game, floors: [{ ...floor, enemies: floor.enemies.map((enemy) => ({ ...enemy, id: 'b' })) }] };
+    const resumed = advance({ ...queued.state, game: replaced, paused: false }, 200);
+    expect(resumed.game).toEqual(replaced);
+    expect(resumed.queued).toBeUndefined();
+    expect(resumed.playerReadyAt).toBe(0);
+  });
+
+  it('같은 시각의 정지·예약·재개와 회복 입력은 30/60/144 FPS에서 일괄 재생과 일치한다', () => {
+    const initial = createExperimentalClock(arena());
+    const inputs = clockTrace.parse([
+      { at: 0, command: 'pause' },
+      { at: 0, command: 'queue', intent: { kind: 'move', dir: 'e' } },
+      { at: 0, command: 'resume' },
+      { at: 180, command: 'queue', intent: { kind: 'move', dir: 'w' } },
+    ]);
+    const replay = replayClock(initial, inputs, content);
+    if (!replay.ok) throw new Error(replay.reason);
+    const whole = advance(replay.state, 1800);
+    expect(whole.game.turn).toBe(2);
+    for (const fps of [30, 60, 144]) {
+      let state = initial;
+      let frame = 1;
+      for (const input of inputs) {
+        while (Math.floor(frame * 1000 / fps) < input.at) state = advance(state, Math.floor(frame++ * 1000 / fps));
+        const result = replayClock(state, [input], content);
+        if (!result.ok) throw new Error(result.reason);
+        state = result.state;
+      }
+      while (Math.floor(frame * 1000 / fps) < 1800) state = advance(state, Math.floor(frame++ * 1000 / fps));
+      expect(advance(state, 1800)).toEqual(whole);
+    }
+    expect(replayClock(initial, [{ at: 0, command: 'pause' }, { at: 1, command: 'resume' }], content))
+      .toEqual({ ok: false, index: 1, reason: 'clock_stopped' });
+  });
+
+  it('CLI는 시각이 붙은 왕복 이동을 재생한다', () => {
+    const trace = [{ at: 0, command: 'submit', intent: { kind: 'move', dir: 'e' } },
+      { at: 160, command: 'queue', intent: { kind: 'move', dir: 'w' } }];
+    const output = execFileSync(process.execPath, ['--import', 'tsx', 'tools/virtual-clock.ts',
+      '--seed', 'v2-clock-cli', '--trace', JSON.stringify(trace), '--advance', '400'], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toMatchObject({ timeMs: 400, observation: { turn: 2, player: { pos: { x: 20, y: 14 } } } });
+  });
+
   it('상태 피해와 자원·쿨다운은 이동 횟수가 아니라 경과 시간으로 진행된다', () => {
     const base = arena();
     const floor = getCurrentFloorState(base);

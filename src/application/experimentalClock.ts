@@ -29,6 +29,9 @@ type EnemySchedule = {
   readonly phase: 'ready' | 'impact';
   readonly at: number;
 };
+export type ClockIntent =
+  | { readonly kind: 'move'; readonly dir: Direction }
+  | { readonly kind: 'melee'; readonly targetId: string };
 type PendingAction =
   | { readonly kind: 'move'; readonly dir: Direction; readonly impactAt: number }
   | { readonly kind: 'melee'; readonly targetId: string; readonly impactAt: number };
@@ -49,6 +52,7 @@ export interface ExperimentalClockState {
   readonly respawnTickAt: number | undefined;
   readonly statusTicks: readonly PlayerTimer[];
   readonly cooldownTicks: readonly PlayerTimer[];
+  readonly queued: { readonly intent: ClockIntent; readonly floor: number; readonly origin: GameState['player']['pos'] } | undefined;
   readonly pendingAction: PendingAction | undefined;
   readonly lastMeleeOutcome: MeleeOutcome | undefined;
   readonly enemies: readonly EnemySchedule[];
@@ -70,6 +74,7 @@ export function createExperimentalClock(game: GameState): ExperimentalClockState
       .filter(([, value]) => value > 0)
       .map(([id]) => ({ id, at: PLAYER_TICK_MS })),
     enemyTimers: [],
+    queued: undefined,
     pendingAction: undefined,
     lastMeleeOutcome: undefined,
     enemies: getCurrentFloorState(game).enemies
@@ -91,6 +96,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     timeMs: state.timeMs,
     paused: state.paused,
     playerReadyAt: state.playerReadyAt,
+    queued: state.queued?.intent.kind,
     pendingMove: state.pendingAction?.kind === 'move',
     decisionPending: Boolean(state.game.pendingBossReward),
     pendingMelee: state.pendingAction?.kind === 'melee',
@@ -155,7 +161,7 @@ export function submitExperimentalMove(
   content: ContentPack,
 ): { readonly ok: true; readonly state: ExperimentalClockState } | { readonly ok: false; readonly reason: MoveRejection } {
   if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
-  if (state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
+  if (state.queued || state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
   const target = offsetCoord(state.game.player.pos, dir);
   const isVisible = Boolean(state.game.visible[target.y]?.[target.x]);
   if (isVisible && occupied(state.game, dir)) return { ok: false, reason: 'blocked' };
@@ -179,7 +185,7 @@ export function submitExperimentalMelee(
   content: ContentPack,
 ): { readonly ok: true; readonly state: ExperimentalClockState } | { readonly ok: false; readonly reason: MoveRejection } {
   if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
-  if (state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
+  if (state.queued || state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
   const target = projectObservation(state.game, content).visibleEnemies.find((enemy) => enemy.id === targetId);
   if (!target) return { ok: false, reason: 'no_target' };
   const dir = directionBetween(state.game.player.pos, target.pos);
@@ -196,6 +202,39 @@ export function submitExperimentalMelee(
       lastMeleeOutcome: undefined,
     },
   };
+}
+
+export function submitClockIntent(state: ExperimentalClockState, intent: ClockIntent, content: ContentPack) {
+  return intent.kind === 'move'
+    ? submitExperimentalMove(state, intent.dir, content)
+    : submitExperimentalMelee(state, intent.targetId, content);
+}
+
+/** 정지 중에는 시간 제한 없이 다음 행동 한 건을 지정할 수 있다. */
+export function queueClockIntent(
+  state: ExperimentalClockState, intent: ClockIntent, content: ContentPack,
+): ReturnType<typeof submitClockIntent> {
+  if (state.pendingAction?.kind === 'move' || state.queued || (!state.paused && (state.playerReadyAt <= state.timeMs ||
+    state.playerReadyAt - state.timeMs > 150))) return { ok: false, reason: 'busy' };
+  const preview = submitClockIntent({ ...state, paused: false, playerReadyAt: state.timeMs,
+    pendingAction: undefined }, intent, content);
+  if (!preview.ok) return preview;
+  return { ok: true, state: { ...state, queued: {
+    intent, floor: state.game.currentFloor, origin: state.game.player.pos,
+  } } };
+}
+
+/** 대기 입력만 지우며 이미 준비 중인 행동과 회복은 유지한다. */
+export function cancelClockIntent(state: ExperimentalClockState): ExperimentalClockState {
+  return { ...state, queued: undefined };
+}
+
+function startQueuedIntent(state: ExperimentalClockState, content: ContentPack): ExperimentalClockState {
+  const queued = state.queued;
+  const cleared = cancelClockIntent(state);
+  if (!queued || queued.floor !== state.game.currentFloor || !sameCoord(queued.origin, state.game.player.pos)) return cleared;
+  const result = submitClockIntent(cleared, queued.intent, content);
+  return result.ok ? result.state : cleared;
 }
 
 /** 보상 선택은 논리 시간을 소비하지 않으며 사용자 정지는 해제하지 않는다. */
@@ -475,7 +514,7 @@ function applyTelegraphTick(state: ExperimentalClockState, id: string, content: 
   };
 }
 
-/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 적 틱, 플레이어 효과, 예고, 적 효과, 적 준비, 재출현과 ID 순이다. */
+/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 적 틱, 플레이어 효과, 예고, 적 효과, 적 준비, 재출현, 예약 입력 순이며 각 단계는 ID 순이다. */
 export function advanceExperimentalClock(
   initial: ExperimentalClockState,
   targetMs: number,
@@ -488,6 +527,7 @@ export function advanceExperimentalClock(
   let state = initial;
   while (state.game.status === 'playing' && !state.game.pendingBossReward) {
     const candidates = [
+      ...(state.queued ? [{ at: Math.max(state.timeMs, state.playerReadyAt), priority: 7, id: '' }] : []),
       { at: state.resourceTickAt, priority: 0, id: '' },
       ...state.statusTicks.map((timer) => ({ at: timer.at, priority: 0, id: '' })),
       ...state.cooldownTicks.map((timer) => ({ at: timer.at, priority: 0, id: '' })),
@@ -509,6 +549,8 @@ export function advanceExperimentalClock(
       state = applyPlayerImpact(state, content);
     } else if (next.priority === 3) {
       state = applyTelegraphTick(state, next.id, content);
+    } else if (next.priority === 7) {
+      state = startQueuedIntent(state, content);
     } else if (next.priority === 6) {
       state = applyRespawnTick(state, content);
     } else {
@@ -521,6 +563,9 @@ export function advanceExperimentalClock(
       const actor = getCurrentFloorState(state.game).enemies.find((enemy) => enemy.id === next.id);
       if (schedule.phase === 'impact' && !actor?.pendingTelegraph) state = applyEnemy(state, next.id, content);
     }
+    if (state.queued && (state.game.status !== 'playing' || state.game.pendingBossReward ||
+      isActorStunned(state.game.player, content) || state.game.currentFloor !== state.queued.floor ||
+      !sameCoord(state.game.player.pos, state.queued.origin))) state = cancelClockIntent(state);
   }
   return { ok: true, state: state.game.status === 'playing' && !state.game.pendingBossReward ? { ...state, timeMs: targetMs } : state };
 }

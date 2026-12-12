@@ -1,3 +1,4 @@
+import { clockTrace, replayClock } from '../src/application/clockReplay.ts';
 import { z } from 'zod';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import { createNewRun } from '../src/engine/step.ts';
@@ -11,6 +12,7 @@ import {
 } from '../src/application/experimentalClock.ts';
 
 const schema = z.object({
+  trace: z.string().optional(),
   seed: z.string().min(1).default('clock-demo'),
   advance: z.coerce.number().int().min(0).max(60_000).default(1200),
   move: z.enum(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']).optional(),
@@ -25,15 +27,23 @@ const raw: Record<string, string> = {};
 for (let index = 0; index < args.length; index += 2) {
   const key = args[index];
   const value = args[index + 1];
-  if (!key || !value || !['--seed', '--advance', '--move', '--target', '--before', '--claim'].includes(key)) {
-    throw new Error('사용법: npm run experiment:clock -- [--seed SEED] [--advance MS] [--before MS] [--move DIR | --target ID] [--claim INDEX]');
+  if (!key || !value || !['--trace', '--seed', '--advance', '--move', '--target', '--before', '--claim'].includes(key)) {
+    throw new Error('사용법: npm run experiment:clock -- [--seed SEED] [--trace JSON] [--advance MS] [--before MS] [--move DIR | --target ID] [--claim INDEX]');
   }
   raw[key.slice(2)] = value;
 }
 const options = schema.parse(raw);
 const content = getNodeContentPack();
 let state = createExperimentalClock(createNewRun(options.seed, content, 1, 'crypt_relic', 'warrior'));
-const before = advanceExperimentalClock(state, options.before, content);
+if (options.trace !== undefined) {
+  if (options.move || options.target || options.claim !== undefined || raw.before !== undefined) {
+    throw new Error('--trace와 개별 명령을 함께 사용할 수 없습니다');
+  }
+  const replay = replayClock(state, clockTrace.parse(JSON.parse(options.trace)), content);
+  if (!replay.ok) throw new Error(`입력 ${replay.index} 거부 — ${replay.reason}`);
+  state = replay.state;
+}
+const before = advanceExperimentalClock(state, options.trace === undefined ? options.before : state.timeMs, content);
 if (!before.ok) throw new Error(`시간 진행 거부: ${before.reason}`);
 state = before.state;
 if (options.move) {
