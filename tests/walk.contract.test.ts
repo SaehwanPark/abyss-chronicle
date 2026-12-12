@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { position, trackWalks } from '../src/adventure/walk.ts';
+import { position, reactionPose, trackReactions, trackWalks } from '../src/adventure/walk.ts';
 import { createExperimentalClock, observeExperimentalClock } from '../src/application/experimentalClock.ts';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
 import { createNewRun } from '../src/engine/index.ts';
@@ -31,4 +31,18 @@ it('시야 이탈과 층 변경은 이전 이동을 지운다', () => {
   expect(left.has('near')).toBe(false);
   expect(trackWalks(hidden, view, left, 140).has('near')).toBe(false);
   expect(trackWalks(moved, { ...view, currentFloor: 2 }, walks, 150).size).toBe(0);
+});
+
+it('시야 재진입은 현재 칸에서 밝아지고 공격 자세는 공개된 적만 유지한다', () => {
+  const hidden = { ...view, visibleEnemies: [] };
+  const entered = trackReactions(hidden, view, new Map(), new Set(), 100);
+  const opacity = [100, 200, 300].map(now => reactionPose(entered.get('near'), now).opacity);
+  expect(opacity).toEqual([0.08, 0.54, 1]);
+  const attack = trackReactions(view, view, entered, new Set(['near', 'unknown']), 300);
+  expect([...attack.keys()]).toEqual(['near']);
+  expect([299, 375, 660].map(now => reactionPose(attack.get('near'), now).thrust)).toEqual([0, 1, 0]);
+  for (const next of [hidden, { ...view, currentFloor: 2 }]) {
+    expect(trackReactions(view, next, attack, new Set(), 350).size).toBe(0);
+  }
+  expect(trackReactions(view, view, attack, new Set(), 660).size).toBe(0);
 });

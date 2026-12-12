@@ -1,5 +1,5 @@
 import { relativeArrow } from './threats.ts';
-import { position, trackWalks, type Walks } from './walk.ts';
+import { position, trackReactions, type Reactions, trackWalks, type Walks } from './walk.ts';
 import { trapDialogTab } from '../ui/dialogFocus.ts';
 import { defaults, effectMix, inputCode, keyName, loadOptions, storeOptions, type Options } from './options.ts';
 import { encodeAdventure, decodeAdventure } from '../application/adventureSave.ts';
@@ -42,6 +42,7 @@ export interface Hud {
   paused: boolean;
   note: string;
   damage: string;
+  hurt: number;
   focus: string;
   phase: string;
   progress: number | undefined;
@@ -79,6 +80,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   let view = snapshot.observation;
   let yaw = restored?.yaw ?? (fixture || demo && !lab ? 0 : -step);
   let pitch = restored?.pitch ?? (fixture ? -0.28 : -0.11);
+  let reactions: Reactions = new Map();
   let walks: Walks = new Map();
   let damage = '', damageUntil = 0;
   let auto: AutoPlan | undefined;
@@ -119,9 +121,11 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
     const area = preview();
     scene.mark(area);
-    const flash = Boolean(settings.flash && !settings.reduced && strike?.hits.length &&
+    const flash = Boolean(!mix.off.includes('flash') && mix.level > 0.35 && strike?.hits.length &&
       state.timeMs >= strike.impactAt && state.timeMs < strike.impactAt + 100);
-    publish({ view, saved, settings, flash, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, progress, timeMs: state.timeMs });
+    const hurt = !mix.off.includes('flash') && mix.level > 0.35 && !state.paused && view.status === 'playing'
+      ? Math.max(0, (damageUntil - state.timeMs - 200) / 350) : 0;
+    publish({ view, saved, settings, flash, hurt, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, progress, timeMs: state.timeMs });
   }
   function refresh(redraw = true) {
     const old = view;
@@ -143,8 +147,12 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     }
     const count = snapshot.eventCount - before.eventCount;
     const recent = view.recentEvents.slice(Math.max(0, view.recentEvents.length - count)).reverse();
-    const received = recent.find(e => e.type === 'attacked' && e.targetId === view.player.id);
-    if (received?.type === 'attacked') {
+    const incoming = recent.filter(e => e.type === 'attacked').filter(e => e.targetId === view.player.id);
+    reactions = settings.reduced ? new Map() : trackReactions(old, view, reactions,
+      new Set(incoming.map(event => event.attackerId)), state.timeMs);
+    const received = incoming.find(event => event.damage > 0);
+    if (old.currentFloor !== view.currentFloor) damageUntil = 0;
+    if (received && old.currentFloor === view.currentFloor) {
       damageUntil = state.timeMs + 550;
       const source = view.visibleEnemies.find(enemy => enemy.id === received.attackerId);
       const arrow = source ? relativeArrow(view.player.pos, source.pos, heading(yaw)) + ' ' : '';
@@ -465,7 +473,8 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const walk = walks.get(view.player.id);
     const p = walk ? position(walk, now) : { ...view.player.pos, t: 1 };
     const bob = settings.bob && p.t < 1 ? 0.016 * Math.sin(p.t * Math.PI) ** 2 : 0;
-    scene.draw(p.x, p.y, yaw, pitch, view, state.timeMs, mix, walks, now, strike, bob);
+    const kick = mix.off.includes('shake') ? 0 : 0.03 * Math.max(0, (damageUntil - now - 350) / 200) ** 2;
+    scene.draw(p.x, p.y, yaw, pitch, view, state.timeMs, mix, walks, reactions, now, strike, bob - kick);
     frame = requestAnimationFrame(draw);
   }
   refresh();
@@ -476,6 +485,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     sound.start();
     held = '';
     strike = undefined;
+    reactions = new Map();
     damageUntil = 0;
     yaw = -step;
     pitch = -0.11;
@@ -499,7 +509,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   }
   function configure(value: Options) {
     settings = value;
-    if (value.reduced) walks = new Map();
+    if (value.reduced) { walks = new Map(); reactions = new Map(); }
     scene.setFov(settings.fov);
     mix = effectMix(settings);
     note = storeOptions(settings) ? '설정 적용 완료' : '설정 저장 실패 · 이번 탐험에만 적용합니다';

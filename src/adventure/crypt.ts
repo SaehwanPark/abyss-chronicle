@@ -1,5 +1,5 @@
 import { stoneMap } from './stone.ts';
-import { position, type Walks } from './walk.ts';
+import { position, reactionPose, type Reactions, type Walks } from './walk.ts';
 import * as THREE from 'three';
 import type { Preview } from '../application/skillPreview.ts';
 import { eyeHeight } from './aim.ts';
@@ -36,12 +36,24 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
   const actor = new THREE.Object3D();
+  // 동시에 등장하는 수만큼만 투명 배치를 만들고 이후 프레임에서 재사용한다.
+  function makeFade() {
+    const material = stone.clone();
+    material.transparent = true;
+    const mesh = new THREE.InstancedMesh(cube, material, 128);
+    scene.add(mesh);
+    return mesh;
+  }
+  const fades: ReturnType<typeof makeFade>[] = [];
+  let fade: ReturnType<typeof makeFade> | undefined;
+  const impactColor = new THREE.Color(0xffb557);
+  let highlight = 0;
   function box(x: number, y: number, z: number, w: number, h: number, d: number, tint: number, lit = false, local = false) {
-    const group = lit ? lights : blocks;
+    const group = local && fade ? fade : lit ? lights : blocks;
     matrix.makeScale(w, h, d).setPosition(x, y, z);
     if (local) matrix.premultiply(actor.matrix);
     group.setMatrixAt(group.count, matrix);
-    group.setColorAt(group.count++, color.setHex(tint));
+    group.setColorAt(group.count++, color.setHex(tint).lerp(impactColor, local ? highlight : 0));
   }
   function illuminate(strike: Strike | undefined, time: number, mix: Mix) {
     const cue = strike && castLight(strike, time, mix);
@@ -73,7 +85,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     area = next;
     dirty = true;
   }
-  function update(view: View, walks: Walks, now: number, mix: Mix, strike?: Strike, flinch = 0, time = 0) {
+  function update(view: View, walks: Walks, reactions: Reactions, now: number, mix: Mix, strike?: Strike, flinch = 0, time = 0) {
     const fungal = view.biome === 'fungal_cavern';
     const volcanic = view.biome === 'obsidian_sanctum';
     lantern.color.setHex(fungal ? 0x92daff : volcanic ? 0xff8956 : 0xffcf94);
@@ -191,24 +203,39 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       box(x, 0.34, y, 0.13, 0.35, 0.13, 0xffc24b, true);
       box(x, 0.55, y, 0.32, 0.14, 0.32, 0xffe99c, true);
     }
+    let fading = 0;
+    for (const mesh of fades) mesh.count = 0;
     for (const enemy of view.visibleEnemies) {
+      const { opacity, thrust } = reactionPose(reactions.get(enemy.id), now);
+      fade = undefined;
+      if (opacity < 1) {
+        fade = fades[fading] ?? makeFade();
+        fades[fading++] = fade;
+        fade.count = 0;
+        fade.material.opacity = opacity;
+      }
       const dx = enemy.pos.x - p.x, dy = enemy.pos.y - p.y;
-      const lean = strike?.hits.some(hit => hit.id === enemy.id) ? flinch / Math.hypot(dx, dy) : 0;
+      const recoil = strike?.hits.some(hit => hit.id === enemy.id) ? flinch : 0;
+      highlight = mix.off.includes('flash') || mix.level <= 0.35 ? 0 : Math.min(0.85, recoil * 4);
+      const lean = recoil / Math.hypot(dx, dy);
       const walk = walks.get(enemy.id);
       const pos = walk ? position(walk, now) : { ...enemy.pos, t: 1 };
-      const x = pos.x + dx * lean, y = pos.y + dy * lean;
+      const ranged = enemy.role === 'ranged';
+      const offset = lean - (ranged ? 0.035 : 0.14) * thrust / Math.hypot(dx, dy);
+      const x = pos.x + dx * offset, y = pos.y + dy * offset;
       const scale = enemy.isBoss ? 1.29 : enemy.eliteTrait ? 1.1 : 1;
       // 표식보다 낮게 두어 경고선이 끊기지 않게 한다.
-      box(x, 0.003, y, 0.57 * scale, 0.004, 0.39 * scale, 0x382e3c);
-      box(x, 0.006, y, 0.43 * scale, 0.004, 0.49 * scale, 0x382e3c);
+      box(x, 0.003, y, 0.57 * scale * opacity, 0.004, 0.39 * scale, 0x382e3c);
+      box(x, 0.006, y, 0.43 * scale * opacity, 0.004, 0.49 * scale, 0x382e3c);
       actor.scale.setScalar(scale);
       const stride = pos.t < 1 ? Math.sin(pos.t * Math.PI) : 0;
       actor.position.set(x, 0.036 * stride, y);
-      actor.rotation.set(-lean, Math.atan2(-dx, -dy), lean, 'YXZ');
+      actor.rotation.set(-recoil + thrust * (ranged ? -0.09 : 0.19),
+        Math.atan2(-dx, -dy) + thrust * 0.24, recoil - thrust * 0.08, 'YXZ');
       actor.updateMatrix();
       ornaments(box, enemy, time, view.visibleTelegraphs.some(t => t.actorId === enemy.id));
       if (area?.targets.includes(enemy.id)) box(x, Math.min(1.73, 1.42 * scale), y, 0.18, 0.1, 0.18, 0xffcd4f, true);
-      if (creature(box, enemy.silhouette)) continue;
+      if (creature(box, enemy.silhouette, thrust)) continue;
       const skin = enemy.material === 'organic' ? 0x91a361 : 0xd3c9b4;
       const cloth = enemy.isBoss ? 0x5a2564 : enemy.eliteTrait ? 0x8954af : 0x754343;
       const helmet = enemy.material === 'metal' ? 0x848898 : 0x50444b;
@@ -223,7 +250,13 @@ export function createCrypt(canvas: HTMLCanvasElement) {
         const reach = side * stride * 0.105;
         box(side * 0.11, 0.2, reach * 0.5, 0.14, 0.4, 0.17, 0x463941, false, true);
         box(side * 0.11, 0.08, 0.023 + reach, 0.17, 0.16, 0.23, 0x332631, false, true);
-        box(side * 0.25, 0.64, 0.03 - reach, 0.11, 0.4, 0.14, skin, false, true);
+        const extension = side > 0 ? thrust : 0;
+        box(side * 0.25, 0.64 + extension * 0.14, 0.03 - reach + extension * 0.17,
+          0.11, 0.4 - extension * 0.25, 0.14 + extension * 0.29, skin, false, true);
+        if (extension > 0) {
+          box(0.25, 0.78, 0.12 + extension * 0.32, 0.15, 0.16, 0.16, skin, false, true);
+          if (ranged) box(0.29, 0.78, 0.22 + extension * 0.35, 0.06 * extension, 0.06 * extension, 0.5, 0xffb76a, true, true);
+        }
         box(side * 0.25, 0.8, 0, 0.17, 0.16, 0.24, helmet, false, true);
         box(side * 0.085, 1.06, 0.182, 0.12, 0.088, 0.02, 0x291d29, false, true);
         box(side * 0.08, 1.06, 0.2, 0.057, 0.038, 0.02, 0xff5432, true, true);
@@ -237,7 +270,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       torch.visible = Boolean(flame);
       if (flame) torch.position.copy(flame);
     });
-    for (const mesh of [blocks, lights]) {
+    for (const mesh of [blocks, lights, ...fades]) {
       // 활성 상자만 전송한다. 맵 최대 용량 전체를 매 프레임 전송할 필요가 없다.
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) continue;
@@ -267,7 +300,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       camera.updateProjectionMatrix();
       dirty = true;
     }, invalidate() { dirty = true; }, mark,
-    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, walks: Walks, now: number, strike?: Strike, bob = 0) {
+    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, walks: Walks, reactions: Reactions, now: number, strike?: Strike, bob = 0) {
       if (!dirty && now === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       lastDraw = now;
       lastMix = mix;
@@ -277,12 +310,12 @@ export function createCrypt(canvas: HTMLCanvasElement) {
         const walk = walks.get(enemy.id);
         return walk && now < walk.start + walk.duration;
       });
-      const dynamic = motion || moving || animated || walking;
+      const dynamic = reactions.size || motion || moving || animated || walking;
       if (dynamic || dirty) {
-        update(view, walks, now, mix, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
+        update(view, walks, reactions, now, mix, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
         rig.particles(strike, motion);
       }
-      moving = Boolean(motion) || walking;
+      moving = Boolean(motion) || walking || reactions.size > 0;
       if (!dirty && !dynamic && camera.position.y === eyeHeight + bob && camera.position.x === x && camera.position.z === z &&
         camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       dirty = false;
@@ -297,6 +330,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     dispose() {
       resize.disconnect();
       rig.dispose();
+      for (const mesh of fades) { mesh.dispose(); mesh.material.dispose(); }
       blocks.dispose();
       lights.dispose();
       cube.dispose();

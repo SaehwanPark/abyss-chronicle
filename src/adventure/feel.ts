@@ -7,7 +7,7 @@ type Enemy = Frame['observation']['visibleEnemies'][number];
 type Attack = NonNullable<Frame['attack']>;
 export type Family = Attack['family'];
 export type Material = Enemy['material'];
-export const channels = ['stop', 'recoil', 'shake', 'sparks', 'sound', 'flinch'] as const;
+export const channels = ['stop', 'recoil', 'shake', 'sparks', 'sound', 'flinch', 'flash'] as const;
 export type Channel = typeof channels[number];
 export interface Mix {
   readonly level: number;
@@ -44,7 +44,7 @@ export function strikeAt(before: Frame, after: Frame, active?: Strike, walks?: W
   const hits: Enemy[] = [];
   if (after.eventCount > before.eventCount) {
     for (const event of events) {
-      if (event.type !== 'attacked' || event.attackerId !== view.player.id || hits.some(e => e.id === event.targetId)) continue;
+      if (event.type !== 'attacked' || event.damage <= 0 || event.attackerId !== view.player.id || hits.some(e => e.id === event.targetId)) continue;
       const enemy = view.visibleEnemies.find(e => e.id === event.targetId) ??
         before.observation.visibleEnemies.find(e => e.id === event.targetId);
       if (!enemy) continue;
@@ -97,8 +97,8 @@ export function pose(strike: Strike, now: number, mix: Mix) {
     swing: swing * Math.min(1.25, mix.level),
     kick: impulse * Math.min(1.5, amount('recoil')),
     shake: impulse * Math.min(1.5, amount('shake')) * 0.014,
-    flinch: impulse * Math.min(1.5, amount('flinch')) * 0.11,
-    count: hit && impact < 260 ? Math.min(32, Math.round(13 * amount('sparks'))) : 0,
+    flinch: impulse * Math.min(1.5, amount('flinch')) * 0.16,
+    count: hit && impact < 260 ? Math.min(32, Math.round(22 * amount('sparks'))) : 0,
     seconds: Math.max(0, impact / 1000),
   };
 }

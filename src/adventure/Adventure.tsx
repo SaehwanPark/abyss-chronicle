@@ -70,6 +70,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
     <canvas ref={canvas} tabIndex={hud?.paused ? -1 : 0} aria-label="납골당 시점"/>
     {error && <section>WebGL 2를 사용할 수 없습니다. <a href="?">시작 화면</a></section>}
     {hud && view && player && <>
+      {hud.hurt > 0 && <div aria-hidden="true" className="wound" style={{ opacity: hud.hurt }}/>}
       <aside>
         <b>{view.className} Lv.{view.level}</b>　HP {player.hp} / {player.maxHp}
         <div><div style={{ width: `${100 * player.hp / player.maxHp}%` }}/></div>

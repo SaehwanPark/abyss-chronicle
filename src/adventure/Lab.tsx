@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { channels, labMix, type Mix } from './feel.ts';
 import type { connect, Hud } from './controller.ts';
 
-const labels = { stop: '정지', recoil: '반동', shake: '시점', sparks: '파편', sound: '소리', flinch: '피격' };
+const labels = { stop: '정지', recoil: '반동', shake: '시점', sparks: '파편', sound: '소리', flinch: '피격', flash: '섬광' };
 
 export function Lab({ hud, driver }: { hud: Hud; driver: ReturnType<typeof connect> }) {
   const [mix, set] = useState<Mix>(() => labMix(hud.settings.reduced));
