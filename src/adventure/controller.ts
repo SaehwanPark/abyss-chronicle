@@ -1,3 +1,5 @@
+import { decideAuto, type AutoPlan } from '../application/clockAuto.ts';
+import { didPlayerTakeDamage, projectObservation } from '../application/session.ts';
 import type { Launch } from '../application/launch.ts';
 import {
   advanceExperimentalClock, cancelClockIntent, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
@@ -61,6 +63,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   let yaw = fixture || demo && !lab ? 0 : -step, pitch = fixture ? -0.28 : -0.11;
   let from = view.player.pos, movedAt = -200;
   let damage = '', damageUntil = 0;
+  let auto: AutoPlan | undefined;
   let packOpen = false;
   let held = '', note = '시계를 시작하려면 탐험을 선택하세요';
   let last = performance.now();
@@ -144,6 +147,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     show();
   }
   function pause(message = '일시 정지') {
+    auto = undefined;
     held = '';
     state = setExperimentalPaused(state, true);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -160,6 +164,17 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       return refresh();
     } else note = result.reason === 'busy' ? '행동 중' : '지금은 할 수 없습니다';
     show();
+  }
+  function nextAuto() {
+    if (!auto || state.paused || state.timeMs < state.playerReadyAt) return;
+    const decision = decideAuto(projectObservation(state.game, pack), auto);
+    if ('stop' in decision) return pause(decision.stop);
+    const result = submitClockIntent(state, decision.intent, pack);
+    if (!result.ok) return pause('자동 행동 불가');
+    state = result.state;
+    auto = decision.plan;
+    note = (auto.mode === 'rest' ? '자동 휴식' : '자동 탐색') + ' · Esc 중단';
+    refresh();
   }
   function reserve(intent: ClockIntent) {
     if (!packOpen) return;
@@ -223,6 +238,12 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     show();
   }
   function command(code: string | number, dropId?: string) {
+    if (auto) {
+      auto = undefined;
+      note = '자동 행동 중단';
+      show();
+      if (code === 'KeyO' || code === 'KeyR') return pause(note);
+    }
     if (typeof code === 'number') {
       const result = claimExperimentalReward(state, code, pack, dropId);
       if (result.ok) {
@@ -261,6 +282,15 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     }
     if (selection && !code.startsWith('Digit')) return castingCommand(code);
     if (state.paused && !code.startsWith('Digit')) return;
+    if (!lab && (code === 'KeyO' || code === 'KeyR')) {
+      if (state.pendingAction || state.queued || state.timeMs < state.playerReadyAt) {
+        note = '행동이 끝난 뒤 다시 시도하세요';
+        return show();
+      }
+      held = '';
+      auto = { mode: code === 'KeyO' ? 'explore' : 'rest', steps: 0 };
+      return nextAuto();
+    }
     const skill = code.startsWith('Digit') ? view.skills[Number(code.slice(5)) - 1] : undefined;
     if (selection && !skill?.aoe) clearSelection();
     if (skill && (skill.target === 'self' || skill.aoe)) {
@@ -297,7 +327,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (event.altKey || event.metaKey || event.ctrlKey || event.target instanceof HTMLButtonElement && event.code === 'Space') return;
     if (event.code === 'Tab' && (!selection || event.shiftKey || event.target !== canvas)) return;
     if (event.code === 'Enter' && (!selection || event.target instanceof HTMLButtonElement)) return;
-    if (!moves.has(event.code) && !/^Digit[1-9]$/.test(event.code) && !['Tab', 'Enter', 'KeyI', 'KeyR', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
+    if (!moves.has(event.code) && !/^Digit[1-9]$/.test(event.code) && !['Tab', 'Enter', 'KeyI', 'KeyO', 'KeyR', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
     event.preventDefault();
     if (event.repeat) return;
     if (!selection && !state.paused && moves.has(event.code)) held = event.code;
@@ -320,23 +350,47 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     else canvas.requestPointerLock?.()?.catch(() => { note = '방향키로 시점을 조절하세요'; show(); });
   }, options);
   document.addEventListener('mousemove', (event) => {
-    if (document.pointerLockElement === canvas && !state.paused) look(event.movementX * 0.003, -event.movementY * 0.003);
+    if (document.pointerLockElement === canvas && !state.paused) {
+      if (auto && (event.movementX || event.movementY)) {
+        auto = undefined;
+        note = '자동 행동 중단';
+        show();
+      }
+      look(event.movementX * 0.003, -event.movementY * 0.003);
+    }
   }, options);
+  function advance(elapsed: number) {
+    const result = advanceExperimentalClock(state, state.timeMs + elapsed, pack);
+    if (!result.ok) return pause('시계 정지');
+    const changed = result.state.game !== state.game || state.playerReadyAt > state.timeMs && result.state.timeMs >= state.playerReadyAt;
+    const before = view;
+    const events = state.publicEvents.length;
+    state = result.state;
+    if (changed) refresh();
+    else if (state.timeMs - snapshot.timeMs >= 100) {
+      refresh(false);
+    }
+    if (auto) {
+      if (view.status !== 'playing' || view.pendingBossReward) auto = undefined;
+      else if (didPlayerTakeDamage(state.publicEvents.slice(events)) || view.player.hp < before.player.hp) return pause('피해 감지');
+      else if (view.visibleEnemies.length || view.visibleTelegraphs.length) return pause('위협 발견');
+      else if (!before.shop && view.shop) return pause('상점 발견');
+      else nextAuto();
+    }
+    if (held && state.timeMs >= state.playerReadyAt) command(held);
+  }
   const timer = window.setInterval(() => {
     if (state.paused || view.pendingBossReward || view.status !== 'playing') return;
     const elapsed = Math.floor(performance.now() - last);
     if (elapsed > 500 || document.hidden) return pause('시간 지연 감지');
     if (elapsed <= 0) return;
     last += elapsed;
-    const result = advanceExperimentalClock(state, state.timeMs + elapsed, pack);
-    if (!result.ok) return pause('시계 정지');
-    const changed = result.state.game !== state.game || state.playerReadyAt > state.timeMs && result.state.timeMs >= state.playerReadyAt;
-    state = result.state;
-    if (changed) refresh();
-    else if (state.timeMs - snapshot.timeMs >= 100) {
-      refresh(false);
+    // 지연된 한 프레임도 자동 행동 중에는 준비 경계와 안전 확인을 건너뛰지 않는다.
+    const target = state.timeMs + elapsed;
+    while (!state.paused && !view.pendingBossReward && view.status === 'playing' && state.timeMs < target) {
+      const left = target - state.timeMs;
+      advance(auto ? Math.min(left, 20, Math.max(1, state.playerReadyAt - state.timeMs)) : left);
     }
-    if (held && state.timeMs >= state.playerReadyAt) command(held);
   }, 20);
   let frame = 0;
   function draw() {

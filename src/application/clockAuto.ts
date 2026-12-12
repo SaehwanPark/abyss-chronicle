@@ -1,0 +1,38 @@
+import { directionBetween } from '../engine/pathfinding.ts';
+import { sameCoord, type Coord, type Direction } from '../engine/types.ts';
+import { findKnownPath, findNearestExplorationTarget, findNearestVisiblePickupTarget, type PlayerObservation } from './session.ts';
+
+export interface AutoPlan {
+  readonly mode: 'explore' | 'rest';
+  readonly steps: number;
+  readonly destination?: Coord;
+}
+
+type Decision =
+  | { readonly stop: string }
+  | { readonly plan: AutoPlan; readonly intent:
+      | { readonly kind: 'move'; readonly dir: Direction }
+      | { readonly kind: 'pickup' }
+      | { readonly kind: 'field'; readonly action: { readonly type: 'rest_turn' } } };
+
+/** 매 행동 직전에 공개된 경로만 재검사한다. 직전 이동이 막혀도 같은 시도를 반복하지 않는다. */
+export function decideAuto(obs: PlayerObservation, plan: AutoPlan): Decision {
+  if (obs.status !== 'playing' || obs.pendingBossReward) return { stop: '탐험 상태 변경' };
+  if (obs.visibleEnemies.length || obs.visibleTelegraphs.length) return { stop: '위협 발견' };
+  if (plan.destination && !sameCoord(obs.player.pos, plan.destination)) return { stop: '이동 차단' };
+  if (plan.steps >= 80) return { stop: '자동 행동 한도 도달' };
+  const next = { mode: plan.mode, steps: plan.steps + 1 };
+  if (plan.mode === 'rest') {
+    if (obs.player.hp >= obs.player.maxHp) return { stop: '체력 회복 완료' };
+    return { plan: next, intent: { kind: 'field', action: { type: 'rest_turn' } } };
+  }
+  if (obs.relicHere || plan.steps > 0 && (obs.onStairs || obs.encounterHere || obs.shopHere)) return { stop: 'E 조사 가능' };
+  const pickup = findNearestVisiblePickupTarget(obs);
+  if (pickup && sameCoord(pickup, obs.player.pos)) return { plan: next, intent: { kind: 'pickup' } };
+  const target = pickup ?? findNearestExplorationTarget(obs);
+  if (!target) return { stop: '안전한 탐색 경로 없음' };
+  const destination = findKnownPath(obs, target)?.[0];
+  const dir = destination && directionBetween(obs.player.pos, destination);
+  if (!destination || !dir) return { stop: '경로 차단' };
+  return { plan: { ...next, destination }, intent: { kind: 'move', dir } };
+}
