@@ -9,6 +9,7 @@ export const channels = ['stop', 'recoil', 'shake', 'sparks', 'sound', 'flinch']
 export type Channel = typeof channels[number];
 export interface Mix {
   readonly level: number;
+  readonly volume?: number;
   readonly off: readonly Channel[];
 }
 export type Strike = Attack & {
@@ -90,13 +91,16 @@ export function createSound() {
   }
   return {
     start() {
-      if (!window.AudioContext) return;
-      context ??= new AudioContext();
-      void context.resume();
+      if (!window.AudioContext) return false;
+      try {
+        context ??= new AudioContext();
+        void context.resume().catch(() => {});
+        return true;
+      } catch { return false; }
     },
     play(family: Family, mix: Mix, target?: Material) {
-      if (mix.off.includes('sound')) return;
-      const gain = 0.06 * Math.min(1.4, mix.level);
+      if (mix.off.includes('sound') || mix.volume === 0) return;
+      const gain = 0.06 * (mix.volume ?? Math.min(1.4, mix.level));
       const hz = { sword: 350, dagger: 540, heavy: 170, bow: 690, spell: 440 }[family];
       if (!target) return tone(hz, family === 'spell' ? hz * 2 : hz / 3, 0.16, gain, 'triangle');
       const freq = frequencies[target];

@@ -1,0 +1,35 @@
+import { test, expect } from '@playwright/test';
+
+test('설정은 정지 중에만 적용하며 물리 키 교환과 저자극 설정을 새로고침 뒤에도 유지한다', async ({ page }) => {
+  await page.goto('/?mode=adventure');
+  const open = page.getByRole('button', { name: '도움말·설정' });
+  await page.getByText('시작 화면').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'I 가방·기술' })).toBeFocused();
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: '도움말·설정' });
+  await dialog.getByLabel('전진').selectOption('KeyF');
+  await expect(dialog.getByLabel('근접')).toHaveValue('KeyW');
+  await dialog.getByLabel('정지', { exact: true }).selectOption('KeyQ');
+  await dialog.getByLabel('동작 감소').check();
+  await expect(dialog.getByLabel('타격 흔들림')).toBeDisabled();
+  await dialog.getByLabel('수직 시야각').press('End');
+  await dialog.getByLabel('음량').press('Home');
+  await dialog.getByRole('button', { name: '적용' }).click();
+  await expect(open).toBeFocused();
+  await expect(page.locator('header')).toContainText('0.0 s');
+  await page.reload();
+  await open.click();
+  await expect(dialog.getByLabel('수직 시야각')).toHaveValue('95');
+  await expect(dialog.getByLabel('음량')).toHaveValue('0');
+  await expect(dialog.getByLabel('동작 감소')).toBeChecked();
+  await dialog.getByLabel('전진').selectOption('KeyG');
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('q');
+  await expect(page.getByText('F 전진')).toBeVisible();
+  await page.keyboard.press('f');
+  await expect(page.getByRole('img')).toHaveAccessibleName('지도 19, 7 · 북서쪽');
+  await page.keyboard.press('q');
+  await expect(page.getByText('탐험 계속')).toBeVisible();
+});

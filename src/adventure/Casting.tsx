@@ -1,3 +1,4 @@
+import { keyName } from './options.ts';
 import type { connect, Hud } from './controller.ts';
 import { threatened } from './threats.ts';
 import { sameCoord } from '../engine/types.ts';
@@ -29,10 +30,10 @@ export function Casting({ hud, driver }: { hud: Hud; driver: ReturnType<typeof c
       <p>{skill.name} · MP {skill.manaCost} · ST {skill.staminaCost} · {point}　{preview.error ||
         `${preview.tiles.length}칸 · 보이는 적 ${preview.targets.length}명${preview.uncertain ? ' · 미확인 구역' : ''}`}</p>
       <button onClick={() => driver.command('Tab')}>{tactical ? '시점' : '전술 지도'} Tab</button>
-      <button onClick={() => driver.command('KeyR')}>적 선택 R</button>
+      <button onClick={() => driver.command('KeyR')}>적 선택 {keyName(hud.settings, 'KeyR')}</button>
       <button disabled={Boolean(preview.error)} onClick={() => driver.command('Enter')}>{paused ? '예약' : '확정'} Enter</button>
       <button onClick={() => driver.command('Escape')}>취소 Esc</button>
-      <button onClick={() => driver.command('KeyP')}>{paused ? '재개' : '정지'} P</button>
+      <button onClick={() => driver.command('KeyP')}>{paused ? '재개' : '정지'} {keyName(hud.settings, 'KeyP')}</button>
     </footer>
   </>;
 }
