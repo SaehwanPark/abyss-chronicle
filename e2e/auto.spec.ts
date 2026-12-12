@@ -1,0 +1,22 @@
+import { expect, test } from '@playwright/test';
+
+test('자동 탐색은 수동 시점 입력으로 해제되고 새 적 발견 즉시 정지한다', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.goto('/?mode=adventure');
+  await page.getByText('탐험 시작').waitFor();
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.keyboard.press('p');
+  await page.keyboard.press('o');
+  await page.clock.fastForward(100);
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByText('자동 행동 중단')).toBeVisible();
+  const marker = await page.getByRole('img').getAttribute('aria-label');
+  await page.clock.fastForward(400);
+  await expect(page.getByRole('img')).toHaveAttribute('aria-label', marker ?? '');
+  await page.getByText('O 탐색').click();
+  for (let i = 0; i < 4; i++) await page.clock.fastForward(400);
+  await expect(page.getByText('위협 발견')).toBeVisible();
+  const time = await page.locator('header').innerText();
+  await page.clock.fastForward(1000);
+  expect(await page.locator('header').innerText()).toEqual(time);
+});

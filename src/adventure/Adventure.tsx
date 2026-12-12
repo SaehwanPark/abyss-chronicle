@@ -28,7 +28,7 @@ function MapPanel({ view, facing }: Hud) {
 
 const controls = [
   ['ArrowLeft', '↶'], ['KeyA', 'A 좌'], ['KeyW', 'W 전진'], ['KeyS', 'S 후진'], ['KeyD', 'D 우'], ['ArrowRight', '↷'],
-  ['KeyI', 'I 가방·기술'], ['KeyE', 'E 조사'], ['KeyF', 'F 근접'], ['KeyP', 'P 정지'],
+  ['KeyO', 'O 탐색'], ['KeyR', 'R 휴식'], ['KeyI', 'I 가방·기술'], ['KeyE', 'E 조사'], ['KeyF', 'F 근접'], ['KeyP', 'P 정지'],
 ];
 
 export default function Adventure({ launch }: { launch: Launch }) {
@@ -72,7 +72,7 @@ export default function Adventure({ launch }: { launch: Launch }) {
         <b>G U L M A S I L　 /　 모험 실험판</b>
         <h1>{biome}</h1>
         <p>{hud.note}</p>
-        <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · T 활 · 숫자 기술 · 조준 중 Tab 지도 · E 줍기 / 계단 · P 또는 Space 정지</p>
+        <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · T 활 · 숫자 기술 · 조준 중 Tab 지도 · E 줍기 / 계단 · O 자동 탐색·줍기 · R 휴식 · P 또는 Space 정지</p>
         <p>{view.scenarioName} · {view.totalFloors}층 · 시드 {launch.seed}</p>
         {hud.timeMs > 0 && <div>{view.skills.map((skill, index) => skill.aoe &&
           <button key={skill.id} onClick={() => driver.current?.command('Digit' + (index + 1))}>{skill.name} 예약</button>)}</div>}

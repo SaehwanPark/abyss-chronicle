@@ -865,7 +865,7 @@ function isCurrentlyVisible(obs: PlayerObservation, pos: Coord): boolean {
   return Boolean(obs.visible[pos.y]?.[pos.x]);
 }
 
-function findNearestVisiblePickupTarget(obs: PlayerObservation): Coord | null {
+export function findNearestVisiblePickupTarget(obs: PlayerObservation): Coord | null {
   if (!hasInventoryCapacity(obs)) return null;
 
   const candidates: { readonly pos: Coord; readonly pathLength: number }[] = [];
@@ -885,7 +885,7 @@ function findNearestVisiblePickupTarget(obs: PlayerObservation): Coord | null {
   return candidates[0]?.pos ?? null;
 }
 
-function findNearestExplorationTarget(obs: PlayerObservation): Coord | null {
+export function findNearestExplorationTarget(obs: PlayerObservation): Coord | null {
   const visited = new Set<string>([`${obs.player.pos.x},${obs.player.pos.y}`]);
   const queue: Coord[] = [obs.player.pos];
 
