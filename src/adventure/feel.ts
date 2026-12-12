@@ -1,4 +1,4 @@
-import { skillTint } from '../renderer/skillLight.ts';
+import { skillTint } from './skillLight.ts';
 import type { observeExperimentalClock } from '../application/experimentalClock.ts';
 
 type Frame = ReturnType<typeof observeExperimentalClock>;

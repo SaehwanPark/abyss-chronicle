@@ -1,4 +1,4 @@
-/** 양쪽 화면에서 쓰는 장식 색상. 피해 속성이나 상태 판정을 나타내지 않는다. */
+/** 모험 시전에 쓰는 장식 색상. 피해 속성이나 상태 판정을 나타내지 않는다. */
 export function skillTint(id: string): number {
   switch (id) {
     case 'firebolt': case 'flame_nova': case 'ember_lance': case 'cinder_storm': case 'inferno_blast':
