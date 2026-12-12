@@ -1531,7 +1531,7 @@ export function runSingleEnemyTurn(
   // 근접 또는 원거리 공격 판정
   const rangedRange = enemy.rangedRange ?? 0;
   // 준비가 없으면 사거리 안으로 들어온 상대에게 즉시 반격하지 않고 거리를 유지한다.
-  if (direct === 'approach' && seesPlayer && dist <= Math.max(1, rangedRange)) return finish();
+  if (direct === 'approach' && seesPlayer && dist <= Math.max(route ? 0 : 1, rangedRange)) return finish();
   const canRanged = direct === 'shoot' || direct === undefined && seesPlayer && dist > 1 && rangedRange >= dist;
   if (canRanged || direct === 'melee' || direct === undefined && seesPlayer && dist === 1) {
     const rawDmg = canRanged

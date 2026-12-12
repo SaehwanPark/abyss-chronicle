@@ -18,7 +18,7 @@ import {
   settleEnemyConsequences,
   tickSingleEnemy,
 } from '../engine/step.ts';
-import { offsetCoord, sameCoord, type Direction, type GameAction, type GameState, type GameEvent, type RejectionReason } from '../engine/types.ts';
+import { DIRECTIONS, offsetCoord, sameCoord, type Direction, type GameAction, type GameState, type GameEvent, type RejectionReason } from '../engine/types.ts';
 
 const ENEMY_READY_MS = 600;
 const ENEMY_WINDUP_MS = 200;
@@ -877,14 +877,23 @@ function pursuit(state: ExperimentalClockState, actor: GameState['player'], goal
     const tile = floor.map.tiles[point.y]?.[point.x];
     return Boolean(tile && tile !== 'wall' && !occupied.some(other => sameCoord(other.pos, point)));
   });
+  const player = playerCenter(state);
+  const bodies = [player, ...occupied.map(other => enemyCenter(state, other))];
+  const clear = (to: GameState['player']['pos']) => {
+    const middle = waypoint(state.game, actor.pos, to);
+    return middle && !sameCoord(to, state.game.player.pos) && !occupied.some(e => sameCoord(e.pos, to)) &&
+      !bodies.some(point => Math.hypot(middle.x - point.x, middle.y - point.y) < 2 * bodyRadius ||
+        Math.hypot(to.x - point.x, to.y - point.y) < 2 * bodyRadius);
+  };
   const to = path?.[0];
-  if (!to || sameCoord(to, state.game.player.pos)) return undefined;
-  const middle = waypoint(state.game, actor.pos, to);
-  if (!middle) return undefined;
-  const bodies = [playerCenter(state), ...occupied.map(other => enemyCenter(state, other))];
-  if (bodies.some(point => Math.hypot(middle.x - point.x, middle.y - point.y) < 2 * bodyRadius ||
-    Math.hypot(to.x - point.x, to.y - point.y) < 2 * bodyRadius)) return undefined;
-  return to;
+  if (to && clear(to)) return to;
+  // 같은 인접 칸이라도 중심이 벽 쪽에 치우치면 거리가 길다. 실제로 가까워지는 옆 칸을 찾는다.
+  if (!to || !sameCoord(to, state.game.player.pos)) return undefined;
+  const distance = (point: GameState['player']['pos']) => Math.hypot(player.x - point.x, player.y - point.y);
+  if (distance(actor.pos) <= arcs.sword.reach + bodyRadius) return undefined;
+  return DIRECTIONS.map(dir => offsetCoord(actor.pos, dir))
+    .filter(point => clear(point) && distance(point) < distance(actor.pos))
+    .sort((a, b) => distance(a) - distance(b))[0];
 }
 
 function applyEnemy(state: ExperimentalClockState, id: string, content: ContentPack, windup?: Windup | null): ExperimentalClockState {
