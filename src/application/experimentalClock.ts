@@ -34,7 +34,7 @@ type PendingAction =
 type MeleeOutcome = { readonly outcome: 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
 type MoveRejection = RejectionReason | 'unavailable' | 'busy' | 'blocked' | 'unsupported';
 type PlayerTimer = { readonly id: string; readonly at: number };
-type EnemyTimer = { readonly id: string; readonly regenAt: number | undefined; readonly statusTicks: readonly PlayerTimer[]; readonly cooldownTicks: readonly PlayerTimer[] };
+type EnemyTimer = { readonly id: string; readonly regenAt: number | undefined; readonly telegraphAt: number | undefined; readonly statusTicks: readonly PlayerTimer[]; readonly cooldownTicks: readonly PlayerTimer[] };
 type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
@@ -117,7 +117,13 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
       },
       visibleEnemies: observation.visibleEnemies.map(({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss }) =>
         ({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss })),
-      visibleTelegraphs: observation.visibleTelegraphs,
+      visibleTelegraphs: observation.visibleTelegraphs.map((telegraph) => {
+        const enemy = observation.visibleEnemies.find((entry) => entry.id === telegraph.actorId);
+        const nextTick = state.enemyTimers.find((entry) => entry.id === telegraph.actorId)?.telegraphAt;
+        const remaining = enemy?.pendingTelegraph?.turnsRemaining;
+        return { ...telegraph, earliestImpactAt: nextTick !== undefined && remaining !== undefined
+          ? nextTick + Math.max(0, remaining - 1) * PLAYER_TICK_MS : null };
+      }),
       pendingBossReward: observation.pendingBossReward
         ? { choices: observation.pendingBossReward.choices.map((item, index) => ({
             index, name: item.name, kind: item.kind, rarity: item.rarity, description: item.description,
@@ -281,6 +287,7 @@ function syncEnemyTimers(before: ExperimentalClockState, after: ExperimentalCloc
       .map((event) => event.type === 'status_applied' ? event.statusId : ''));
     return {
       id: enemy.id,
+      telegraphAt: enemy.pendingTelegraph ? timer?.telegraphAt ?? after.timeMs + PLAYER_TICK_MS : undefined,
       regenAt: enemy.eliteTrait === 'regenerating' ? timer?.regenAt ?? after.timeMs + PLAYER_TICK_MS : undefined,
       statusTicks: [...new Set(enemy.statuses.map((status) => status.statusId))].map((id) => {
         const existing = timer?.statusTicks.find((entry) => entry.id === id);
@@ -426,7 +433,22 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
   })));
 }
 
-/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 적 틱, 플레이어 효과, 적 효과, 적 준비와 ID 순이다. */
+/** 예고의 각 단위는 적의 일반 행동 일정과 독립적으로 진행한다. */
+function applyTelegraphTick(state: ExperimentalClockState, id: string, content: ContentPack): ExperimentalClockState {
+  const after = applyEnemy(state, id, content);
+  const pending = getCurrentFloorState(after.game).enemies.find((enemy) => enemy.id === id)?.pendingTelegraph;
+  return {
+    ...after,
+    enemyTimers: after.enemyTimers.map((timer) => timer.id === id
+      ? { ...timer, telegraphAt: pending ? state.timeMs + PLAYER_TICK_MS : undefined }
+      : timer),
+    enemies: pending ? after.enemies : after.enemies.map((schedule) => schedule.id === id
+      ? { ...schedule, phase: 'ready', at: state.timeMs + ENEMY_RECOVERY_MS }
+      : schedule),
+  };
+}
+
+/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 적 틱, 플레이어 효과, 예고, 적 효과, 적 준비와 ID 순이다. */
 export function advanceExperimentalClock(
   initial: ExperimentalClockState,
   targetMs: number,
@@ -445,7 +467,8 @@ export function advanceExperimentalClock(
       ...state.enemyTimers.flatMap((timer) => [timer.regenAt, ...timer.statusTicks.map((entry) => entry.at), ...timer.cooldownTicks.map((entry) => entry.at)]
         .filter((at): at is number => at !== undefined).map((at) => ({ at, priority: 1, id: timer.id }))),
       ...(state.pendingAction ? [{ at: state.pendingAction.impactAt, priority: 2, id: '' }] : []),
-      ...state.enemies.map((entry) => ({ at: entry.at, priority: entry.phase === 'impact' ? 3 : 4, id: entry.id })),
+      ...state.enemyTimers.flatMap((timer) => timer.telegraphAt === undefined ? [] : [{ at: timer.telegraphAt, priority: 3, id: timer.id }]),
+      ...state.enemies.map((entry) => ({ at: entry.at, priority: entry.phase === 'impact' ? 4 : 5, id: entry.id })),
     ].sort((a, b) => a.at - b.at || a.priority - b.priority || a.id.localeCompare(b.id));
     const next = candidates[0];
     if (!next || next.at > targetMs) break;
@@ -456,6 +479,8 @@ export function advanceExperimentalClock(
       state = applyEnemyTick(state, next.id, content);
     } else if (next.priority === 2) {
       state = applyPlayerImpact(state, content);
+    } else if (next.priority === 3) {
+      state = applyTelegraphTick(state, next.id, content);
     } else {
       const schedule = state.enemies.find((entry) => entry.id === next.id);
       if (!schedule) continue;
@@ -463,7 +488,8 @@ export function advanceExperimentalClock(
         ? { ...schedule, phase: 'impact', at: state.timeMs + ENEMY_WINDUP_MS }
         : { ...schedule, phase: 'ready', at: state.timeMs + ENEMY_RECOVERY_MS };
       state = { ...state, enemies: state.enemies.map((entry) => entry.id === next.id ? replacement : entry) };
-      if (schedule.phase === 'impact') state = applyEnemy(state, next.id, content);
+      const actor = getCurrentFloorState(state.game).enemies.find((enemy) => enemy.id === next.id);
+      if (schedule.phase === 'impact' && !actor?.pendingTelegraph) state = applyEnemy(state, next.id, content);
     }
   }
   return { ok: true, state: state.game.status === 'playing' && !state.game.pendingBossReward ? { ...state, timeMs: targetMs } : state };

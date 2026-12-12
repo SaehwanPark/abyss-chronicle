@@ -78,6 +78,104 @@ describe('실험용 독립 가상 시계', () => {
     }
   });
 
+  it('실제 적 행동으로 시작한 예고는 시작 시각부터 대응 시간을 제공한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [{ ...enemy, kind: 'abyss_warden', isBoss: true, bossPhase: 1,
+        rangedRange: 4, hp: 100, maxHp: 100 }] }] };
+    const started = advance(createExperimentalClock(game), 800);
+    const telegraph = getCurrentFloorState(started.game).enemies[0]?.pendingTelegraph;
+    if (!telegraph) throw new Error('예고가 필요합니다');
+    expect(started.game.eventLog.some((event) => event.type === 'telegraph_started')).toBe(true);
+    const due = 800 + telegraph.turnsRemaining * 600;
+    expect(observeExperimentalClock(started, content).observation.visibleTelegraphs[0]?.earliestImpactAt).toBe(due);
+    expect(advance(started, due - 1).game.eventLog.some((event) => event.type === 'telegraph_executed')).toBe(false);
+    expect(advance(started, due).game.eventLog.some((event) => event.type === 'telegraph_executed')).toBe(true);
+  });
+
+  it.each([1, 2])('예고 %i단위는 적 행동 빈도와 분할 전진에 무관하게 시간을 보장한다', (duration) => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [{ ...enemy, kind: 'abyss_warden', isBoss: true,
+        pendingTelegraph: { targetPos: base.player.pos, radius: duration === 2 ? 2 : 0,
+          damage: 20, label: '예고', turnsRemaining: duration } }] }] };
+    const initial = createExperimentalClock(game);
+    const slow = { ...initial, enemies: [{ id: 'a', phase: 'ready' as const, at: 5000 }] };
+    const due = duration * 600;
+    expect(observeExperimentalClock(initial, content).observation.visibleTelegraphs[0]?.earliestImpactAt).toBe(due);
+    expect(advance(initial, due - 1).game.player.hp).toBe(100);
+    const fast = advance(initial, due);
+    const delayed = advance(slow, due);
+    expect(fast.game.player.hp).toBeLessThan(100);
+    expect(delayed.game.player.hp).toBe(fast.game.player.hp);
+    expect(fast.game.eventLog.filter((event) => event.type === 'telegraph_executed')).toHaveLength(1);
+    expect(fast.enemies[0]).toEqual({ id: 'a', phase: 'ready', at: due + 400 });
+    let split: ReturnType<typeof createExperimentalClock> = slow;
+    for (let time = 17; time < due; time += 17) split = advance(split, time);
+    expect(advance(split, due)).toEqual(delayed);
+  });
+
+  it('예고와 같은 시각의 이동은 먼저 확정되고 정지는 예고를 동결한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, floors: [{ ...floor, enemies: [{ ...enemy,
+      pendingTelegraph: { targetPos: base.player.pos, radius: 0, damage: 20, label: '예고', turnsRemaining: 1 },
+    }] }] };
+    const initial = createExperimentalClock(game);
+    const paused = setExperimentalPaused(advance(initial, 500), true);
+    expect(advance(paused, 1000)).toEqual(paused);
+    const move = submitExperimentalMove(setExperimentalPaused(paused, false), 'e', content);
+    if (!move.ok) throw new Error('회피 이동이 필요합니다');
+    const escaped = advance(move.state, 600);
+    expect(escaped.game.player.pos).toEqual({ x: 6, y: 5 });
+    expect(escaped.game.player.hp).toBe(100);
+    expect(escaped.game.eventLog).toContainEqual(expect.objectContaining({ type: 'telegraph_executed', damage: 0 }));
+  });
+
+  it('기절은 적 예고를 지연시키고 상태 피해 사망은 예고를 취소한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const telegraph = { targetPos: base.player.pos, radius: 0, damage: 20, label: '예고', turnsRemaining: 1 };
+    const stunned = { ...base, floors: [{ ...floor, enemies: [{ ...enemy,
+      pendingTelegraph: telegraph, statuses: [{ statusId: 'stunned', remainingTurns: 2 }],
+    }] }] };
+    const blocked = advance(createExperimentalClock(stunned), 600);
+    expect(blocked.game.player.hp).toBe(100);
+    expect(blocked.enemyTimers[0]?.telegraphAt).toBe(1200);
+    expect(advance(blocked, 1200).game.player.hp).toBeLessThan(100);
+    const doomed = { ...base, floors: [{ ...floor, enemies: [{ ...enemy, hp: 1,
+      pendingTelegraph: telegraph, statuses: [{ statusId: 'burning', remainingTurns: 1 }],
+    }] }] };
+    const dead = advance(createExperimentalClock(doomed), 600);
+    expect(dead.game.player.hp).toBe(100);
+    expect(dead.game.eventLog.some((event) => event.type === 'telegraph_executed')).toBe(false);
+    expect(dead.enemyTimers).toEqual([]);
+  });
+
+  it('보이지 않는 적의 예고 일정은 공개 관찰에 나타나지 않는다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const hidden = { ...base, visible: base.visible.map((row) => row.map(() => false)),
+      floors: [{ ...floor, enemies: [{ ...enemy, id: 'hidden',
+        pendingTelegraph: { targetPos: base.player.pos, radius: 0, damage: 20, label: '예고', turnsRemaining: 2 },
+      }] }] };
+    const observation = observeExperimentalClock(advance(createExperimentalClock(hidden), 600), content);
+    expect(observation.observation.visibleTelegraphs).toEqual([]);
+    expect(JSON.stringify(observation)).not.toContain('hidden');
+  });
+
   it('적 상태와 재생 및 쿨다운은 적의 행동 빈도와 무관하게 진행된다', () => {
     const base = arena();
     const floor = getCurrentFloorState(base);
