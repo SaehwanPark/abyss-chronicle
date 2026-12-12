@@ -68,6 +68,8 @@ export {
   MAX_INVENTORY_SIZE,
   RESPAWN_TURN_INTERVAL,
   runSingleEnemyTurn,
+  tickSingleEnemy,
+  type EnemyTickSelection,
   type EnemyTurnState,
   type PendingMajorRewardState,
   SAVE_SCHEMA_VERSION,
