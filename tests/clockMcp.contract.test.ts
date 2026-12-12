@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -46,6 +47,16 @@ it('모험 MCP는 진행 중인 이동을 정지 복원하고 CLI와 같은 시�
     expect(await call('observe', { sessionId })).toEqual(original);
     expect(await call('end_run', { sessionId })).toMatchObject({ ended: true });
     expect(await call('export_replay', { sessionId })).toEqual({ reason: 'no_clock' });
+
+    const trace = readFileSync('tests/fixtures/clock-travel.json', 'utf8');
+    const run = session.parse(await call('new_run', { mode: 'adventure', seed: 'travel-1', scenarioId: 'deep_gauntlet' }));
+    const victory = await call('advance_time', { sessionId: run.sessionId, inputs: JSON.parse(trace), targetMs: 26000 });
+    expect(victory).toMatchObject({ timeMs: 25000, observation: {
+      status: 'victory', currentFloor: 2, relicCollected: true, turn: 78,
+    } });
+    const cliVictory = execFileSync(process.execPath, ['--import', 'tsx', 'tools/virtual-clock.ts',
+      '--seed', 'travel-1', '--scenario', 'deep_gauntlet', '--trace', trace, '--advance', '26000'], { encoding: 'utf8' });
+    expect(victory).toEqual(JSON.parse(cliVictory));
   } finally {
     await client.close();
     await server.close();
