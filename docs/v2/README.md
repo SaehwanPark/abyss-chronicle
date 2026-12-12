@@ -5,7 +5,7 @@
 - [ENGINE.md](ENGINE.md): 공유 코어, 독립 액터 시간, 관찰, 저장 및 재현 계약.
 - [EXPERIENCE.md](EXPERIENCE.md): 조작, 타겟팅, 전투 감각, 등급 표현, UI 및 아트.
 - [MVP_PLAN.md](MVP_PLAN.md): 실행 DAG, 콘텐츠 범위, 평가 및 출시 게이트.
-- [concept-art/README.md](concept-art/README.md): 3종 시각 청사진과 적용 경계.
+- [concept-art/README.md](concept-art/README.md): 3종 시각 청사진과 적용 경계 ([Imgur 앨범](https://imgur.com/a/gn6zbNi)).
 
 구현 진행 및 이슈 DAG: [총괄 #139](https://github.com/SaehwanPark/gulmasil/issues/139). 첫 작업은 #140.
 
