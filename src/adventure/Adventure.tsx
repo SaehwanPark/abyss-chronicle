@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { connect, type Hud } from './controller.ts';
+import { Casting } from './Casting.tsx';
 import { Lab } from './Lab.tsx';
 import './adventure.css';
 
@@ -56,12 +57,15 @@ export default function Adventure() {
       {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : view.pendingBossReward ? <section><h2>보상 선택</h2>
         {view.pendingBossReward.choices.map(item => <button key={item.index} onClick={() => driver.current?.command(item.index)}>{item.name}</button>)}
       </section> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><a href={location.search}>다시 탐험</a></section>
+      : hud.aiming && driver.current ? <Casting hud={hud} driver={driver.current}/>
       : hud.paused ? <section>
         <b>G U L M A S I L　 /　 모험 실험판</b>
         <h1>납골당</h1>
         <p>{hud.note}</p>
-        <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · T 활 · 숫자 기술 · E 줍기 / 계단 · P 또는 Space 정지</p>
+        <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · T 활 · 숫자 기술 · 조준 중 Tab 지도 · E 줍기 / 계단 · P 또는 Space 정지</p>
         {hud.timeMs === 0 && <p><a href="?mode=adventure">전사</a> · <a href="?mode=adventure&hero=ranger">사냥꾼</a> · <a href="?mode=adventure&hero=pyromancer">화염술사</a></p>}
+        {hud.timeMs > 0 && <div>{view.skills.map((skill, index) => skill.aoe &&
+          <button key={skill.id} onClick={() => driver.current?.command('Digit' + (index + 1))}>{skill.name} 예약</button>)}</div>}
         <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　<a href="?">클래식으로</a>
       </section> : <footer>
         <p>{hud.note || (view.onStairs ? 'E 계단 이용' : view.relicCollected ? '출구 찾기' : '유물 찾기')}</p>

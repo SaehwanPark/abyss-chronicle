@@ -9,6 +9,9 @@ const intent = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['ascend', 'descend', 'pickup', 'use_exit']) }),
   z.strictObject({ kind: z.literal('move'), dir: z.enum(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']) }),
   z.strictObject({ kind: z.enum(['melee', 'shoot']), targetId: z.string().min(1).max(256) }),
+  z.strictObject({ kind: z.literal('cast'), skillId: z.string().min(1).max(128),
+    target: z.strictObject({ x: z.number().int().nonnegative(), y: z.number().int().nonnegative() }) }),
+  z.strictObject({ kind: z.literal('self'), skillId: z.string().min(1).max(128) }),
   z.strictObject({ kind: z.literal('skill'), targetId: z.string().min(1).max(256), skillId: z.string().min(1).max(128) }),
 ]);
 const at = z.number().int().nonnegative();

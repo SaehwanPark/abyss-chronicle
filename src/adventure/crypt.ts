@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { Preview } from '../application/skillPreview.ts';
+import { eyeHeight } from './aim.ts';
 import { createRig } from './rig.ts';
 import { pose, type Strike, type Mix } from './feel.ts';
 import type { observeExperimentalClock } from '../application/experimentalClock.ts';
@@ -33,6 +35,12 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     if (local) matrix.premultiply(actor.matrix);
     group.setMatrixAt(group.count, matrix);
     group.setColorAt(group.count++, color.setHex(tint));
+  }
+  let area: Preview | undefined;
+  function mark(next: Preview | undefined) {
+    if (area === next) return;
+    area = next;
+    dirty = true;
   }
   function update(view: View, strike?: Strike, flinch = 0) {
     dirty = true;
@@ -89,6 +97,19 @@ export function createCrypt(canvas: HTMLCanvasElement) {
           tile === 'poison_cloud' ? 0xa0d668 : 0xf46138, true);
       }
     }));
+    for (const tile of area?.tiles ?? []) {
+      const main = tile.x === area?.center?.x && tile.y === area.center.y;
+      const tint = main ? 0xfff5b0 : 0xffad29;
+      const h = view.tiles[tile.y]?.[tile.x]?.startsWith('stairs') ? 0.32 : 0.029;
+      for (const side of [-0.46, 0.46]) {
+        box(tile.x + side, h, tile.y, 0.035, 0.016, 0.94, tint, true);
+        box(tile.x, h, tile.y + side, 0.94, 0.016, 0.035, tint, true);
+      }
+      if (main) {
+        box(tile.x, h, tile.y, 0.35, 0.02, 0.05, tint, true);
+        box(tile.x, h, tile.y, 0.05, 0.02, 0.35, tint, true);
+      }
+    }
     if (view.visibleRelicPos) {
       const { x, y } = view.visibleRelicPos;
       box(x, 0.34, y, 0.13, 0.35, 0.13, 0xffc24b, true);
@@ -101,6 +122,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       actor.position.set(x, 0, y);
       actor.rotation.set(-lean, Math.atan2(-dx, -dy), lean, 'YXZ');
       actor.updateMatrix();
+      if (area?.targets.includes(enemy.id)) box(x, 1.4, y, 0.18, 0.1, 0.18, 0xffcd4f, true);
       const skin = enemy.material === 'organic' ? 0x91a361 : 0xd3c9b4;
       const cloth = enemy.eliteTrait ? 0x8954af : 0x754343;
       const helmet = enemy.material === 'metal' ? 0x848898 : 0x50444b;
@@ -146,13 +168,13 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   resize.observe(canvas);
   let moving = false, lastDraw = -1;
   let lastMix: Mix | undefined;
-  return { update,
+  return { update, mark,
     draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, strike?: Strike) {
       if (!dirty && time === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       lastDraw = time;
       lastMix = mix;
       const motion = strike && time < strike.ready ? pose(strike, time, mix) : undefined;
-      if (motion || moving) {
+      if (motion || moving || dirty) {
         update(view, strike, motion?.flinch);
         rig.particles(strike, motion);
       }
@@ -160,7 +182,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       if (!dirty && camera.position.x === x && camera.position.z === z &&
         camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       dirty = false;
-      camera.position.set(x, 0.86 + (motion?.shake ?? 0), z);
+      camera.position.set(x, eyeHeight + (motion?.shake ?? 0), z);
       camera.rotation.set(pitch, -yaw, 0, 'YXZ');
       lantern.position.copy(camera.position);
       renderer.render(scene, camera);
