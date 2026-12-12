@@ -1,3 +1,6 @@
+import { decodeAdventure } from '../application/adventureSave.ts';
+import { getBrowserContentPack } from '../content/browserPack.ts';
+import { adventureSlot } from '../platform/adventureStorage.ts';
 import type { Launch } from '../application/launch.ts';
 import { useEffect, useRef, useState } from 'react';
 import { connect, type Hud } from './controller.ts';
@@ -32,7 +35,12 @@ const controls = [
 ];
 
 export default function Adventure({ launch }: { launch: Launch }) {
-  const lab = new URLSearchParams(location.search).get('lab') === '1';
+  const query = new URLSearchParams(location.search);
+  const resume = query.get('resume') === '1';
+  const lab = !resume && query.get('lab') === '1';
+  const [saved] = useState(() => resume ? decodeAdventure(adventureSlot() ?? '', getBrowserContentPack()) : undefined);
+  const game = saved?.state.game;
+  const retry = game ? '?' + new URLSearchParams({ mode: 'adventure', hero: game.classId, scenario: game.scenarioId, seed: game.seed }) : location.search;
   const canvas = useRef<HTMLCanvasElement>(null);
   const driver = useRef<ReturnType<typeof connect> | null>(null);
   const [hud, setHud] = useState<Hud>();
@@ -40,10 +48,13 @@ export default function Adventure({ launch }: { launch: Launch }) {
   useEffect(() => {
     if (!canvas.current) return;
     if (!canvas.current.getContext('webgl2')) { setError(true); return; }
-    const session = connect(canvas.current, setHud, launch);
+    const session = connect(canvas.current, setHud, launch, saved);
     driver.current = session;
     return () => { session.dispose(); driver.current = null; };
-  }, [launch]);
+  }, [launch, saved]);
+  if (resume && !saved) return <main className="crypt"><section role="alert">
+    저장된 모험이 없거나 현재 규칙으로 읽을 수 없습니다. <a href="?">시작 화면</a>
+  </section></main>;
   const view = hud?.view;
   const player = view?.player;
   const biome = view && {crypt: '납골당', fungal_cavern: '포자 동굴', obsidian_sanctum: '흑요석 성소'}[view.biome];
@@ -66,18 +77,19 @@ export default function Adventure({ launch }: { launch: Launch }) {
       {!hud.paused && (hud.focus || hud.phase) && <div className="aim">{hud.focus || hud.phase}</div>}
       <strong aria-hidden="true">＋</strong>
       {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : (view.pendingBossReward || hud.packOpen) && driver.current
-        ? <Pack hud={hud} driver={driver.current}/> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><a href={location.search}>다시 탐험</a>　<a href="?">시작 화면</a></section>
+        ? <Pack hud={hud} driver={driver.current}/> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><p>{hud.note}</p><a href={retry}>다시 탐험</a>　<a href="?">시작 화면</a></section>
       : hud.aiming && driver.current ? <Casting hud={hud} driver={driver.current}/>
       : hud.paused ? <section>
         <b>G U L M A S I L　 /　 모험 실험판</b>
         <h1>{biome}</h1>
         <p>{hud.note}</p>
         <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · T 활 · 숫자 기술 · 조준 중 Tab 지도 · E 줍기 / 계단 · O 자동 탐색·줍기 · R 휴식 · P 또는 Space 정지</p>
-        <p>{view.scenarioName} · {view.totalFloors}층 · 시드 {launch.seed}</p>
+        <p>{view.scenarioName} · {view.totalFloors}층 · 시드 {view.seed}</p>
         {hud.timeMs > 0 && <div>{view.skills.map((skill, index) => skill.aoe &&
           <button key={skill.id} onClick={() => driver.current?.command('Digit' + (index + 1))}>{skill.name} 예약</button>)}</div>}
         <button onClick={() => driver.current?.command('KeyI')}>I 가방·기술</button>
-        <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　{hud.timeMs === 0 && <a href="?">시작 화면</a>}
+        {!hud.fixture && <button onClick={() => driver.current?.save()}>모험 저장</button>}
+        <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　{(hud.timeMs === 0 || hud.saved) && <a href="?">시작 화면</a>}
       </section> : <footer>
         <p>{view.pendingSkillChoices.length > 0 && 'I 기술 학습 가능 · '}{hud.note || (view.onStairs ? 'E 계단 이용' : view.relicCollected || !view.relicRequired ? '출구 찾기' : view.relicName + ' 찾기')}</p>
         {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>T 사격</button>}

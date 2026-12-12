@@ -129,6 +129,10 @@ test('crypt-1728 무대응 화염술사의 사망 후에는 입력으로 시계�
   await page.keyboard.press('p');
   await page.clock.fastForward(300);
   await expect(page.locator('header')).toContainText('14.6 s');
+  await page.getByText('시작 화면').click();
+  await page.getByText(/모험 기록 ·/).click();
+  await expect(page.locator('.adventure-history li')).toContainText('14.6초');
+  await expect(page.locator('.adventure-history li')).toContainText('crypt-1728');
 });
 
 test('화염 작렬의 조준 취소, 지도 정지 예약 및 효과 시 비용', async ({ page }) => {

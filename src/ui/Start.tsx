@@ -1,3 +1,4 @@
+import { AdventureHistory } from './AdventureHistory.tsx';
 import { useState } from 'react';
 import type { ContentPack } from '../content/schema.ts';
 import type { Launch } from '../application/launch.ts';
@@ -52,6 +53,7 @@ export function Start({ content, invalid }: { content: ContentPack; invalid: boo
       <p>{adventure ? 'WASD 이동 · 방향키 시점 · P 정지 · WebGL 2 필요' : '방향키 이동 · M 메뉴 및 저장 불러오기 · ? 도움말'}</p>
       <button className="begin" disabled={!seed.trim()}>{adventure ? '모험' : '클래식'} 시작</button>
       <small>런 도중에는 플레이 방식을 바꿀 수 없습니다.</small>
+      <AdventureHistory/>
     </form>
   </main>;
 }

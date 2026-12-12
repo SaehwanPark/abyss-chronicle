@@ -23,3 +23,7 @@
 .start .begin:hover:not(:disabled) { background: #ffda99; }
 .start form>small { margin-bottom: 0; }
 .start .heroes label { word-break: keep-all; align-content: start; }
+.adventure-history { text-align: center; font-size: 14px; overflow-wrap: anywhere; }
+.adventure-history a { color: #f6cf87; }
+.adventure-history summary { margin-top: 12px; cursor: pointer; color: #abcbe2; }
+.adventure-history li { text-align: left; margin: 8px 0; }

@@ -1,3 +1,6 @@
+import { adventureRules, encodeAdventure, decodeAdventure } from '../application/adventureSave.ts';
+import { adventureSlot, finishAdventure, storeAdventure } from '../platform/adventureStorage.ts';
+import { formatDeathCause } from '../engine/records.ts';
 import { decideAuto, type AutoPlan } from '../application/clockAuto.ts';
 import { didPlayerTakeDamage, projectObservation } from '../application/session.ts';
 import type { Launch } from '../application/launch.ts';
@@ -23,6 +26,7 @@ export interface Hud {
   view: View;
   fixture: boolean;
   packOpen: boolean;
+  saved: boolean;
   preview: Preview | undefined;
   tactical: boolean;
   aiming: boolean;
@@ -45,27 +49,32 @@ function interact(view: View): ClockIntent {
 }
 
 /** 벽시계의 정수 ms만 엔진에 전달한다. RAF는 확정된 좌표 사이의 그림만 보간한다. */
-export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, launch: Launch) {
+export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, launch: Launch, restored?: ReturnType<typeof decodeAdventure>) {
   const pack = getBrowserContentPack();
   const scene = createCrypt(canvas);
   const query = new URLSearchParams(location.search);
-  const lab = query.get('lab') === '1';
-  const hero = launch.classId;
+  const lab = !restored && query.get('lab') === '1';
+  const hero = restored?.state.game.classId ?? launch.classId;
   const sound = createSound();
   let strike: Strike | undefined;
   const demo = hero === 'ranger' || hero === 'pyromancer';
   const seed = lab ? 'crypt-370' : launch.seed;
-  const fixture = lab ? undefined : signalScene(query.get('signals'), pack);
-  const run = fixture ?? createNewRun(seed, pack, undefined, launch.scenarioId, hero);
-  let state = setExperimentalPaused(createExperimentalClock(run), true);
+  const fixture = lab || restored ? undefined : signalScene(query.get('signals'), pack);
+  const run = restored?.state.game ?? fixture ?? createNewRun(seed, pack, undefined, launch.scenarioId, hero,
+    'adventure-' + crypto.getRandomValues(new Uint32Array(4)).join('-'));
+  let ownSlot = restored ? adventureSlot() : null;
+  let saved = Boolean(restored);
+  let completed = false;
+  let state = restored?.state ?? setExperimentalPaused(createExperimentalClock(run), true);
   let snapshot = observeExperimentalClock(state, pack);
   let view = snapshot.observation;
-  let yaw = fixture || demo && !lab ? 0 : -step, pitch = fixture ? -0.28 : -0.11;
+  let yaw = restored?.yaw ?? (fixture || demo && !lab ? 0 : -step);
+  let pitch = restored?.pitch ?? (fixture ? -0.28 : -0.11);
   let from = view.player.pos, movedAt = -200;
   let damage = '', damageUntil = 0;
   let auto: AutoPlan | undefined;
   let packOpen = false;
-  let held = '', note = '시계를 시작하려면 탐험을 선택하세요';
+  let held = '', note = restored ? '저장된 모험 · 일시 정지' : '시계를 시작하려면 탐험을 선택하세요';
   let last = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let mix: Mix = reduced.matches ? { level: 0.35, off: ['shake', 'sparks', 'stop'] } : { level: 1, off: [] };
@@ -97,7 +106,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
     const area = preview();
     scene.mark(area);
-    publish({ view, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
+    publish({ view, saved, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
   }
   function refresh(redraw = true) {
     const old = view;
@@ -143,10 +152,31 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       held = '';
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     }
+    if (view.status !== 'playing' && !completed && !fixture && !lab) {
+      completed = true;
+      const game = state.game;
+      const victory = view.status === 'victory';
+      const result = victory ? '탈출 성공' : formatDeathCause(game.deathCause);
+      const recorded = finishAdventure({
+        mode: 'adventure', rules: adventureRules, runId: game.runId, scenario: game.scenarioName,
+        hero: game.className, seed: game.seed, floor: game.maxFloorReached, timeMs: state.timeMs,
+        actions: game.turn, victory, result,
+      }, ownSlot);
+      note = (victory ? '' : result + ' · ') + game.turn + '회 · ' + (recorded ? '기록 저장됨' : '기록 저장 실패');
+    }
     if (redraw) scene.invalidate();
     show();
   }
+  function save() {
+    if (lab || fixture || view.status !== 'playing' || (!state.paused && !view.pendingBossReward)) return;
+    const raw = encodeAdventure(state, yaw, pitch);
+    saved = Boolean(decodeAdventure(raw, pack)) && storeAdventure(raw);
+    if (saved) ownSlot = raw;
+    note = saved ? '모험 저장 완료' : '모험 저장 실패 · 브라우저 저장 공간과 접근 권한을 확인하세요';
+    show();
+  }
   function pause(message = '일시 정지') {
+    if (completed) return;
     auto = undefined;
     held = '';
     state = setExperimentalPaused(state, true);
@@ -158,6 +188,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     let result = state.paused ? queueClockIntent(state, intent, pack) : submitClockIntent(state, intent, pack);
     if (!state.paused && !result.ok && result.reason === 'busy') result = queueClockIntent(state, intent, pack);
     if (result.ok) {
+      saved = false;
       state = result.state;
       clearSelection();
       note = state.queued ? '한 행동 예약됨 · Esc 취소' : '';
@@ -188,6 +219,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (!packOpen) return;
     const result = manageClock(state, action, pack);
     if (result.ok) {
+      saved = false;
       state = result.state;
       note = '변경 완료 · 시간 정지';
     } else note = result.reason === 'busy' ? '행동 또는 예약을 먼저 마치세요' : '현재 조건에서는 변경할 수 없습니다';
@@ -247,6 +279,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (typeof code === 'number') {
       const result = claimExperimentalReward(state, code, pack, dropId);
       if (result.ok) {
+        saved = false;
         state = result.state;
         pause('보상 획득');
       }
@@ -269,6 +302,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       if (document.hidden) return;
       sound.start();
       last = performance.now();
+      saved = false;
       state = setExperimentalPaused(state, false);
       note = '';
       canvas.focus();
@@ -276,6 +310,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       return;
     }
     if (code === 'Escape' && !selection && state.queued) {
+      saved = false;
       state = cancelClockIntent(state);
       note = '예약 취소';
       return refresh();
@@ -428,7 +463,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       refresh();
     }
   }
-  return { command, manage, field(action: FieldAction) { reserve({ kind: 'field', action }); },
+  return { command, save, manage, field(action: FieldAction) { reserve({ kind: 'field', action }); },
     pickup() { reserve({ kind: 'pickup' }); }, selectTile, replay, setMix(value: Mix) { mix = value; }, dispose() {
     sound.dispose();
     abort.abort();
