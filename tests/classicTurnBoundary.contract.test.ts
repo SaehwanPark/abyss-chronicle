@@ -1,10 +1,53 @@
 import { describe, expect, it } from 'vitest';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
-import { createEnemyTurnState, createNewRun, getCurrentFloorState, runSingleEnemyTurn, stepGame } from '../src/engine/index.ts';
+import { applyPlayerAction, createEnemyTurnState, createNewRun, getCurrentFloorState, runSingleEnemyTurn, stepGame } from '../src/engine/index.ts';
 
 const content = getNodeContentPack();
 
 describe('클래식 플레이어 턴 경계', () => {
+  it('행동 전이는 명중을 적용하지만 턴 틱과 적 행동은 실행하지 않는다', () => {
+    const initial = createNewRun('v2-player-action', content, 1);
+    const floor = getCurrentFloorState(initial);
+    const template = floor.enemies[0];
+    if (!template) throw new Error('기준 시드에 적이 필요합니다');
+    const tiles = floor.map.tiles.map((row) => [...row]);
+    const row = tiles[5];
+    if (!row) throw new Error('열린 조우 공간이 필요합니다');
+    for (let x = 4; x <= 6; x += 1) row[x] = 'floor';
+    const state = {
+      ...initial,
+      player: {
+        ...initial.player,
+        pos: { x: 5, y: 5 },
+        statuses: [{ statusId: 'burning', remainingTurns: 2 }],
+      },
+      floors: [{ ...floor, map: { ...floor.map, tiles }, enemies: [
+        { ...template, id: 'target', pos: { x: 6, y: 5 }, hp: 100, maxHp: 100 },
+        { ...template, id: 'other', pos: { x: 4, y: 5 }, hp: 100, maxHp: 100 },
+      ] }],
+    };
+    const before = structuredClone(state);
+    const result = applyPlayerAction(state, { type: 'move', dir: 'e' }, content);
+    expect('kind' in result && result.kind === 'turn').toBe(true);
+    if (!('kind' in result)) return;
+    expect(result.player.hp).toBe(state.player.hp);
+    expect(result.player.statuses).toEqual(state.player.statuses);
+    expect(result.floor.enemies[0]?.hp).toBeLessThan(100);
+    expect(result.floor.enemies[1]).toEqual(state.floors[0]?.enemies[1]);
+    expect(result.events.map((event) => event.type)).toEqual(['attacked']);
+    expect(state).toEqual(before);
+  });
+
+  it('거부와 무턴 규칙 변경은 완료 결과로 반환한다', () => {
+    const state = createNewRun('v2-player-rejection', content, 1);
+    const rejection = applyPlayerAction(state, { type: 'use_exit' }, content);
+    expect(rejection).toEqual(stepGame(state, { type: 'use_exit' }, content));
+    expect(rejection).toMatchObject({ ok: false, reason: 'not_on_exit' });
+    const change = applyPlayerAction(state, { type: 'set_rules', unlimitedInventory: true }, content);
+    expect(change).toMatchObject({ ok: true, state: { turn: 0, unlimitedInventory: true }, events: [] });
+    expect(state.turn).toBe(0);
+  });
+
   it('대기 뒤 상태 피해와 만료를 처리하고 자원과 쿨다운을 갱신한다', () => {
     const initial = createNewRun('v2-classic-tick', content, 1);
     const floor = getCurrentFloorState(initial);
