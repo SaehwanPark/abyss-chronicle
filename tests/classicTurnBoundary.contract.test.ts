@@ -1,10 +1,48 @@
 import { describe, expect, it } from 'vitest';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
-import { applyPlayerAction, createEnemyTurnState, createNewRun, getCurrentFloorState, runSingleEnemyTurn, stepGame } from '../src/engine/index.ts';
+import { applyPlayerAction, createEnemyTurnState, createNewRun, getCurrentFloorState, runSingleEnemyTurn, settleEnemyConsequences, stepGame } from '../src/engine/index.ts';
 
 const content = getNodeContentPack();
 
 describe('클래식 플레이어 턴 경계', () => {
+  it('적 결과 정리는 처치된 적 제거 뒤 보상과 인장을 순서대로 제공한다', () => {
+    const state = createNewRun('v2-settle-reward', content, 1);
+    const floor = getCurrentFloorState(state);
+    const template = floor.enemies[0];
+    if (!template) throw new Error('기준 시드에 적이 필요합니다');
+    const before = structuredClone(state);
+    const phase = {
+      ...createEnemyTurnState(state),
+      enemies: [{ ...template, id: 'guard', hp: 0 }],
+      defeatedBossIds: ['guard'],
+      pendingRewards: {
+        current: undefined,
+        queued: [{
+          reward: { bossId: 'guard', bossName: '관문 수호자', choices: [] },
+          requiredEnemyIds: ['guard'],
+        }],
+      },
+    };
+    const settlementState = {
+      ...state,
+      collectedSeals: [],
+      floors: [{ ...floor, gateBossId: 'guard', grantsSealId: 'first-seal' }],
+    };
+    const result = settleEnemyConsequences(settlementState, phase);
+    expect(getCurrentFloorState(result.state).enemies).toEqual([]);
+    expect(result.state.pendingBossReward?.bossId).toBe('guard');
+    expect(result.state.pendingMajorRewards).toBeUndefined();
+    expect(result.state.collectedSeals).toEqual(['first-seal']);
+    expect(result.state.rng).toEqual(state.rng);
+    expect(result.state.eventLog).toEqual(state.eventLog);
+    expect(result.events.map((event) => event.type)).toEqual([
+      'boss_reward_offered', 'relic_collected',
+    ]);
+    expect(phase.enemies[0]?.hp).toBe(0);
+    expect(phase.pendingRewards.queued).toHaveLength(1);
+    expect(state).toEqual(before);
+  });
+
   it('행동 전이는 명중을 적용하지만 턴 틱과 적 행동은 실행하지 않는다', () => {
     const initial = createNewRun('v2-player-action', content, 1);
     const floor = getCurrentFloorState(initial);

@@ -43,3 +43,7 @@ P1/T2: `stepGame`이 플레이어 명령, 틱, 전체 적 순회와 후처리를
 P1/T2: 보상 대기열 승격, 인장, 사망 정리와 클래식 리스폰이 단일 턴 실행기에 결합돼 적 개별 행동 뒤 공통 후처리를 재사용할 수 없다. 리스폰 주기는 클래식에 유지하고, 적 단계 결과를 명시적으로 받아 살아 있는 적 정리·보상 승격·인장·사망 상태를 적용하는 순수 전이를 분리한다. 사건 로그는 호출자가 순서대로 기록한다. 층 전환과 실시간 리스폰 시간 계약은 별도 범위다.
 
 기존 `finiteRespawn`, `majorRewardSelection`, 캠페인 인장·사망 및 시드 정책 추적을 기준으로 입력 불변·사건 순서·RNG·저장·공개 관찰을 검증하고 typecheck/quality/test/build/e2e와 CI를 실행한다. 검사 완화나 게임 규칙 변경은 하지 않는다.
+
+`settleEnemyConsequences`는 적 결과를 현재 층에 반영해 죽은 적을 제거하고, 대기 보상을 승격한 뒤 인장을 지급하며 사망 시 관찰 보스를 기록한다. 입력과 사건 로그를 바꾸지 않고 새 사건을 반환한다. 클래식 실행기는 먼저 기존 주기의 리스폰을 계산하고 후처리 뒤 사건을 기존 순서로 로그에 합친다. 실시간 리스폰 주기 및 층 이동 시간 계약은 여전히 후속 작업이다.
+
+기준 `abdb124`와 변경 후 `npx tsx tools/classic-enemy-trace.ts`의 4정책 × 3시드 결과는 버전 메타데이터 정규화 후 상태·사건·RNG·공개 관찰 해시가 모두 일치했다. `v2-settle-reward`는 처치된 관문 적 제거 후 보상 제시 → 인장 지급, 입력·RNG·로그 보존을 확인한다. 기존 `finiteRespawn`, `majorRewardSelection`, `sevenCitadelsD1` 14개 계약은 추출 전후 통과했다. `npm run typecheck`, `npm run quality`, `npm test` (212개), `npm run build`, `npm run test:e2e` (Chromium 31개) 통과. 기존 의존성 주석 및 번들 크기 경고가 남아 있다.

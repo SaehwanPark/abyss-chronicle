@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.8.9';
+export const ENGINE_VERSION = '1.8.10';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1684,18 +1684,7 @@ function runEnemyTurns(
   content: ContentPack,
   turnEvents: GameEvent[],
   repeatWeighting: MajorRewardRepeatWeighting,
-): {
-  player: Actor;
-  enemies: Actor[];
-  groundItems: GroundItem[];
-  rng: RngState;
-  status: GameState['status'];
-  defeatedBossIds: readonly string[];
-  pendingRewards: PendingMajorRewardState;
-  rewardHistory: MajorRewardHistory;
-  deathCause?: DeathCause | undefined;
-  observedBoss?: ObservedBossSnapshot | undefined;
-} {
+): EnemyTurnState {
   let current = createEnemyTurnState(state);
   // 새로 소환된 적은 이번 턴에 행동하지 않는다.
   const baseEnemyCount = current.enemies.length;
@@ -1704,16 +1693,7 @@ function runEnemyTurns(
     current = result.state;
     turnEvents.push(...result.events);
   }
-  const survivingEnemies = current.enemies.filter((enemy) => enemy.hp > 0);
-  const observedBoss = current.status === 'defeat'
-    ? findObservedBoss(survivingEnemies, state.visible)
-    : undefined;
-  return {
-    ...current,
-    enemies: survivingEnemies,
-    groundItems: [...current.groundItems],
-    observedBoss,
-  };
+  return { ...current, enemies: current.enemies.filter((enemy) => enemy.hp > 0) };
 }
 
 export const RESPAWN_TURN_INTERVAL = 60;
@@ -3319,6 +3299,60 @@ export function applyPlayerAction(
 }
 
 /**
+ * 적 행동의 결과를 현재 층에 반영하고 보상·인장을 정리한다. `state`는 최신 층과
+ * 시야를, `current`는 적 행동 뒤의 권위 결과를 담는다. 새 사건만 반환하며 입력과
+ * 사건 로그를 수정하지 않는다. 리스폰 시계 및 사건 로그 기록은 호출자의 책임이다.
+ */
+export function settleEnemyConsequences(
+  state: GameState,
+  current: EnemyTurnState,
+): { readonly state: GameState; readonly events: readonly GameEvent[] } {
+  const enemies = current.enemies.filter((enemy) => enemy.hp > 0);
+  const floor: FloorState = {
+    ...getCurrentFloorState(state),
+    enemies,
+    groundItems: current.groundItems,
+  };
+  const floors = replaceCurrentFloor(state, floor);
+  const events: GameEvent[] = [];
+  const promotion = promoteAvailableMajorReward(
+    current.pendingRewards,
+    floors.flatMap((currentFloor) => currentFloor.enemies),
+    current.rewardHistory,
+    events,
+  );
+  let collectedSeals = state.collectedSeals;
+  if (
+    floor.grantsSealId &&
+    (!floor.gateBossId || current.defeatedBossIds.includes(floor.gateBossId)) &&
+    collectedSeals &&
+    !collectedSeals.includes(floor.grantsSealId)
+  ) {
+    collectedSeals = [...collectedSeals, floor.grantsSealId];
+    events.push({ type: 'relic_collected', relicName: `인장: ${floor.grantsSealId}` });
+  }
+  const observedBoss = current.status === 'defeat'
+    ? findObservedBoss(enemies, state.visible)
+    : undefined;
+  return {
+    state: {
+      ...state,
+      rng: current.rng,
+      player: current.player,
+      status: current.status,
+      defeatedBossIds: current.defeatedBossIds,
+      collectedSeals,
+      ...pendingMajorRewardFields(promotion.pending),
+      rewardHistory: promotion.rewardHistory,
+      deathCause: current.deathCause,
+      observedBoss,
+      floors,
+    },
+    events,
+  };
+}
+
+/**
  * 클래식 실행기: 플레이어 행동을 적용한 후 틱·적 순회·후처리를 수행한다.
  * 거부는 턴이나 RNG를 소비하지 않는다.
  */
@@ -3434,48 +3468,20 @@ export function stepGame(
     enemyOutcome.status,
   );
 
-  const finalFloor: FloorState = respawned.floor;
-  const finalFloors = replaceCurrentFloor(intermediateState, finalFloor);
-  const promotion = promoteAvailableMajorReward(
-    enemyOutcome.pendingRewards,
-    finalFloors.flatMap((currentFloor) => currentFloor.enemies),
-    enemyOutcome.rewardHistory,
-    turnEvents,
-  );
-  let nextCollectedSeals = state.collectedSeals;
-  if (
-    finalFloor.grantsSealId &&
-    (!finalFloor.gateBossId ||
-      enemyOutcome.defeatedBossIds.includes(finalFloor.gateBossId)) &&
-    nextCollectedSeals &&
-    !nextCollectedSeals.includes(finalFloor.grantsSealId)
-  ) {
-    nextCollectedSeals = [...nextCollectedSeals, finalFloor.grantsSealId];
-    turnEvents.push({
-      type: 'relic_collected',
-      relicName: `인장: ${finalFloor.grantsSealId}`,
-    });
-  }
-
-  const finalState: GameState = {
+  const settlementState: GameState = {
     ...intermediateState,
-    rng: respawned.rng,
-    player: enemyOutcome.player,
-    status: enemyOutcome.status,
-    defeatedBossIds: enemyOutcome.defeatedBossIds,
-    collectedSeals: nextCollectedSeals,
     enhancedFinalChallenge,
-    ...pendingMajorRewardFields(promotion.pending),
-    rewardHistory: promotion.rewardHistory,
-    deathCause: enemyOutcome.deathCause,
-    observedBoss: enemyOutcome.observedBoss,
-    floors: finalFloors,
-    eventLog: [...state.eventLog, ...turnEvents],
+    floors: replaceCurrentFloor(intermediateState, respawned.floor),
   };
-
+  const settled = settleEnemyConsequences(settlementState, {
+    ...enemyOutcome,
+    enemies: respawned.floor.enemies,
+    rng: respawned.rng,
+  });
+  turnEvents.push(...settled.events);
   return {
     ok: true,
-    state: finalState,
+    state: { ...settled.state, eventLog: [...state.eventLog, ...turnEvents] },
     events: turnEvents,
   };
 }

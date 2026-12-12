@@ -70,6 +70,7 @@ export {
   type EnemyTurnState,
   type PendingMajorRewardState,
   SAVE_SCHEMA_VERSION,
+  settleEnemyConsequences,
   stepGame,
 } from './step.ts';
 export {

@@ -1,6 +1,6 @@
 {
   "name": "gulmasil",
-  "version": "1.8.9",
+  "version": "1.8.10",
   "private": true,
   "description": "굴마실 (Gulmasil) — 브라우저 네이티브 턴제 로그라이크 RPG",
   "type": "module",
