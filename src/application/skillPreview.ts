@@ -34,6 +34,7 @@ export function previewSkill(view: View, skill: Skill, cursor?: Coord): Preview 
   if (skill.target !== 'self' && !skillAllowsEmptyTile(skill) &&
     !view.visibleEnemies.some(e => sameCoord(e.pos, center))) return invalid('적이 필요합니다');
   const area = resolveSkillAreaAndTargets({ map, skill, targetPos: center, playerPos: origin, enemies: view.visibleEnemies });
+  if (skill.aoe?.shape === 'visible_multi' && !area.targetEnemies.length) return invalid('적이 필요합니다');
   const radius = skill.aoe?.shape === 'burst' || skill.aoe?.shape === 'around_self' ? skill.aoe.radius : 0;
   const uncertain = view.tiles.some((row, y) => row.some((_, x) =>
     Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) <= radius && !view.visible[y]?.[x]));

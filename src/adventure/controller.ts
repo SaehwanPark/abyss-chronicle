@@ -10,7 +10,7 @@ import {
   advanceExperimentalClock, cancelClockIntent, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
   manageClock, type Management, type FieldAction, queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
 } from '../application/experimentalClock.ts';
-import { createSound, strikeAt, type Strike, type Mix } from './feel.ts';
+import { createSound, labMix, strikeAt, type Strike, type Mix } from './feel.ts';
 import { signalScene } from './signalScene.ts';
 import { aimFloor } from './aim.ts';
 import { previewSkill, type Preview } from '../application/skillPreview.ts';
@@ -84,7 +84,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let settings = lab ? defaults(reduced.matches) : loadOptions(reduced.matches);
   scene.setFov(settings.fov);
-  let mix: Mix = effectMix(settings);
+  let mix: Mix = lab ? labMix(settings.reduced) : effectMix(settings);
   const primary = fixture ? 'KeyF' : hero === 'ranger' ? 'KeyT' : hero === 'pyromancer' ? 'Digit1' : 'KeyF';
   let selection: string | undefined;
   let cursor: Coord | undefined;
@@ -268,7 +268,8 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     } else if (code === 'Enter') {
       const area = preview();
       if (area && !area.error && area.center) {
-        return submit({ kind: 'cast', skillId: area.skill.id, target: area.center });
+        return submit(area.skill.target === 'self' ? { kind: 'self', skillId: area.skill.id }
+          : { kind: 'cast', skillId: area.skill.id, target: area.center });
       }
       note = area?.error ?? '위치를 선택하세요';
     } else if (code.startsWith('Arrow')) {
@@ -343,7 +344,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (selection && !skill?.aoe) clearSelection();
     if (skill && (skill.target === 'self' || skill.aoe)) {
       held = '';
-      if (skill.target === 'self') return submit({ kind: 'self', skillId: skill.id });
+      if (skill.target === 'self' && skill.aoe?.shape !== 'visible_multi') return submit({ kind: 'self', skillId: skill.id });
       selection = skill.id;
       tactical = state.paused;
       cursor = tactical ? view.player.pos : undefined;

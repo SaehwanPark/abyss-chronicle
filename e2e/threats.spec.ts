@@ -27,3 +27,52 @@ test('동작 감소 상태의 업화 폭발과 포자 예고 중첩, 실제 페�
   await expect(page.locator('.boss')).toContainText('재생 억제');
   await expect(page.locator('aside')).toContainText('MP 11');
 });
+
+test('작은 창과 화면 변경 후에도 보스·자원과 전술 지도·경고가 겹치지 않는다', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.goto('/?mode=adventure&signals=queen');
+  await page.getByText('탐험 시작').waitFor();
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.keyboard.press('p');
+  await page.clock.fastForward(400);
+  await page.clock.fastForward(400);
+  await page.keyboard.press('1');
+  await page.keyboard.press('Tab');
+  for (const [width, height] of [[800, 540], [1280, 720], [1920, 1080], [3840, 2160]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.clock.fastForward(20);
+    const rect = (selector: string) => page.locator(selector).evaluate(el => {
+      const { left, top, right, bottom } = el.getBoundingClientRect();
+      return { left, top, right, bottom };
+    });
+    const [stats, boss, map, alarm] = await Promise.all([rect('aside'), rect('.boss'), rect('.tactical'), rect('.warning')]);
+    expect(stats.right).toBeLessThanOrEqual(boss.left);
+    expect(boss.bottom).toBeLessThanOrEqual(map.top);
+    expect(map.bottom).toBeLessThanOrEqual(alarm.top);
+  }
+});
+
+test('장비로 확장된 경계와 벽 차단, 다중 사격 취소와 확정', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.goto('/?mode=adventure&signals=range');
+  await page.getByText('탐험 시작').waitFor();
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.keyboard.press('p');
+  await page.keyboard.press('5');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.casting')).toContainText('45칸');
+  await expect(page.locator('.covered')).toHaveCount(45);
+  await page.getByRole('button', { name: '지도 3, 4', exact: true }).click();
+  await expect(page.locator('.casting')).toContainText('막힌 타일');
+  await expect(page.getByText('확정 Enter')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('3');
+  await expect(page.locator('.casting')).toContainText('3칸 · 보이는 적 3명');
+  await page.keyboard.press('Escape');
+  await page.clock.fastForward(300);
+  await expect(page.locator('aside')).toContainText('ST 8');
+  await page.keyboard.press('3');
+  await page.keyboard.press('Enter');
+  await page.clock.fastForward(300);
+  await expect(page.locator('aside')).toContainText('ST 3');
+});

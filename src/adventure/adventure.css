@@ -29,30 +29,44 @@
 .crypt .feel-lab :is(label,a) { margin: 0 .32rem; }
 .crypt .feel-lab button { padding: .28rem .6rem; }
 .crypt .incoming { position: absolute; top: 24%; left: 2%; padding: .25rem .65rem; border-left: 4px solid #ff7867; background: #441f22df; color: #ffdbd3; pointer-events: none; }
-.crypt .tactical { position: absolute; top: 43%; left: 50%; transform: translate(-50%, -50%); display: grid; width: min(94vw, 58vh); background: #110f1af7; padding: 8px; }
+.crypt .tactical { position: absolute; top: 43%; left: 50%; transform: translate(-50%, -50%); display: grid; background: #110f1af7; padding: 8px; }
 .crypt .tactical button { padding: 0; margin: 0; aspect-ratio: 1; background: #60544d; border: 1px solid #1b1623; border-radius: 0; box-shadow: none; color: #fff2a0; font-size: min(2vw, 1.75vh); line-height: 1; }
 .crypt .tactical .wall { background: #342e3a; }
-.crypt .tactical button:disabled { background: #131119; }
+.crypt .tactical button:disabled { cursor: default; opacity: 1; }
+.crypt .tactical .unknown { background: #131119; }
 .crypt .tactical .covered { background: #8a4d18; border-color: #ffc64a; }
 .crypt .tactical button:is([aria-pressed=true],:hover:enabled) { box-shadow: inset 0 0 0 3px #fffbd8; }
 .crypt .casting { bottom: 1%; }
-.crypt :is(.boss,.warning,.elites) { position: absolute; pointer-events: none; font-weight: 600; }
-.crypt :is(.boss,.warning) { left: 50%; transform: translateX(-50%); text-align: center; padding: .25rem .7rem; }
-.crypt .boss { top: 15%; background: #251126e8; width: min(54%, 440px); color: #fff2e7; }
+.crypt :is(.boss,.warning,.elites) { pointer-events: none; font-weight: 600; }
+.crypt :is(.boss,.elites) { position: absolute; }
+.crypt :is(.boss,.warning) { text-align: center; padding: .25rem .7rem; }
+.crypt .boss { left: 50%; transform: translateX(-50%); top: max(6%, 34px); background: #251126e8; width: min(54%, 440px); color: #fff2e7; }
 .crypt .boss div { height: 6px; margin: 3px 0; background: #e23957; }
-.crypt .warning { z-index: 2; bottom: 32%; background: #681522f5; border: 2px dashed #ff9278; color: white; }
+.crypt .warning { margin: auto; width: fit-content; background: #681522f5; border: 2px dashed #ff9278; color: white; }
 .crypt .elites { top: 32%; left: 2%; color: #f1d3ff; font-size: .875rem; }
 .crypt .elites div { background: #25162ae0; padding: .15rem .4rem; }
 .crypt .tactical button.danger { background: repeating-linear-gradient(45deg,#711328 0 4px,#d43c3a 4px 7px); border-style: dashed; }
 @media (max-height: 640px) {
-  .crypt .boss { top: 17%; font-size: 13px; }
+  .crypt .boss { font-size: 13px; }
   .crypt .elites { font-size: 12px; }
 }
 .crypt .fixture { position: absolute; right: 2%; bottom: 2%; pointer-events: none; }
 .crypt header.compact { top: 1%; padding: .1rem 1rem; font-size: .85rem; }
 .crypt header.compact br { display: none; }
 .crypt header.compact small { margin-left: .75rem; }
-.crypt .boss { top: max(6%, 34px); }
+@media (max-width: 1050px), (max-height: 700px) {
+  .crypt { font-size: 14px; }
+  .crypt :is(aside,header,footer button) { padding: .3rem .42rem; }
+  .crypt footer p { margin: .25rem auto; }
+  .crypt .boss { width: 41%; }
+  .crypt .tactical { top: 42%; }
+}
+@media (min-width: 2500px) and (min-height: 1400px) {
+  .crypt { font-size: 24px; }
+  .crypt :is(header.compact,.elites) { font-size: 1em; }
+  .crypt svg { width: 260px; }
+  .crypt .boss { width: 660px; }
+}
 .crypt .pack { color: inherit; width: min(95vw, 640px); max-height: 85dvh; padding: 0 16px 16px; background: #161924; border: 1px solid #b29661; border-radius: 8px; }
 .pack::backdrop { background: #0708109c; }
 .pack .pack-top { position: sticky; top: 0; padding: 14px 0; background: #161924; border-bottom: 1px solid #594733; }
