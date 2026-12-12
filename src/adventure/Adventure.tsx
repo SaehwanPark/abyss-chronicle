@@ -1,3 +1,5 @@
+import { Settings } from './Settings.tsx';
+import { keyName, labels, type Action } from './options.ts';
 import { decodeAdventure } from '../application/adventureSave.ts';
 import { getBrowserContentPack } from '../content/browserPack.ts';
 import { adventureSlot } from '../platform/adventureStorage.ts';
@@ -29,10 +31,7 @@ function MapPanel({ view, facing }: Hud) {
   </svg>;
 }
 
-const controls = [
-  ['ArrowLeft', '↶'], ['KeyA', 'A 좌'], ['KeyW', 'W 전진'], ['KeyS', 'S 후진'], ['KeyD', 'D 우'], ['ArrowRight', '↷'],
-  ['KeyO', 'O 탐색'], ['KeyR', 'R 휴식'], ['KeyI', 'I 가방·기술'], ['KeyE', 'E 조사'], ['KeyF', 'F 근접'], ['KeyP', 'P 정지'],
-];
+const controls = ['ArrowLeft', 'KeyA', 'KeyW', 'KeyS', 'KeyD', 'ArrowRight', 'KeyO', 'KeyR', 'KeyI', 'KeyE', 'KeyF', 'KeyP'] as const;
 
 export default function Adventure({ launch }: { launch: Launch }) {
   const query = new URLSearchParams(location.search);
@@ -55,11 +54,12 @@ export default function Adventure({ launch }: { launch: Launch }) {
   if (resume && !saved) return <main className="crypt"><section role="alert">
     저장된 모험이 없거나 현재 규칙으로 읽을 수 없습니다. <a href="?">시작 화면</a>
   </section></main>;
+  const key = (action: Action) => hud ? keyName(hud.settings, action) : '';
   const view = hud?.view;
   const player = view?.player;
   const biome = view && {crypt: '납골당', fungal_cavern: '포자 동굴', obsidian_sanctum: '흑요석 성소'}[view.biome];
   return <main className="crypt">
-    <canvas ref={canvas} tabIndex={0} aria-label="납골당 시점"/>
+    <canvas ref={canvas} tabIndex={hud?.paused ? -1 : 0} aria-label="납골당 시점"/>
     {error && <section>WebGL 2를 사용할 수 없습니다. <a href="?">시작 화면</a></section>}
     {hud && view && player && <>
       <aside>
@@ -75,30 +75,33 @@ export default function Adventure({ launch }: { launch: Launch }) {
       <ThreatHud {...hud}/>
       {hud.damage && <div className="incoming">{hud.damage}</div>}
       {!hud.paused && (hud.focus || hud.phase) && <div className="aim">{hud.focus || hud.phase}</div>}
-      <strong aria-hidden="true">＋</strong>
+      <strong aria-hidden="true" className={hud.flash ? "hit" : ""}>＋</strong>
       {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : (view.pendingBossReward || hud.packOpen) && driver.current
         ? <Pack hud={hud} driver={driver.current}/> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><p>{hud.note}</p><a href={retry}>다시 탐험</a>　<a href="?">시작 화면</a></section>
       : hud.aiming && driver.current ? <Casting hud={hud} driver={driver.current}/>
-      : hud.paused ? <section>
+      : hud.paused ? <section role="dialog" aria-modal="true" aria-label="탐험 정지">
         <b>G U L M A S I L　 /　 모험 실험판</b>
         <h1>{biome}</h1>
         <p>{hud.note}</p>
-        <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · T 활 · 숫자 기술 · 조준 중 Tab 지도 · E 줍기 / 계단 · O 자동 탐색·줍기 · R 휴식 · P 또는 Space 정지</p>
+        <p>{key('KeyW')}{key('KeyA')}{key('KeyS')}{key('KeyD')} 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>
+          {key('KeyF')} 근접 · {key('KeyT')} 활 · 숫자 기술 · 조준 중 Tab 지도 · {key('KeyE')} 줍기 / 계단 · {key('KeyO')} 자동 탐색·줍기 · {key('KeyR')} 휴식 · {key('KeyP')} 또는 Space 정지</p>
         <p>{view.scenarioName} · {view.totalFloors}층 · 시드 {view.seed}</p>
         {hud.timeMs > 0 && <div>{view.skills.map((skill, index) => skill.aoe &&
           <button key={skill.id} onClick={() => driver.current?.command('Digit' + (index + 1))}>{skill.name} 예약</button>)}</div>}
-        <button onClick={() => driver.current?.command('KeyI')}>I 가방·기술</button>
+        <button onClick={() => driver.current?.command('KeyI')}>{key('KeyI')} 가방·기술</button>
+        <Settings initial={hud.settings} apply={value => driver.current?.configure(value)}/>
         {!hud.fixture && <button onClick={() => driver.current?.save()}>모험 저장</button>}
         <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　{(hud.timeMs === 0 || hud.saved) && <a href="?">시작 화면</a>}
       </section> : <footer>
-        <p>{view.pendingSkillChoices.length > 0 && 'I 기술 학습 가능 · '}{hud.note || (view.onStairs ? 'E 계단 이용' : view.relicCollected || !view.relicRequired ? '출구 찾기' : view.relicName + ' 찾기')}</p>
-        {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>T 사격</button>}
+        <p>{view.pendingSkillChoices.length > 0 && key('KeyI') + ' 기술 학습 가능 · '}{hud.note || (view.onStairs ? key('KeyE') + ' 계단 이용' : view.relicCollected || !view.relicRequired ? '출구 찾기' : view.relicName + ' 찾기')}</p>
+        {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>{key('KeyT')} 사격</button>}
         {view.skills.map((skill, index) => <button key={skill.id} disabled={!skill.usableNow}
           onClick={() => driver.current?.command('Digit' + (index + 1))}>
           {index + 1} {skill.name} · {skill.cooldownRemaining || (skill.manaCost ? 'MP ' + skill.manaCost : 'ST ' + skill.staminaCost)}
         </button>)}
         {view.skills.length > 0 && <br/>}
-        {controls.map(([code, label]) => <button key={code} onClick={() => { canvas.current?.focus(); if (code) driver.current?.command(code); }}>{label}</button>)}
+        {controls.map(code => <button key={code} onClick={() => { canvas.current?.focus(); driver.current?.command(code); }}>
+          {code === 'ArrowLeft' ? '↶' : code === 'ArrowRight' ? '↷' : key(code) + ' ' + labels[code]}</button>)}
       </footer>}
     </>}
   </main>;

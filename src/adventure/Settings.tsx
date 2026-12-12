@@ -1,0 +1,45 @@
+import { useEffect, useRef, useState } from 'react';
+import { actions, defaults, labels, rebind, type Options } from './options.ts';
+
+const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const ranges = [
+  ['sensitivity', '마우스 감도', 0.25, 3, 0.25], ['fov', '수직 시야각', 55, 95, 1], ['volume', '음량', 0, 1, 0.05],
+] as const;
+
+export function Settings({ initial, apply }: { initial: Options; apply: (value: Options) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [settings, change] = useState(initial);
+  useEffect(() => { change(initial); }, [initial]);
+  return <>
+    <button onClick={() => ref.current?.showModal()}>도움말·설정</button>
+    <dialog className="pack options" aria-label="도움말·설정" ref={ref} onClose={() => change(initial)}>
+      <div className="pack-top">
+        <button onClick={() => { apply(settings); ref.current?.close(); }}>적용</button>
+        <button onClick={() => ref.current?.close()}>취소</button>
+        <b>시간 정지 · 도움말과 설정</b>
+      </div>
+      <h2>탐험</h2>
+      <p>유물을 회수하고 출구로 탈출하세요. 지도에서 흰 점은 아이템, 보라색은 조우, 금색은 상점입니다.
+        방향키로 둘러보거나 화면을 클릭해 마우스를 잠급니다. Esc로 잠금을 풀면 시간이 멈춥니다.</p>
+      <p>숫자 1~4로 기술을 씁니다. 조준 중 Tab으로 지도를 열고 방향키로 이동한 뒤 Enter로 확정합니다.
+        Esc로 조준이나 예약을 취소합니다. Space로 정지·재개합니다. 자동 탐색은 적이나 피해를 감지하면 멈춥니다.</p>
+      <div className="option-grid">
+        {ranges.map(([key, label, min, max, step]) => <label key={key}>{label} {settings[key]}
+          <input aria-label={label} type="range" min={min} max={max} step={step} value={settings[key]}
+            onChange={event => change({ ...settings, [key]: event.target.valueAsNumber })}/></label>)}
+        {([['reduced', '동작 감소'], ['shake', '타격 흔들림'], ['bob', '걷기 시점 상하 이동'],
+          ['flash', '명중 섬광'], ['particles', '타격 입자']] as const).map(([key, text]) =>
+          <label key={key}>{text}<input type="checkbox" checked={settings[key]} disabled={key !== 'reduced' && settings.reduced}
+            onChange={event => change({ ...settings, [key]: event.target.checked })}/></label>)}
+      </div>
+      <h2>조작 키</h2>
+      <p>같은 키를 고르면 두 동작의 키를 맞바꿉니다. 휴식 키는 조준 중 적 선택에 사용합니다.</p>
+      <div className="option-grid">{actions.map(action => <label key={action}>{labels[action]}
+        <select aria-label={labels[action]} value={settings.keys[action]} onChange={event => change(rebind(settings, action, event.target.value))}>
+          {letters.map(letter => <option key={letter} value={'Key' + letter}>{letter}</option>)}
+        </select>
+      </label>)}</div>
+      <button onClick={() => change(defaults(matchMedia('(prefers-reduced-motion: reduce)').matches))}>초기값 복원</button>
+    </dialog>
+  </>;
+}

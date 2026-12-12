@@ -212,22 +212,27 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   resize.observe(canvas);
   let moving = false, lastDraw = -1;
   let lastMix: Mix | undefined;
-  return { invalidate() { dirty = true; }, mark,
-    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, strike?: Strike) {
+  return { setFov(degrees: number) {
+      camera.fov = degrees;
+      camera.updateProjectionMatrix();
+      dirty = true;
+    }, invalidate() { dirty = true; }, mark,
+    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, strike?: Strike, bob = 0) {
       if (!dirty && time === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       lastDraw = time;
       lastMix = mix;
       const motion = strike && time < strike.ready ? pose(strike, time, mix) : undefined;
       const animated = mix.level > 0.35 && view.visibleEnemies.some(e => e.eliteTrait || e.regeneration === 'active');
-      if (motion || moving || dirty || animated) {
+      const dynamic = motion || moving || animated;
+      if (dynamic || dirty) {
         update(view, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
         rig.particles(strike, motion);
       }
       moving = Boolean(motion);
-      if (!dirty && camera.position.x === x && camera.position.z === z &&
+      if (!dirty && !dynamic && camera.position.y === eyeHeight + bob && camera.position.x === x && camera.position.z === z &&
         camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       dirty = false;
-      camera.position.set(x, eyeHeight + (motion?.shake ?? 0), z);
+      camera.position.set(x, eyeHeight + bob + (motion?.shake ?? 0), z);
       camera.rotation.set(pitch, -yaw, 0, 'YXZ');
       lantern.position.copy(camera.position);
       renderer.render(scene, camera);

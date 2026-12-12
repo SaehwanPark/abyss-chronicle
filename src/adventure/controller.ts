@@ -1,3 +1,5 @@
+import { trapDialogTab } from '../ui/dialogFocus.ts';
+import { defaults, effectMix, inputCode, keyName, loadOptions, storeOptions, type Options } from './options.ts';
 import { adventureRules, encodeAdventure, decodeAdventure } from '../application/adventureSave.ts';
 import { adventureSlot, finishAdventure, storeAdventure } from '../platform/adventureStorage.ts';
 import { formatDeathCause } from '../engine/records.ts';
@@ -27,6 +29,8 @@ export interface Hud {
   fixture: boolean;
   packOpen: boolean;
   saved: boolean;
+  settings: Options;
+  flash: boolean;
   preview: Preview | undefined;
   tactical: boolean;
   aiming: boolean;
@@ -77,7 +81,9 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   let held = '', note = restored ? '저장된 모험 · 일시 정지' : '시계를 시작하려면 탐험을 선택하세요';
   let last = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let mix: Mix = reduced.matches ? { level: 0.35, off: ['shake', 'sparks', 'stop'] } : { level: 1, off: [] };
+  let settings = lab ? defaults(reduced.matches) : loadOptions(reduced.matches);
+  scene.setFov(settings.fov);
+  let mix: Mix = effectMix(settings);
   const primary = fixture ? 'KeyF' : hero === 'ranger' ? 'KeyT' : hero === 'pyromancer' ? 'Digit1' : 'KeyF';
   let selection: string | undefined;
   let cursor: Coord | undefined;
@@ -106,7 +112,9 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
     const area = preview();
     scene.mark(area);
-    publish({ view, saved, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
+    const flash = Boolean(settings.flash && !settings.reduced && strike?.hits.length &&
+      state.timeMs >= strike.impactAt && state.timeMs < strike.impactAt + 100);
+    publish({ view, saved, settings, flash, packOpen, fixture: Boolean(fixture), preview: area, tactical, aiming: Boolean(selection), damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
   }
   function refresh(redraw = true) {
     const old = view;
@@ -144,8 +152,9 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     } else if (old.player.pos.x !== view.player.pos.x || old.player.pos.y !== view.player.pos.y) {
       from = old.player.pos;
       movedAt = state.timeMs;
-      note = view.relicHere ? 'E 유물 회수' : view.encounterHere ? 'E ' + view.encounterHere.name
-        : view.shopHere ? 'E ' + view.shopHere.name : view.itemsHere.length ? 'E 줍기 · ' + view.itemsHere[0]?.name : '';
+      const key = keyName(settings, 'KeyE') + ' ';
+      note = view.relicHere ? key + '유물 회수' : view.encounterHere ? key + view.encounterHere.name
+        : view.shopHere ? key + view.shopHere.name : view.itemsHere.length ? key + '줍기 · ' + view.itemsHere[0]?.name : '';
     }
     if (view.pendingBossReward || view.status !== 'playing') {
       clearSelection();
@@ -295,16 +304,16 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     }
     if (!selection && !lab && (code === 'KeyI' || (code === 'KeyE' && !view.relicHere && (view.shopHere || view.encounterHere)))) {
       packOpen = true;
-      return pause('한 행동을 예약한 뒤 P로 재개하세요');
+      return pause('한 행동을 예약한 뒤 ' + keyName(settings, 'KeyP') + '로 재개하세요');
     }
     if (code === 'Space' || code === 'KeyP') {
       if (!state.paused) return pause();
       if (document.hidden) return;
-      sound.start();
+      const audio = settings.volume === 0 || sound.start();
       last = performance.now();
       saved = false;
       state = setExperimentalPaused(state, false);
-      note = '';
+      note = audio ? '' : '오디오를 사용할 수 없습니다';
       canvas.focus();
       refresh();
       return;
@@ -357,18 +366,21 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   const abort = new AbortController();
   const options = { signal: abort.signal };
   window.addEventListener('keydown', (event) => {
-    if (view.pendingBossReward || (packOpen && event.code !== 'KeyI')) return;
+    if (event.target instanceof Element && event.target.closest('.options')) return;
+    if (event.code === 'Tab' && state.paused && !selection && !packOpen && !view.pendingBossReward) return trapDialogTab(event);
+    const code = inputCode(settings, event.code);
+    if (view.pendingBossReward || (packOpen && code !== 'KeyI')) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
-    if (event.altKey || event.metaKey || event.ctrlKey || event.target instanceof HTMLButtonElement && event.code === 'Space') return;
-    if (event.code === 'Tab' && (!selection || event.shiftKey || event.target !== canvas)) return;
-    if (event.code === 'Enter' && (!selection || event.target instanceof HTMLButtonElement)) return;
-    if (!moves.has(event.code) && !/^Digit[1-9]$/.test(event.code) && !['Tab', 'Enter', 'KeyI', 'KeyO', 'KeyR', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
+    if (event.altKey || event.metaKey || event.ctrlKey || event.target instanceof HTMLButtonElement && code === 'Space') return;
+    if (code === 'Tab' && (!selection || event.shiftKey || event.target !== canvas)) return;
+    if (code === 'Enter' && (!selection || event.target instanceof HTMLButtonElement)) return;
+    if (!moves.has(code) && !/^Digit[1-9]$/.test(code) && !['Tab', 'Enter', 'KeyI', 'KeyO', 'KeyR', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(code)) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (!selection && !state.paused && moves.has(event.code)) held = event.code;
-    command(event.code);
+    if (!selection && !state.paused && moves.has(code)) held = code;
+    command(code);
   }, options);
-  window.addEventListener('keyup', (event) => { if (held === event.code) held = ''; }, options);
+  window.addEventListener('keyup', (event) => { if (held === inputCode(settings, event.code)) held = ''; }, options);
   window.addEventListener('blur', () => pause('포커스 이탈'), options);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause('비활성 탭'); }, options);
   document.addEventListener('pointerlockchange', () => {
@@ -391,7 +403,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
         note = '자동 행동 중단';
         show();
       }
-      look(event.movementX * 0.003, -event.movementY * 0.003);
+      look(event.movementX * 0.003 * settings.sensitivity, -event.movementY * 0.003 * settings.sensitivity);
     }
   }, options);
   function advance(elapsed: number) {
@@ -429,9 +441,9 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   }, 20);
   let frame = 0;
   function draw() {
-    const t = reduced.matches || selection ? 1 : Math.min(1, (state.timeMs - movedAt) / 120);
+    const t = settings.reduced || selection ? 1 : Math.min(1, (state.timeMs - movedAt) / 120);
     const p = view.player.pos;
-    scene.draw(from.x + (p.x - from.x) * t, from.y + (p.y - from.y) * t, yaw, pitch, view, state.timeMs, mix, strike);
+    scene.draw(from.x + (p.x - from.x) * t, from.y + (p.y - from.y) * t, yaw, pitch, view, state.timeMs, mix, strike, settings.bob && t < 1 ? 0.022 * Math.sin(t * Math.PI) : 0);
     frame = requestAnimationFrame(draw);
   }
   refresh();
@@ -463,7 +475,14 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
       refresh();
     }
   }
-  return { command, save, manage, field(action: FieldAction) { reserve({ kind: 'field', action }); },
+  function configure(value: Options) {
+    settings = value;
+    scene.setFov(settings.fov);
+    mix = effectMix(settings);
+    note = storeOptions(settings) ? '설정 적용 완료' : '설정 저장 실패 · 이번 탐험에만 적용합니다';
+    show();
+  }
+  return { command, save, configure, manage, field(action: FieldAction) { reserve({ kind: 'field', action }); },
     pickup() { reserve({ kind: 'pickup' }); }, selectTile, replay, setMix(value: Mix) { mix = value; }, dispose() {
     sound.dispose();
     abort.abort();
