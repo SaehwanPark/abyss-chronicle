@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.8.8';
+export const ENGINE_VERSION = '1.8.9';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1928,16 +1928,30 @@ function transitionFloor(
 }
 
 /**
- * 순수 상태 전이 함수: stepGame(state, action, content, repeatWeighting) -> 결과.
- * 잘못된 입력(거부)은 턴이나 RNG 상태를 절대 변경하지 않습니다.
- * `repeatWeighting`은 배치 실험에서만 바꾸며 기본 게임 계약은 `normal`입니다.
+ * 한 플레이어 명령을 적용한다. `kind: 'turn'`은 행동 효과만 반영된 부분 결과이며,
+ * 턴·상태 틱·적 행동·시야·이벤트 로그는 아직 진행되지 않았다. 반환된 사건과 사망
+ * 원인은 호출자가 후처리한다. 거부, 무턴 행동, 기존 층 이동·승리는 완료 결과다.
  */
-export function stepGame(
+export type PlayerActionResult = GameStepResult | {
+  readonly kind: 'turn';
+  readonly player: Actor;
+  readonly floor: FloorState;
+  readonly rng: RngState;
+  readonly relicCollected: boolean;
+  readonly enhancedFinalChallenge: GameState['enhancedFinalChallenge'];
+  readonly defeatedBossIds: readonly string[];
+  readonly pendingRewards: PendingMajorRewardState;
+  readonly rewardHistory: MajorRewardHistory;
+  readonly events: readonly GameEvent[];
+  readonly deathCause: DeathCause | undefined;
+};
+
+export function applyPlayerAction(
   state: GameState,
   action: GameAction,
   content: ContentPack,
   repeatWeighting: MajorRewardRepeatWeighting = 'normal',
-): GameStepResult {
+): PlayerActionResult {
   if (state.status !== 'playing') {
     return reject('game_over', '게임이 이미 종료되었습니다.');
   }
@@ -2338,7 +2352,7 @@ export function stepGame(
     }
     const portalHere = floor.portals?.find((p) => sameCoord(p.pos, player.pos));
     if (portalHere) {
-      return stepGame(
+      return applyPlayerAction(
         state,
         { type: 'travel_portal', portalId: portalHere.id, confirmOneWay: false },
         content,
@@ -3009,7 +3023,7 @@ export function stepGame(
           rng = roll.next;
           if (roll.value <= effect.probability) {
             enemies[currentIdx] = applyStatusToActor(
-              enemies[currentIdx]!,
+              target,
               effect.statusId,
               effect.duration,
               turnEvents,
@@ -3042,9 +3056,10 @@ export function stepGame(
         }
       }
 
-      if (enemies[currentIdx] && enemies[currentIdx]!.hp <= 0) {
+      const finalTarget = enemies[currentIdx];
+      if (finalTarget && finalTarget.hp <= 0) {
         const killRes = resolvePlayerEnemyKill({
-          dead: enemies[currentIdx]!,
+          dead: finalTarget,
           player,
           enemies,
           groundItems,
@@ -3287,6 +3302,40 @@ export function stepGame(
   } else {
     return reject('invalid_command', '알 수 없는 명령입니다.');
   }
+
+  return {
+    kind: 'turn',
+    player,
+    floor: { ...floor, enemies, groundItems, encounters, relicPos },
+    rng,
+    relicCollected,
+    enhancedFinalChallenge,
+    defeatedBossIds,
+    pendingRewards,
+    rewardHistory,
+    events: turnEvents,
+    deathCause,
+  };
+}
+
+/**
+ * 클래식 실행기: 플레이어 행동을 적용한 후 틱·적 순회·후처리를 수행한다.
+ * 거부는 턴이나 RNG를 소비하지 않는다.
+ */
+export function stepGame(
+  state: GameState,
+  action: GameAction,
+  content: ContentPack,
+  repeatWeighting: MajorRewardRepeatWeighting = 'normal',
+): GameStepResult {
+  const applied = applyPlayerAction(state, action, content, repeatWeighting);
+  if ('ok' in applied) return applied;
+  const { floor, rng, relicCollected, defeatedBossIds, rewardHistory,
+    enhancedFinalChallenge, pendingRewards } = applied;
+  const { enemies, groundItems, encounters, relicPos } = floor;
+  const turnEvents = [...applied.events];
+  let player = applied.player;
+  let deathCause = applied.deathCause;
 
   // 플레이어 상태 이상 틱 및 자원/쿨다운 갱신
   const statusOutcome = tickPlayerTurn(player, content);

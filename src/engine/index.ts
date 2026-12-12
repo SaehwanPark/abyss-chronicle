@@ -57,6 +57,8 @@ export {
 export { createRng, nextFloat, nextInt, pick, type RngState } from './rng.ts';
 export { deserializeSave, serializeSave, type LoadSaveResult } from './save.ts';
 export {
+  applyPlayerAction,
+  type PlayerActionResult,
   createNewRun,
   createEnemyTurnState,
   ENGINE_VERSION,
