@@ -1,3 +1,4 @@
+import { bodyRadius, cell, crossCell, motionMs, stride } from './motion.ts';
 import type { ContentPack } from '../content/schema.ts';
 import { projectObservation } from './session.ts';
 import { publicExperimentalEvents } from './experimentalObservation.ts';
@@ -74,7 +75,9 @@ type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
 export interface ExperimentalClockState {
-  readonly rules: 1 | 2;
+  readonly rules: 1 | 2 | 3;
+  readonly position?: GameState['player']['pos'] | undefined;
+  readonly steering?: { readonly yaw: number; readonly at: number } | undefined;
   readonly frozen: readonly FrozenFloor[];
   readonly game: GameState;
   readonly publicEvents: readonly GameEvent[];
@@ -96,7 +99,7 @@ export interface ExperimentalClockState {
 export function createExperimentalClock(game: GameState): ExperimentalClockState {
   const initial: ExperimentalClockState = {
     game,
-    rules: 2,
+    rules: 3,
     frozen: [],
     publicEvents: publicExperimentalEvents(game, game, game.eventLog),
     timeMs: 0,
@@ -214,6 +217,10 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     meleeTargets,
     observation: {
       version: observation.version,
+      rules: state.rules,
+      position: state.position ?? state.game.player.pos,
+      heading: state.steering?.yaw ?? null,
+      bodyRadius,
       scenarioName: observation.scenarioName,
       gateSealed: observation.gateSealed,
       relicRequired: observation.relicRequired,
@@ -298,8 +305,15 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
   };
 }
 
+/** 북쪽 0, 시계 방향 라디안. 방향 전환은 다음 이동 기한을 늦추지 않는다. */
+export function steer(state: ExperimentalClockState, yaw: number | null): ExperimentalClockState {
+  if (state.rules !== 3 || state.paused || state.game.status !== 'playing' || state.game.pendingBossReward ||
+    state.pendingAction?.kind === 'move' || yaw !== null && !Number.isFinite(yaw)) return state;
+  return { ...state, steering: yaw === null ? undefined : { yaw, at: state.steering?.at ?? state.timeMs + motionMs } };
+}
+
 export function setExperimentalPaused(state: ExperimentalClockState, paused: boolean): ExperimentalClockState {
-  return { ...state, paused };
+  return { ...state, paused, steering: paused ? undefined : state.steering };
 }
 
 function occupied(state: GameState, dir: Direction): boolean {
@@ -325,6 +339,7 @@ export function submitExperimentalMove(
     state: {
       ...state,
       playerReadyAt: state.timeMs + stepMs.player,
+      steering: undefined,
       pendingAction: { kind: 'move', dir, impactAt: state.timeMs + MOVE_IMPACT_MS },
     },
   };
@@ -623,7 +638,7 @@ function enterFloor(state: ExperimentalClockState, game: GameState): Experimenta
   const shift = (at: number | undefined) => at === undefined ? undefined : at + elapsed;
   const shiftTick = (tick: PlayerTimer) => ({ ...tick, at: tick.at + elapsed });
   return {
-    ...state, game, frozen, queued: undefined,
+    ...state, game, frozen, queued: undefined, steering: undefined, position: undefined,
     respawnTickAt: shift(source.respawnTickAt),
     enemies: source.enemies.map((entry) => ({ ...entry, at: entry.at + elapsed })),
     enemyTimers: source.enemyTimers.map((timer) => ({
@@ -711,6 +726,7 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
   }
   return syncEnemySchedules(syncEnemyTimers(state, syncPlayerTimers(state, {
     ...cleared,
+    position: pending.kind === 'move' ? undefined : state.position,
     game,
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
       state.game, game, game.eventLog.slice(state.game.eventLog.length),
@@ -735,7 +751,7 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
   };
   const interrupted = game.status !== 'playing' || isActorStunned(game.player, content);
   // 직접 공격 뒤에만 반격할 시간을 준다. 추격과 예고·상태 틱은 기존 일정을 지킨다.
-  const recovery = state.rules === 2 && result.events.some(e => e.type === 'attacked' && e.attackerId === id)
+  const recovery = state.rules >= 2 && result.events.some(e => e.type === 'attacked' && e.attackerId === id)
     ? content.scenarios.get(game.scenarioId)?.adventureAttackRecoveryMs : undefined;
   return syncEnemySchedules(syncEnemyTimers(state, syncPlayerTimers(state, {
     ...state,
@@ -785,7 +801,22 @@ function applyTelegraphTick(state: ExperimentalClockState, id: string, content: 
   };
 }
 
-/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 적 틱, 플레이어 효과, 예고, 적 효과, 적 준비, 재출현, 예약 입력 순이며 각 단계는 ID 순이다. */
+function applyMotion(state: ExperimentalClockState, content: ContentPack): ExperimentalClockState {
+  const input = state.steering;
+  if (!input || isActorStunned(state.game.player, content)) return { ...state, steering: undefined };
+  const position = stride(state.game, state.position ?? state.game.player.pos, input.yaw);
+  const next = { ...state, position, steering: { ...input, at: state.timeMs + motionMs } };
+  const to = cell(position);
+  if (sameCoord(to, state.game.player.pos)) return next;
+  const game = crossCell(state.game, to);
+  const events = game.eventLog.slice(state.game.eventLog.length);
+  return syncPlayerTimers(state, {
+    ...next, game,
+    publicEvents: [...state.publicEvents, ...publicExperimentalEvents(state.game, game, events)],
+  });
+}
+
+/** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 틱, 적 틱, 이동, 플레이어 효과, 예고, 적 효과, 적 준비, 재출현, 예약 입력 순이며 각 단계는 ID 순이다. */
 export function advanceExperimentalClock(
   initial: ExperimentalClockState,
   targetMs: number,
@@ -798,16 +829,17 @@ export function advanceExperimentalClock(
   let state = initial;
   while (state.game.status === 'playing' && !state.game.pendingBossReward) {
     const candidates = [
-      ...(state.queued ? [{ at: Math.max(state.timeMs, state.playerReadyAt), priority: 7, id: '' }] : []),
+      ...(state.steering ? [{ at: state.steering.at, priority: 2, id: '' }] : []),
+      ...(state.queued ? [{ at: Math.max(state.timeMs, state.playerReadyAt), priority: 8, id: '' }] : []),
       { at: state.resourceTickAt, priority: 0, id: '' },
       ...state.statusTicks.map((timer) => ({ at: timer.at, priority: 0, id: '' })),
       ...state.cooldownTicks.map((timer) => ({ at: timer.at, priority: 0, id: '' })),
       ...state.enemyTimers.flatMap((timer) => [timer.regenAt, timer.queenRegenAt, timer.stunImmunityAt, ...timer.statusTicks.map((entry) => entry.at), ...timer.cooldownTicks.map((entry) => entry.at)]
         .filter((at): at is number => at !== undefined).map((at) => ({ at, priority: 1, id: timer.id }))),
-      ...(state.pendingAction ? [{ at: state.pendingAction.impactAt, priority: 2, id: '' }] : []),
-      ...state.enemyTimers.flatMap((timer) => timer.telegraphAt === undefined ? [] : [{ at: timer.telegraphAt, priority: 3, id: timer.id }]),
-      ...state.enemies.map((entry) => ({ at: entry.at, priority: entry.phase === 'impact' ? 4 : 5, id: entry.id })),
-      ...(state.respawnTickAt === undefined ? [] : [{ at: state.respawnTickAt, priority: 6, id: '' }]),
+      ...(state.pendingAction ? [{ at: state.pendingAction.impactAt, priority: 3, id: '' }] : []),
+      ...state.enemyTimers.flatMap((timer) => timer.telegraphAt === undefined ? [] : [{ at: timer.telegraphAt, priority: 4, id: timer.id }]),
+      ...state.enemies.map((entry) => ({ at: entry.at, priority: entry.phase === 'impact' ? 5 : 6, id: entry.id })),
+      ...(state.respawnTickAt === undefined ? [] : [{ at: state.respawnTickAt, priority: 7, id: '' }]),
     ].sort((a, b) => a.at - b.at || a.priority - b.priority || a.id.localeCompare(b.id));
     const next = candidates[0];
     if (!next || next.at > targetMs) break;
@@ -817,12 +849,14 @@ export function advanceExperimentalClock(
     } else if (next.priority === 1) {
       state = applyEnemyTick(state, next.id, content);
     } else if (next.priority === 2) {
-      state = applyPlayerImpact(state, content);
+      state = applyMotion(state, content);
     } else if (next.priority === 3) {
+      state = applyPlayerImpact(state, content);
+    } else if (next.priority === 4) {
       state = applyTelegraphTick(state, next.id, content);
-    } else if (next.priority === 7) {
+    } else if (next.priority === 8) {
       state = startQueuedIntent(state, content);
-    } else if (next.priority === 6) {
+    } else if (next.priority === 7) {
       state = applyRespawnTick(state, content);
     } else {
       const schedule = state.enemies.find((entry) => entry.id === next.id);
@@ -838,5 +872,5 @@ export function advanceExperimentalClock(
       isActorStunned(state.game.player, content) || state.game.currentFloor !== state.queued.floor ||
       !sameCoord(state.game.player.pos, state.queued.origin))) state = cancelClockIntent(state);
   }
-  return { ok: true, state: state.game.status === 'playing' && !state.game.pendingBossReward ? { ...state, timeMs: targetMs } : state };
+  return { ok: true, state: state.game.status === 'playing' && !state.game.pendingBossReward ? { ...state, timeMs: targetMs } : { ...state, steering: undefined } };
 }

@@ -1,3 +1,5 @@
+import { cell, fits } from './motion.ts';
+import { sameCoord } from '../engine/types.ts';
 import { z } from 'zod';
 import type { ContentPack } from '../content/schema.ts';
 import { GameEventSchema } from '../engine/events.ts';
@@ -7,7 +9,7 @@ import { direction, field, intent, ranged, travel } from './clockReplay.ts';
 import type { ExperimentalClockState } from './experimentalClock.ts';
 
 /** 저장 형식과 별도로 시간 규칙이 바뀔 때 올려 기록 순위와 복원 호환성을 구분한다. */
-const rules = z.union([z.literal(1), z.literal(2)]);
+const rules = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const at = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 60_000);
 const id = z.string().min(1);
 const ticks = z.array(z.strictObject({ id, at }));
@@ -30,6 +32,7 @@ const pending = z.discriminatedUnion('kind', [
 ]);
 const outcome = z.strictObject({ outcome: z.enum(['resolved', 'hit', 'miss', 'interrupted']), timeMs: at });
 const snapshot = z.strictObject({
+  position: z.strictObject({ x: z.number().nonnegative(), y: z.number().nonnegative() }).optional(),
   ...schedule, timeMs: at, playerReadyAt: at, resourceTickAt: at, statusTicks: ticks, cooldownTicks: ticks,
   frozen: z.array(frozen), publicEvents: z.array(GameEventSchema), paused: z.literal(true),
   queued: z.strictObject({ intent, floor: at, origin: z.strictObject({ x: at, y: at }) }).optional(),
@@ -58,7 +61,7 @@ function validFloor(game: GameState, depth: number, time: number, clock: z.infer
 export function encodeAdventure(state: ExperimentalClockState, yaw: number, pitch: number) {
   const { game, rules, ...clock } = state;
   return JSON.stringify({ mode: 'adventure', schema: 1, rules, game: serializeSave(game),
-    clock: { ...clock, paused: true }, yaw, pitch });
+    clock: { ...clock, steering: undefined, paused: true }, yaw, pitch });
 }
 
 export function decodeAdventure(raw: string, content: ContentPack) {
@@ -87,6 +90,8 @@ export function decodeAdventure(raw: string, content: ContentPack) {
     !validFloor(game, game.currentFloor, time, clock) ||
     new Set(clock.frozen.map(f => f.depth)).size !== clock.frozen.length ||
     clock.frozen.some(f => f.depth === game.currentFloor || f.leftAt > time || !validFloor(game, f.depth, f.leftAt, f))) return undefined;
+  if (clock.position && (parsed.data.rules !== 3 || !sameCoord(cell(clock.position), game.player.pos) ||
+    !fits(game, clock.position))) return undefined;
   const state: ExperimentalClockState = {
     ...clock, rules: parsed.data.rules, game, pendingAction: clock.pendingAction, queued: clock.queued, respawnTickAt: clock.respawnTickAt,
     lastMeleeOutcome: clock.lastMeleeOutcome, lastRangedOutcome: clock.lastRangedOutcome,
