@@ -20,8 +20,17 @@ const ENEMY_WINDUP_MS = 200;
 const ENEMY_RECOVERY_MS = 400;
 const MOVE_IMPACT_MS = 100;
 const MOVE_RECOVERY_MS = 200;
-const MELEE_IMPACT_MS = 200;
-const MELEE_RECOVERY_MS = 400;
+const meleeTimes = {
+  sword: { windup: 200, total: 600 },
+  dagger: { windup: 130, total: 400 },
+  heavy: { windup: 360, total: 900 },
+};
+
+function meleeStyle(game: GameState, content: ContentPack) {
+  const weapon = game.player.equippedWeapon;
+  return (weapon && content.items.get(weapon.defId)?.meleeStyle) ??
+    (weapon?.weaponType === 'dagger' ? 'dagger' : 'sword');
+}
 const PLAYER_TICK_MS = 600;
 
 type EnemySchedule = {
@@ -134,6 +143,15 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
   const meleeTargets = canAct
     ? observation.visibleEnemies.filter((enemy) => directionBetween(state.game.player.pos, enemy.pos) !== null).map((enemy) => enemy.id)
     : [];
+  const pending = state.pendingAction;
+  const style = meleeStyle(state.game, content);
+  const weapon = state.game.player.equippedWeapon?.weaponType;
+  const attack = pending?.kind === 'melee'
+    ? { family: style, targetId: pending.targetId, impactAt: pending.impactAt, start: pending.impactAt - meleeTimes[style].windup }
+    : pending?.kind === 'ranged'
+      ? { family: pending.intent.kind === 'shoot' || weapon === 'bow' ? 'bow' as const : 'spell' as const,
+          targetId: pending.intent.targetId, impactAt: pending.impactAt, start: pending.impactAt - 300 }
+      : undefined;
   return {
     timeMs: state.timeMs,
     paused: state.paused,
@@ -142,6 +160,8 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     pendingTravel: state.pendingAction?.kind === 'travel' ? state.pendingAction.action : undefined,
     pendingMove: state.pendingAction?.kind === 'move',
     decisionPending: Boolean(state.game.pendingBossReward),
+    attack,
+    eventCount: state.publicEvents.length,
     pendingRanged: state.pendingAction?.kind === 'ranged' ? state.pendingAction.intent.kind : undefined,
     lastRangedOutcome: state.lastRangedOutcome,
     pendingMelee: state.pendingAction?.kind === 'melee',
@@ -150,6 +170,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     observation: {
       version: observation.version,
       className: observation.className,
+      wielded: weapon === 'bow' ? 'bow' as const : weapon === 'staff' ? 'spell' as const : style,
       shootRange: observation.shootRange,
       seed: observation.seed,
       turn: observation.turn,
@@ -174,8 +195,8 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
         cooldownTicks: state.cooldownTicks,
         statuses: observation.player.statuses.map(({ statusId, remainingTurns }) => ({ statusId, remainingTurns })),
       },
-      visibleEnemies: observation.visibleEnemies.map(({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss }) =>
-        ({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss })),
+      visibleEnemies: observation.visibleEnemies.map(({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss, kind }) =>
+        ({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss, material: content.enemies.get(kind)?.material ?? 'organic' })),
       visibleTelegraphs: observation.visibleTelegraphs.map((telegraph) => {
         const enemy = observation.visibleEnemies.find((entry) => entry.id === telegraph.actorId);
         const nextTick = state.enemyTimers.find((entry) => entry.id === telegraph.actorId)?.telegraphAt;
@@ -246,12 +267,13 @@ export function submitExperimentalMelee(
   const preview = applyPlayerAction(state.game, { type: 'move', dir }, content);
   if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
   if (preview.kind !== 'turn') return { ok: false, reason: 'unsupported' };
+  const timing = meleeTimes[meleeStyle(state.game, content)];
   return {
     ok: true,
     state: {
       ...state,
-      playerReadyAt: state.timeMs + MELEE_IMPACT_MS + MELEE_RECOVERY_MS,
-      pendingAction: { kind: 'melee', targetId, impactAt: state.timeMs + MELEE_IMPACT_MS },
+      playerReadyAt: state.timeMs + timing.total,
+      pendingAction: { kind: 'melee', targetId, impactAt: state.timeMs + timing.windup },
       lastMeleeOutcome: undefined,
     },
   };

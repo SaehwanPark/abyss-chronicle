@@ -86,6 +86,7 @@ export const MajorRewardOptionSchema = z.object({
 });
 
 export const EnemyDefinitionSchema = z.object({
+  material: z.enum(['organic', 'bone', 'metal', 'stone', 'ethereal', 'slime']).optional(),
   id: z.string().min(1),
   name: z.string().min(1),
   maxHp: z.number().int().min(1),
@@ -145,6 +146,7 @@ export const AffixDefinitionSchema = z.object({
 });
 
 export const ItemDefinitionSchema = z.object({
+  meleeStyle: z.enum(['sword', 'dagger', 'heavy']).optional(),
   id: z.string().min(1),
   name: z.string().min(1),
   kind: z.enum(['consumable', 'weapon', 'armor']),

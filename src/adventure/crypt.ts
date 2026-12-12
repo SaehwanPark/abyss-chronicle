@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createRig } from './rig.ts';
+import { pose, type Strike, type Mix } from './feel.ts';
 import type { observeExperimentalClock } from '../application/experimentalClock.ts';
 
 export type View = ReturnType<typeof observeExperimentalClock>['observation'];
@@ -16,6 +18,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   const torches = Array.from({ length: 4 }, () => new THREE.PointLight(0xff792e, 2.7, 3, 1.4));
   scene.add(...torches);
   const cube = new THREE.BoxGeometry();
+  const rig = createRig(cube, scene);
   const stone = new THREE.MeshLambertMaterial();
   const glow = new THREE.MeshBasicMaterial();
   const blocks = new THREE.InstancedMesh(cube, stone, 20000);
@@ -23,13 +26,15 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   scene.add(blocks, lights);
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
-  function box(x: number, y: number, z: number, w: number, h: number, d: number, tint: number, lit = false) {
+  const actor = new THREE.Object3D();
+  function box(x: number, y: number, z: number, w: number, h: number, d: number, tint: number, lit = false, local = false) {
     const group = lit ? lights : blocks;
     matrix.makeScale(w, h, d).setPosition(x, y, z);
+    if (local) matrix.premultiply(actor.matrix);
     group.setMatrixAt(group.count, matrix);
     group.setColorAt(group.count++, color.setHex(tint));
   }
-  function update(view: View) {
+  function update(view: View, strike?: Strike, flinch = 0) {
     dirty = true;
     blocks.count = lights.count = 0;
     const flames: THREE.Vector3[] = [];
@@ -90,14 +95,30 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       box(x, 0.55, y, 0.32, 0.14, 0.32, 0xffe99c, true);
     }
     for (const enemy of view.visibleEnemies) {
-      const { x, y } = enemy.pos;
-      const bone = enemy.isBoss ? 0xffac54 : 0xd3c9b4;
-      box(x, 0.63, y, 0.38, 0.49, 0.27, enemy.eliteTrait ? 0x8954af : 0x754343);
-      box(x, 1.04, y, 0.36, 0.34, 0.36, bone);
+      const dx = enemy.pos.x - p.x, dy = enemy.pos.y - p.y;
+      const lean = strike?.hits.some(hit => hit.id === enemy.id) ? flinch / Math.hypot(dx, dy) : 0;
+      const x = enemy.pos.x + dx * lean, y = enemy.pos.y + dy * lean;
+      actor.position.set(x, 0, y);
+      actor.rotation.set(-lean, Math.atan2(-dx, -dy), lean, 'YXZ');
+      actor.updateMatrix();
+      const skin = enemy.material === 'organic' ? 0x91a361 : 0xd3c9b4;
+      const cloth = enemy.eliteTrait ? 0x8954af : 0x754343;
+      const helmet = enemy.material === 'metal' ? 0x848898 : 0x50444b;
+      box(0, 0.63, 0, 0.38, 0.49, 0.27, cloth, false, true);
+      box(0, 0.48, 0, 0.4, 0.087, 0.3, 0x372732, false, true);
+      box(0, 0.48, 0.15, 0.083, 0.082, 0.03, 0xdda345, false, true);
+      box(0, 1.04, 0, 0.36, 0.34, 0.36, skin, false, true);
+      box(0, 1.19, 0, 0.41, 0.13, 0.4, helmet, false, true);
+      box(0, 1.27, 0, 0.29, 0.065, 0.31, helmet, false, true);
+      box(0, 0.95, 0.18, 0.19, 0.045, 0.02, 0x332334, false, true);
       for (const side of [-1, 1]) {
-        box(x + side * 0.11, 0.2, y, 0.14, 0.4, 0.17, 0x463941);
-        box(x + side * 0.25, 0.64, y, 0.11, 0.4, 0.14, bone);
-        box(x + side * 0.085, 1.06, y, 0.06, 0.056, 0.37, 0xff4032, true);
+        box(side * 0.11, 0.2, 0, 0.14, 0.4, 0.17, 0x463941, false, true);
+        box(side * 0.11, 0.08, 0.023, 0.17, 0.16, 0.23, 0x332631, false, true);
+        box(side * 0.25, 0.64, 0.03, 0.11, 0.4, 0.14, skin, false, true);
+        box(side * 0.25, 0.8, 0, 0.17, 0.16, 0.24, helmet, false, true);
+        box(side * 0.085, 1.06, 0.182, 0.12, 0.088, 0.02, 0x291d29, false, true);
+        box(side * 0.08, 1.06, 0.2, 0.057, 0.038, 0.02, 0xff5432, true, true);
+        box(side * 0.065, 0.95, 0.195, 0.033, 0.05, 0.02, 0xffecbd, false, true);
       }
     }
     const origin = new THREE.Vector3(p.x, 1, p.y);
@@ -123,18 +144,31 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     camera.updateProjectionMatrix();
   });
   resize.observe(canvas);
+  let moving = false, lastDraw = -1;
+  let lastMix: Mix | undefined;
   return { update,
-    draw(x: number, z: number, yaw: number, pitch: number) {
+    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, strike?: Strike) {
+      if (!dirty && time === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
+      lastDraw = time;
+      lastMix = mix;
+      const motion = strike && time < strike.ready ? pose(strike, time, mix) : undefined;
+      if (motion || moving) {
+        update(view, strike, motion?.flinch);
+        rig.particles(strike, motion);
+      }
+      moving = Boolean(motion);
       if (!dirty && camera.position.x === x && camera.position.z === z &&
         camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       dirty = false;
-      camera.position.set(x, 0.86, z);
+      camera.position.set(x, 0.86 + (motion?.shake ?? 0), z);
       camera.rotation.set(pitch, -yaw, 0, 'YXZ');
       lantern.position.copy(camera.position);
       renderer.render(scene, camera);
+      rig.draw(renderer, camera.aspect, motion && strike ? strike.family : view.wielded, motion);
     },
     dispose() {
       resize.disconnect();
+      rig.dispose();
       blocks.dispose();
       lights.dispose();
       cube.dispose();

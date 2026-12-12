@@ -40,4 +40,4 @@
 
 ### 전투 연출 (#143)
 
-`combat-feel-v1`은 Gulmasil Authors의 자체 제작 MIT 절차적 연출이다. Three.js 상자로 장비와 파편을 구성하고 Web Audio 발진기로 준비음과 충돌음을 합성한다. 외부 음원·모델·컨셉 이미지 파일을 게임에 넣지 않는다.
+`combat-feel-v1` ([장비와 파편](../src/adventure/rig.ts), [합성음](../src/adventure/feel.ts), v1.21.0)은 Gulmasil Authors의 자체 제작 MIT 절차적 연출이다. Three.js 상자로 장비와 파편을 구성하고 Web Audio 발진기로 준비음과 충돌음을 합성한다. 외부 음원·모델·컨셉 이미지 파일을 게임에 넣지 않는다.

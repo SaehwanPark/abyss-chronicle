@@ -2,6 +2,7 @@ import {
   advanceExperimentalClock, claimExperimentalReward, createExperimentalClock, observeExperimentalClock,
   queueClockIntent, setExperimentalPaused, submitClockIntent, type ClockIntent,
 } from '../application/experimentalClock.ts';
+import { createSound, strikeAt, type Strike, type Mix } from './feel.ts';
 import { pickTarget } from './target.ts';
 import { getBrowserContentPack } from '../content/browserPack.ts';
 import { createNewRun } from '../engine/step.ts';
@@ -16,6 +17,7 @@ export interface Hud {
   facing: number;
   paused: boolean;
   note: string;
+  damage: string;
   focus: string;
   phase: string;
   timeMs: number;
@@ -34,17 +36,25 @@ function interact(view: View): ClockIntent {
 export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) {
   const pack = getBrowserContentPack();
   const scene = createCrypt(canvas);
-  const hero = new URLSearchParams(location.search).get('hero');
+  const query = new URLSearchParams(location.search);
+  const lab = query.get('lab') === '1';
+  const hero = query.get('hero');
+  const sound = createSound();
+  let strike: Strike | undefined;
   const demo = hero === 'ranger' || hero === 'pyromancer';
-  const run = createNewRun(demo ? 'crypt-1728' : 'travel-1', pack, undefined, 'deep_gauntlet', demo ? hero : 'warrior');
+  const chosen = demo || hero === 'rogue' || hero === 'paladin' ? hero : 'warrior';
+  const seed = lab ? 'crypt-370' : demo ? 'crypt-1728' : 'travel-1';
+  const run = createNewRun(seed, pack, undefined, 'deep_gauntlet', chosen);
   let state = setExperimentalPaused(createExperimentalClock(run), true);
   let snapshot = observeExperimentalClock(state, pack);
   let view = snapshot.observation;
-  let yaw = demo ? 0 : -step, pitch = -0.11;
+  let yaw = demo && !lab ? 0 : -step, pitch = -0.11;
   let from = view.player.pos, movedAt = -200;
+  let damage = '', damageUntil = 0;
   let held = '', note = '시계를 시작하려면 탐험을 선택하세요';
   let last = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let mix: Mix = reduced.matches ? { level: 0.35, off: ['shake', 'sparks', 'stop'] } : { level: 1, off: [] };
   const primary = hero === 'ranger' ? 'KeyT' : hero === 'pyromancer' ? 'Digit1' : 'KeyF';
   function target(code: string) {
     if (code === 'KeyF') return pickTarget(view, yaw, 'melee');
@@ -56,16 +66,28 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
     const focus = enemy ? `${enemy.name} · HP ${enemy.hp}/${enemy.maxHp}` : '';
     const phase = snapshot.pendingMelee || snapshot.pendingRanged ? '준비 중'
       : snapshot.playerReadyAt > state.timeMs ? '회복 중' : '';
-    publish({ view, facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
+    publish({ view, damage: state.timeMs < damageUntil ? damage : '', facing: heading(yaw), paused: state.paused, note, focus, phase, timeMs: state.timeMs });
   }
-  function refresh() {
+  function refresh(redraw = true) {
     const old = view;
+    const before = snapshot;
     const previous = snapshot.timeMs;
     snapshot = observeExperimentalClock(state, pack);
     view = snapshot.observation;
+    strike = strikeAt(before, snapshot, strike);
+    if (strike && !before.attack && snapshot.attack) sound.play(strike.family, mix);
+    if (strike && before.attack && !snapshot.attack && strike.hits[0]) sound.play(strike.family, mix, strike.hits[0].material);
+    const count = snapshot.eventCount - before.eventCount;
+    const recent = view.recentEvents.slice(Math.max(0, view.recentEvents.length - count)).reverse();
+    const received = recent.find(e => e.type === 'attacked' && e.targetId === view.player.id);
+    if (received?.type === 'attacked') {
+      damage = `${received.attackerName} · −${received.damage} HP`;
+      damageUntil = state.timeMs + 550;
+      sound.play('heavy', mix, 'organic');
+    }
     const outcome = [snapshot.lastMeleeOutcome, snapshot.lastRangedOutcome].find(hit => hit && hit.timeMs > previous);
     if (outcome) {
-      const event = [...view.recentEvents].reverse().find(e => e.type === 'attacked' && e.attackerId === view.player.id);
+      const event = recent.find(e => e.type === 'attacked' && e.attackerId === view.player.id);
       note = outcome.outcome === 'hit' && event?.type === 'attacked'
         ? `${event.targetName} · ${event.damage} 피해`
         : outcome.outcome === 'miss' ? '빗나감' : outcome.outcome === 'interrupted' ? '중단됨' : '명중';
@@ -82,7 +104,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
       held = '';
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     }
-    scene.update(view);
+    if (redraw) scene.update(view);
     show();
   }
   function pause(message = '일시 정지') {
@@ -122,6 +144,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
     if (code === 'Space' || code === 'KeyP') {
       if (!state.paused) return pause();
       if (document.hidden) return;
+      sound.start();
       last = performance.now();
       state = setExperimentalPaused(state, false);
       note = '';
@@ -149,6 +172,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
   const abort = new AbortController();
   const options = { signal: abort.signal };
   window.addEventListener('keydown', (event) => {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
     if (event.altKey || event.metaKey || event.ctrlKey || event.target instanceof HTMLButtonElement && event.code === 'Space') return;
     if (!moves.has(event.code) && !['Digit1', 'Digit2', 'Digit3', 'KeyT', 'KeyF', 'KeyE', 'KeyP', 'Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.code)) return;
     event.preventDefault();
@@ -183,8 +207,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
     state = result.state;
     if (changed) refresh();
     else if (state.timeMs - snapshot.timeMs >= 100) {
-      snapshot = observeExperimentalClock(state, pack);
-      show();
+      refresh(false);
     }
     if (held && state.timeMs >= state.playerReadyAt) command(held);
   }, 20);
@@ -192,12 +215,40 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void) 
   function draw() {
     const t = reduced.matches ? 1 : Math.min(1, (state.timeMs - movedAt) / 120);
     const p = view.player.pos;
-    scene.draw(from.x + (p.x - from.x) * t, from.y + (p.y - from.y) * t, yaw, pitch);
+    scene.draw(from.x + (p.x - from.x) * t, from.y + (p.y - from.y) * t, yaw, pitch, view, state.timeMs, mix, strike);
     frame = requestAnimationFrame(draw);
   }
   refresh();
   draw();
-  return { command, dispose() {
+  /** 같은 시드에서 2600ms까지 진행한 뒤 단 한 번 공격한다. 정지 캡처도 실제 전이를 사용한다. */
+  function replay(freeze: boolean) {
+    if (!lab) return;
+    sound.start();
+    held = '';
+    strike = undefined;
+    damageUntil = 0;
+    yaw = -step;
+    pitch = -0.11;
+    const ready = advanceExperimentalClock(createExperimentalClock(run), 2600, pack);
+    if (!ready.ok) return;
+    state = ready.state;
+    snapshot = observeExperimentalClock(state, pack);
+    view = snapshot.observation;
+    from = view.player.pos;
+    const choice = target(primary);
+    if (!choice) return pause('대상 없음');
+    submit(choice.intent);
+    last = performance.now();
+    const pending = snapshot.attack;
+    if (freeze && pending) {
+      const result = advanceExperimentalClock(state, pending.impactAt + 55, pack);
+      if (!result.ok) return;
+      state = setExperimentalPaused(result.state, true);
+      refresh();
+    }
+  }
+  return { command, replay, setMix(value: Mix) { mix = value; }, dispose() {
+    sound.dispose();
     abort.abort();
     clearInterval(timer);
     cancelAnimationFrame(frame);

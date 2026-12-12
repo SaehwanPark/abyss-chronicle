@@ -1,4 +1,4 @@
-version: 1
+version: 2
 enemies:
   # 1구역: 잊힌 납골당 (1~4층)
   - id: goblin
@@ -24,6 +24,7 @@ enemies:
     rangedDamage: 3
     role: ranged
   - id: skeleton
+    material: bone
     name: 해골 병사
     maxHp: 16
     attack: 5
@@ -35,6 +36,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: shield_bearer
+    material: metal
     name: 납골당 방패병
     maxHp: 20
     attack: 4
@@ -46,6 +48,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: wraith
+    material: ethereal
     name: 망령
     maxHp: 14
     attack: 6
@@ -72,6 +75,7 @@ enemies:
     role: summoner
     summonEnemyId: skeleton
   - id: crypt_guardian
+    material: stone
     name: 납골당 파수꾼
     maxHp: 46
     attack: 7
@@ -122,6 +126,7 @@ enemies:
     telegraphDamage: 7
     telegraphRadius: 1
   - id: slime
+    material: slime
     name: 부식성 슬라임
     maxHp: 28
     attack: 6
@@ -195,6 +200,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: skeleton_mage
+    material: bone
     name: 해골 마법사
     maxHp: 22
     attack: 4
@@ -222,6 +228,7 @@ enemies:
     role: summoner
     summonEnemyId: skeleton
   - id: fire_elemental
+    material: ethereal
     name: 화염 정령
     maxHp: 30
     attack: 8
@@ -238,6 +245,7 @@ enemies:
     telegraphDamage: 10
     telegraphRadius: 1
   - id: obsidian_knight
+    material: metal
     name: 흑요석 기사
     maxHp: 36
     attack: 10
@@ -325,6 +333,7 @@ enemies:
     telegraphDamage: 8
     telegraphRadius: 0
   - id: ga_vault_sentry
+    material: metal
     name: 금고 파수병
     maxHp: 28
     attack: 7
@@ -336,6 +345,7 @@ enemies:
     rangedDamage: 0
     role: melee
   - id: ga_mine_guardian
+    material: stone
     name: 광산 수호자
     maxHp: 46
     attack: 7
@@ -599,6 +609,7 @@ enemies:
 
   # 마왕의 일곱 성채: 7군주 및 마왕
   - id: sc_lord_bone
+    material: bone
     name: 해골왕
     maxHp: 56
     attack: 8
@@ -636,6 +647,7 @@ enemies:
       - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
       - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_lord_steel
+    material: metal
     name: 강철 군주
     maxHp: 68
     attack: 9
@@ -784,6 +796,7 @@ enemies:
       - { itemId: obsidian_blade, rarity: rare, minStage: 8 }
       - { itemId: obsidian_plate, rarity: rare, minStage: 8 }
   - id: sc_lord_wraith
+    material: ethereal
     name: 망령왕
     maxHp: 62
     attack: 8

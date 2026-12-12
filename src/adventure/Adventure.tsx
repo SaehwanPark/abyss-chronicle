@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { connect, type Hud } from './controller.ts';
+import { Lab } from './Lab.tsx';
 import './adventure.css';
 
 const compass = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
@@ -22,6 +23,7 @@ const controls = [
 ];
 
 export default function Adventure() {
+  const lab = new URLSearchParams(location.search).get('lab') === '1';
   const canvas = useRef<HTMLCanvasElement>(null);
   const driver = useRef<ReturnType<typeof connect> | null>(null);
   const [hud, setHud] = useState<Hud>();
@@ -48,9 +50,10 @@ export default function Adventure() {
         <small>{(hud.timeMs / 1000).toFixed(1)} s</small>
       </header>
       <MapPanel {...hud}/>
+      {hud.damage && <div className="incoming">{hud.damage}</div>}
       {!hud.paused && (hud.focus || hud.phase) && <div className="aim">{hud.focus || hud.phase}</div>}
       <strong aria-hidden="true">＋</strong>
-      {view.pendingBossReward ? <section><h2>보상 선택</h2>
+      {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : view.pendingBossReward ? <section><h2>보상 선택</h2>
         {view.pendingBossReward.choices.map(item => <button key={item.index} onClick={() => driver.current?.command(item.index)}>{item.name}</button>)}
       </section> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><a href={location.search}>다시 탐험</a></section>
       : hud.paused ? <section>
