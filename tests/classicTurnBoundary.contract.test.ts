@@ -32,4 +32,38 @@ describe('클래식 플레이어 턴 경계', () => {
       'waited', 'status_ticked', 'status_expired',
     ]);
   });
+
+  it('적은 ID 순서로 재생 후 상태 피해를 받고 기절하면 행동하지 않는다', () => {
+    const initial = createNewRun('v2-enemy-tick', content, 1);
+    const floor = getCurrentFloorState(initial);
+    const baseEnemy = floor.enemies[0];
+    if (!baseEnemy) throw new Error('기준 시드에 적이 필요합니다');
+    const enemy = {
+      ...baseEnemy,
+      hp: 5,
+      maxHp: 10,
+      eliteTrait: 'regenerating' as const,
+      cooldowns: { skill: 2 },
+      statuses: [
+        { statusId: 'burning', remainingTurns: 1 },
+        { statusId: 'stunned', remainingTurns: 2 },
+      ],
+    };
+    const state = {
+      ...initial,
+      floors: [{ ...floor, enemies: [{ ...enemy, id: 'z' }, { ...enemy, id: 'a' }] }],
+    };
+    const result = stepGame(state, { type: 'wait' }, content);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const enemies = getCurrentFloorState(result.state).enemies;
+    expect(enemies.map((actor) => [actor.id, actor.hp, actor.cooldowns])).toEqual([
+      ['a', 3, { skill: 1 }], ['z', 3, { skill: 1 }],
+    ]);
+    expect(result.events.filter((event) => event.type === 'status_ticked').map((event) => event.targetId))
+      .toEqual(['a', 'z']);
+    expect(result.events.filter((event) => event.type === 'actor_stunned').map((event) => event.actorId))
+      .toEqual(['a', 'z']);
+  });
+
 });

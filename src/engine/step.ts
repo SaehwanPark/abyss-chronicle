@@ -3,6 +3,7 @@ import type {
   ScenarioDefinition,
   ScenarioNodeDefinition,
 } from '../content/schema.ts';
+import { tickEnemyTurn } from './enemyTurn.ts';
 import { computeFov, getLineCoords, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
@@ -37,7 +38,6 @@ import {
   resolveKnockback,
   resolveSkillAreaAndTargets,
   skillAllowsEmptyTile,
-  tickActorStatusesDetailed,
   validateShootTarget,
 } from './tactics.ts';
 import type {
@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.8.6';
+export const ENGINE_VERSION = '1.8.7';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1199,23 +1199,9 @@ function runEnemyTurns(
     let enemy = enemies[i];
     if (!enemy || enemy.hp <= 0 || status !== 'playing') continue;
 
-    // 쿨다운 감소 및 재생 정예 특성
-    const nextCd: Record<string, number> = {};
-    for (const [k, v] of Object.entries(enemy.cooldowns)) {
-      if (v > 1) nextCd[k] = v - 1;
-    }
-    enemy = {
-      ...enemy,
-      hp:
-        enemy.eliteTrait === 'regenerating'
-          ? Math.min(enemy.maxHp, enemy.hp + 1)
-          : enemy.hp,
-      cooldowns: nextCd,
-    };
-    enemies[i] = enemy;
-
-    // 상태 이상 틱 처리
-    enemy = tickActorStatusesDetailed(enemy, content, turnEvents).actor;
+    const tick = tickEnemyTurn(enemy, content);
+    enemy = tick.actor;
+    turnEvents.push(...tick.events);
     enemies[i] = enemy;
     if (enemy.hp <= 0) {
       turnEvents.push({
