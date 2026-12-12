@@ -1,3 +1,4 @@
+import { position, trackWalks, type Walks } from './walk.ts';
 import { trapDialogTab } from '../ui/dialogFocus.ts';
 import { defaults, effectMix, inputCode, keyName, loadOptions, storeOptions, type Options } from './options.ts';
 import { encodeAdventure, decodeAdventure } from '../application/adventureSave.ts';
@@ -75,7 +76,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   let view = snapshot.observation;
   let yaw = restored?.yaw ?? (fixture || demo && !lab ? 0 : -step);
   let pitch = restored?.pitch ?? (fixture ? -0.28 : -0.11);
-  let from = view.player.pos, movedAt = -200;
+  let walks: Walks = new Map();
   let damage = '', damageUntil = 0;
   let auto: AutoPlan | undefined;
   let packOpen = false;
@@ -123,6 +124,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const previous = snapshot.timeMs;
     snapshot = observeExperimentalClock(state, pack);
     view = snapshot.observation;
+    walks = settings.reduced ? new Map() : trackWalks(old, view, walks, state.timeMs);
     strike = strikeAt(before, snapshot, strike);
     if (view.visibleBoss && view.visibleBoss.id !== before.observation.visibleBoss?.id) sound.play('heavy', mix, 'stone');
     if (view.visibleTelegraphs.some(t => !old.visibleTelegraphs.some(prior => prior.actorId === t.actorId))) {
@@ -146,13 +148,10 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
         : outcome.outcome === 'miss' ? '빗나감' : outcome.outcome === 'interrupted' ? '중단됨' : '시전 완료';
     }
     if (old.currentFloor !== view.currentFloor) {
-      from = view.player.pos;
       held = '';
       clearSelection();
       note = '층 이동 완료';
     } else if (old.player.pos.x !== view.player.pos.x || old.player.pos.y !== view.player.pos.y) {
-      from = old.player.pos;
-      movedAt = state.timeMs;
       const key = keyName(settings, 'KeyE') + ' ';
       note = view.relicHere ? key + '유물 회수' : view.encounterHere ? key + view.encounterHere.name
         : view.shopHere ? key + view.shopHere.name : view.itemsHere.length ? key + '줍기 · ' + view.itemsHere[0]?.name : '';
@@ -345,6 +344,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     if (skill && (skill.target === 'self' || skill.aoe)) {
       held = '';
       if (skill.target === 'self' && skill.aoe?.shape !== 'visible_multi') return submit({ kind: 'self', skillId: skill.id });
+      walks = new Map([...walks].filter(([id]) => id !== view.player.id));
       selection = skill.id;
       tactical = state.paused;
       cursor = tactical ? view.player.pos : undefined;
@@ -446,9 +446,13 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   }, 20);
   let frame = 0;
   function draw() {
-    const t = settings.reduced || selection ? 1 : Math.min(1, (state.timeMs - movedAt) / 120);
-    const p = view.player.pos;
-    scene.draw(from.x + (p.x - from.x) * t, from.y + (p.y - from.y) * t, yaw, pitch, view, state.timeMs, mix, strike, settings.bob && t < 1 ? 0.022 * Math.sin(t * Math.PI) : 0);
+    // 20ms 타이머 사이의 프레임도 부드럽게 그리되 판정 시계는 앞당기지 않는다.
+    const frozen = state.paused || view.pendingBossReward || view.status !== 'playing';
+    const now = state.timeMs + (frozen ? 0 : Math.min(20, Math.max(0, performance.now() - last)));
+    const walk = walks.get(view.player.id);
+    const p = walk ? position(walk, now) : { ...view.player.pos, t: 1 };
+    const bob = settings.bob && p.t < 1 ? 0.016 * Math.sin(p.t * Math.PI) ** 2 : 0;
+    scene.draw(p.x, p.y, yaw, pitch, view, state.timeMs, mix, walks, now, strike, bob);
     frame = requestAnimationFrame(draw);
   }
   refresh();
@@ -467,7 +471,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     state = ready.state;
     snapshot = observeExperimentalClock(state, pack);
     view = snapshot.observation;
-    from = view.player.pos;
+    walks = new Map();
     const choice = target(primary);
     if (!choice) return pause('대상 없음');
     submit(choice.intent);
@@ -482,6 +486,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
   }
   function configure(value: Options) {
     settings = value;
+    if (value.reduced) walks = new Map();
     scene.setFov(settings.fov);
     mix = effectMix(settings);
     note = storeOptions(settings) ? '설정 적용 완료' : '설정 저장 실패 · 이번 탐험에만 적용합니다';

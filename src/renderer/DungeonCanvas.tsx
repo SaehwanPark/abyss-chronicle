@@ -84,7 +84,6 @@ interface SpriteTween {
   targetY: number;
   startTime: number;
   durationMs: number;
-  linear: boolean;
 }
 
 interface PooledTileCell {
@@ -241,6 +240,9 @@ export function DungeonCanvas({
   } | null>(null);
   const onCompleteRef = useRef(onPresentationComplete);
   const onCameraChangeRef = useRef(onCameraChange);
+  const focusRef = useRef(cameraFocusTile ?? observation.player.pos);
+  focusRef.current = cameraFocusTile ?? observation.player.pos;
+  const panRef = useRef<{ id: string; from: CameraOffset; to: CameraOffset } | null>(null);
   const cameraOffsetRef = useRef<CameraOffset>({ x: 0, y: 0 });
   const viewportSizeRef = useRef<{ width: number; height: number }>({
     width: 640,
@@ -348,11 +350,16 @@ export function DungeonCanvas({
               1,
               (now - tween.startTime) / tween.durationMs,
             );
-            const eased = tween.linear
-              ? progress
-              : 1 - Math.pow(1 - progress, 2);
-            container.x = tween.startX + (tween.targetX - tween.startX) * eased;
-            container.y = tween.startY + (tween.targetY - tween.startY) * eased;
+            container.x = tween.startX + (tween.targetX - tween.startX) * progress;
+            container.y = tween.startY + (tween.targetY - tween.startY) * progress;
+            const pan = panRef.current;
+            if (pan?.id === id) {
+              worldContainer.x = pan.from.x + (pan.to.x - pan.from.x) * progress;
+              worldContainer.y = pan.from.y + (pan.to.y - pan.from.y) * progress;
+              // 포인터 역변환은 현재 화면과 동일한 오프셋을 사용한다.
+              cameraOffsetRef.current = { x: worldContainer.x, y: worldContainer.y };
+              if (progress >= 1) panRef.current = null;
+            }
             if (progress >= 1) {
               actorTweensRef.current.delete(id);
             }
@@ -487,7 +494,8 @@ export function DungeonCanvas({
       viewportSizeRef.current = { width, height };
       app.renderer.resize(width, height);
 
-      const focus = cameraFocusTile ?? observation.player.pos;
+      panRef.current = null;
+      const focus = focusRef.current;
       const offset = computeCameraOffset({
         focusTile: focus,
         mapWidth: observation.mapWidth,
@@ -522,8 +530,6 @@ export function DungeonCanvas({
     readyVersion,
     observation.mapWidth,
     observation.mapHeight,
-    observation.player.pos,
-    cameraFocusTile,
   ]);
 
   // 플레이어/커서 이동 및 씬 전환에 따른 자동 추적 카메라 갱신
@@ -546,9 +552,17 @@ export function DungeonCanvas({
       currentOffset: sceneChanged ? undefined : cameraOffsetRef.current,
       deadzoneTiles: cameraFocusTile ? 0.5 : 1.5,
     });
-    cameraOffsetRef.current = offset;
-    world.x = offset.x;
-    world.y = offset.y;
+    const player = actorContainersRef.current.get(observation.player.id);
+    const follow = !sceneChanged && !cameraFocusTile && !reducedMotion && animationSpeed !== 'instant' &&
+      player && (player.x !== focus.x * TILE_SIZE || player.y !== focus.y * TILE_SIZE);
+    if (follow) {
+      panRef.current = { id: observation.player.id, from: cameraOffsetRef.current, to: offset };
+    } else {
+      panRef.current = null;
+      cameraOffsetRef.current = offset;
+      world.x = offset.x;
+      world.y = offset.y;
+    }
     onCameraChangeRef.current?.(
       getCameraTileBounds(
         offset,
@@ -563,6 +577,9 @@ export function DungeonCanvas({
   }, [
     readyVersion,
     sceneKey,
+    animationSpeed,
+    reducedMotion,
+    observation.player.id,
     observation.player.pos,
     observation.mapWidth,
     observation.mapHeight,
@@ -908,7 +925,6 @@ export function DungeonCanvas({
               targetY,
               startTime: now,
               durationMs,
-              linear: isAutoStepping,
             });
           }
         }

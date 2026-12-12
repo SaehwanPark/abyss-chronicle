@@ -1,3 +1,4 @@
+import { position, type Walks } from './walk.ts';
 import * as THREE from 'three';
 import type { Preview } from '../application/skillPreview.ts';
 import { eyeHeight } from './aim.ts';
@@ -44,7 +45,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     area = next;
     dirty = true;
   }
-  function update(view: View, strike?: Strike, flinch = 0, time = 0) {
+  function update(view: View, walks: Walks, now: number, strike?: Strike, flinch = 0, time = 0) {
     const fungal = view.biome === 'fungal_cavern';
     const volcanic = view.biome === 'obsidian_sanctum';
     lantern.color.setHex(fungal ? 0x92daff : volcanic ? 0xff8956 : 0xffcf94);
@@ -159,7 +160,9 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     for (const enemy of view.visibleEnemies) {
       const dx = enemy.pos.x - p.x, dy = enemy.pos.y - p.y;
       const lean = strike?.hits.some(hit => hit.id === enemy.id) ? flinch / Math.hypot(dx, dy) : 0;
-      const x = enemy.pos.x + dx * lean, y = enemy.pos.y + dy * lean;
+      const walk = walks.get(enemy.id);
+      const pos = walk ? position(walk, now) : enemy.pos;
+      const x = pos.x + dx * lean, y = pos.y + dy * lean;
       const scale = enemy.isBoss ? 1.29 : enemy.eliteTrait ? 1.1 : 1;
       actor.scale.setScalar(scale);
       actor.position.set(x, 0, y);
@@ -225,18 +228,22 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       camera.updateProjectionMatrix();
       dirty = true;
     }, invalidate() { dirty = true; }, mark,
-    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, strike?: Strike, bob = 0) {
-      if (!dirty && time === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
-      lastDraw = time;
+    draw(x: number, z: number, yaw: number, pitch: number, view: View, time: number, mix: Mix, walks: Walks, now: number, strike?: Strike, bob = 0) {
+      if (!dirty && now === lastDraw && mix === lastMix && camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
+      lastDraw = now;
       lastMix = mix;
       const motion = strike && time < strike.ready ? pose(strike, time, mix) : undefined;
       const animated = mix.level > 0.35 && view.visibleEnemies.some(e => e.eliteTrait || e.regeneration === 'active');
-      const dynamic = motion || moving || animated;
+      const walking = view.visibleEnemies.some(enemy => {
+        const walk = walks.get(enemy.id);
+        return walk && now < walk.start + walk.duration;
+      });
+      const dynamic = motion || moving || animated || walking;
       if (dynamic || dirty) {
-        update(view, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
+        update(view, walks, now, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
         rig.particles(strike, motion);
       }
-      moving = Boolean(motion);
+      moving = Boolean(motion) || walking;
       if (!dirty && !dynamic && camera.position.y === eyeHeight + bob && camera.position.x === x && camera.position.z === z &&
         camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
       dirty = false;
