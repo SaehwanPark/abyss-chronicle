@@ -1,5 +1,5 @@
 import { contacts, type Direct } from '../application/direct.ts';
-import { motionMs } from '../application/motion.ts';
+import { cell, motionMs } from '../application/motion.ts';
 import { relativeArrow } from './threats.ts';
 import { position, trackReactions, type Reactions, trackWalks, type Walks } from './walk.ts';
 import { trapDialogTab } from '../ui/dialogFocus.ts';
@@ -316,7 +316,7 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     } else if (code === 'Tab') {
       tactical = !tactical;
       if (tactical) stopWalking();
-      cursor = tactical ? cursor ?? aimFloor(view, yaw, pitch) ?? view.player.pos : undefined;
+      cursor = tactical ? cell(cursor ?? aimFloor(view, yaw, pitch) ?? view.player.pos) : undefined;
       if (tactical && document.pointerLockElement === canvas) pause('지도 · 마우스 잠금 해제');
     } else if (code === 'KeyR') {
       const selected = view.skills.find(skill => skill.id === selection);

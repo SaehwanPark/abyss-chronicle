@@ -1,3 +1,4 @@
+import { clearPath } from '../application/direct.ts';
 import type { View } from './crypt.ts';
 
 /** 타일 경계를 순서대로 검사한다. 두 축 경계가 겹치면 양쪽 벽 모두 검사한다. */
@@ -26,5 +27,9 @@ export function aimFloor(view: View, yaw: number, pitch: number) {
   if (pitch >= 0) return undefined;
   const range = eyeHeight / Math.tan(-pitch);
   if (range > 16) return undefined;
+  if (view.rules >= 5) {
+    const point = { x: view.position.x + Math.sin(yaw) * range, y: view.position.y - Math.cos(yaw) * range };
+    return clearPath(view.tiles, view.position, point) ? point : undefined;
+  }
   return rayTile(view, Math.sin(yaw) * range, -Math.cos(yaw) * range);
 }

@@ -1,3 +1,4 @@
+import { inBlast } from '../application/direct.ts';
 import type { View } from './crypt.ts';
 import { chebyshevDistance, type Coord } from '../engine/types.ts';
 
@@ -9,10 +10,10 @@ export const traits = {
 };
 
 export function threatened(view: View, tile: Coord) {
-  return view.visibleTelegraphs.some(t => chebyshevDistance(tile, t.targetPos) <= t.radius);
+  return view.visibleTelegraphs.some(t => view.rules >= 5 ? inBlast(view.tiles, t.targetPos, t.radius, tile) : chebyshevDistance(tile, t.targetPos) <= t.radius);
 }
 
-/** 예고는 플레이어 burst와 달리 중심으로부터의 거리만 판정한다. */
+/** 규칙 5부터 예고의 거리와 벽 차단을 피해 판정과 공유한다. */
 export function dangerTiles(view: View): Coord[] {
   const result: Coord[] = [];
   const marked = new Set<number>();
@@ -22,6 +23,7 @@ export function dangerTiles(view: View): Coord[] {
       if (!row) continue;
       for (let x = targetPos.x - radius; x <= targetPos.x + radius; x++) {
         const tile = row[x];
+        if (view.rules >= 5 && !inBlast(view.tiles, targetPos, radius, { x, y })) continue;
         const index = y * row.length + x;
         if (!tile || tile === 'unknown' || tile === 'wall' || marked.has(index)) continue;
         result.push({ x, y });
@@ -41,7 +43,7 @@ export function relativeArrow(origin: Coord, source: Coord, facing: number) {
 export function warning(view: View, now: number, facing: number) {
   const origin = view.player.pos;
   const entries = view.visibleTelegraphs.map(t => {
-    const danger = chebyshevDistance(origin, t.targetPos) <= t.radius;
+    const danger = view.rules >= 5 ? inBlast(view.tiles, t.targetPos, t.radius, view.position) : chebyshevDistance(origin, t.targetPos) <= t.radius;
     const arrow = relativeArrow(origin, t.targetPos, facing);
     const ms = t.earliestImpactAt === null ? Infinity : Math.max(0, t.earliestImpactAt - now);
     const time = Number.isFinite(ms) ? `최단 ${(Math.ceil(ms / 100) / 10).toFixed(1)}초` : '대기';

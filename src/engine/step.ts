@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '2.4.0';
+export const ENGINE_VERSION = '2.5.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1243,6 +1243,7 @@ export function runSingleEnemyTurn(
   repeatWeighting: MajorRewardRepeatWeighting,
   timing: 'classic' | 'external' = 'classic',
   direct?: 'melee' | 'shoot' | 'miss' | 'approach',
+  areaHit?: boolean,
 ): { readonly state: EnemyTurnState; readonly events: readonly GameEvent[] } {
   const start = timing === 'classic'
     ? tickSingleEnemy(state, current, i, content, repeatWeighting, { kind: 'classic' })
@@ -1338,7 +1339,7 @@ export function runSingleEnemyTurn(
   if (enemy.pendingTelegraph) {
     const tel = enemy.pendingTelegraph;
     if (tel.turnsRemaining <= 1) {
-      const hitPlayer =
+      const hitPlayer = areaHit ??
         chebyshevDistance(player.pos, tel.targetPos) <= tel.radius;
       const dmg = hitPlayer
         ? Math.max(1, tel.damage - effectiveDefense(player, content))

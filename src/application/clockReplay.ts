@@ -25,7 +25,7 @@ export const ranged = z.discriminatedUnion('kind', [
   ]),
   z.strictObject({ kind: z.literal('shoot'), targetId: id }),
   z.strictObject({ kind: z.literal('cast'), skillId: z.string().min(1).max(128),
-    target: z.strictObject({ x: z.number().int().nonnegative(), y: z.number().int().nonnegative() }) }),
+    target: z.strictObject({ x: z.number().nonnegative(), y: z.number().nonnegative() }) }),
   z.strictObject({ kind: z.literal('self'), skillId: z.string().min(1).max(128) }),
   z.strictObject({ kind: z.literal('skill'), targetId: z.string().min(1).max(256), skillId: z.string().min(1).max(128) }),
 ]);

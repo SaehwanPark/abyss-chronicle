@@ -23,8 +23,8 @@ function arena(skillId: string, bonus = 0, wall?: Coord) {
 }
 
 it.each([
-  ['shield_bash', 1, 1], ['whirlwind', 8, 2], ['cleave_strike', 3, 2],
-  ['piercing_shot', 3, 2], ['multi_shot', 3, 3], ['inferno_blast', 25, 3],
+  ['shield_bash', 1, 1], ['whirlwind', 4, 1], ['cleave_strike', 3, 2],
+  ['piercing_shot', 3, 2], ['multi_shot', 3, 3], ['inferno_blast', 21, 3],
 ] as const)('%s 공개 예상 범위와 고정된 적의 실제 피해 사건이 일치한다', (skillId, tiles, hits) => {
   const { state, view, skill } = arena(skillId);
   const target = { x: 5, y: skillId === 'piercing_shot' ? 1 : 3 };
@@ -45,7 +45,8 @@ it.each([
 it('빈 지점은 장비 반경을 반영한다. 준비 중 영역을 벗어난 적을 추적하지 않는다', () => {
   const { state, view, skill } = arena('inferno_blast', 1);
   const target = { x: 6, y: 4 };
-  expect(previewSkill(view, skill, target).tiles).toHaveLength(49);
+  expect(previewSkill({ ...view, rules: 4 }, skill, target).tiles).toHaveLength(49);
+  expect(previewSkill(view, skill, target).tiles).toHaveLength(37);
   const prepared = submitClockIntent(state, { kind: 'cast', skillId: skill.id, target }, pack);
   if (!prepared.ok) throw new Error(prepared.reason);
   const floor = getCurrentFloorState(state.game);
@@ -66,4 +67,18 @@ it('벽에 가로막힌 바닥과 시야 밖 지점은 조준·입력할 수 없
   expect(submitClockIntent(state, { kind: 'cast', skillId: skill.id, target }, pack).ok).toBe(false);
   const hidden = { ...state.game, visible: state.game.visible.map(row => row.map(() => false)) };
   expect(submitClockIntent({ ...state, game: hidden }, { kind: 'cast', skillId: skill.id, target: { x: 4, y: 4 } }, pack).ok).toBe(false);
+});
+
+it('같은 칸 안에서도 폭발 중심이 옮겨지면 몸체 경계의 실제 피해 대상이 바뀐다', () => {
+  const { state, view, skill } = arena('inferno_blast');
+  for (const [y, inside] of [[3.24, true], [3.26, false]] as const) {
+    const target = { x: 5, y };
+    const preview = previewSkill(view, skill, target);
+    expect(preview.targets.includes('far')).toBe(inside);
+    const cast = submitClockIntent(state, { kind: 'cast', skillId: skill.id, target }, pack);
+    if (!cast.ok) throw new Error(cast.reason);
+    const result = advanceExperimentalClock(cast.state, 600, pack);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.state.publicEvents.some(e => e.type === 'attacked' && e.targetId === 'far')).toBe(inside);
+  }
 });

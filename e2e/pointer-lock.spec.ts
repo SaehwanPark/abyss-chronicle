@@ -29,7 +29,8 @@ test('crypt-1728 이동 중 휠 선택, 우클릭 조준과 확정 후 기술 �
   await page.clock.fastForward(200);
   await page.keyboard.up('w');
   await expect(page.getByRole('img')).toHaveAccessibleName('지도 8, 16 · 북쪽');
-  await page.keyboard.press('r');
+  // 적 중심은 사거리 4 밖(4.33)에 있어 더 가까운 바닥을 조준한다.
+  await page.keyboard.press('ArrowDown');
   await expect(page.locator('.casting p')).toContainText('보이는 적 1명');
   await page.mouse.down({ button: 'right' });
   await page.mouse.up({ button: 'right' });

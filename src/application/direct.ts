@@ -62,3 +62,9 @@ export function contacts<T extends Target>(
   }).sort((a, b) => a.distance - b.distance || a.angle - b.angle ||
     (a.target.id < b.target.id ? -1 : a.target.id > b.target.id ? 1 : 0)).map(entry => entry.target);
 }
+
+/** 원형 효과는 몸체 가장자리까지 포함하고, 중심과 몸체 사이의 벽을 검사한다. */
+export function inBlast(tiles: Tiles, center: Coord, radius: number, target: Coord) {
+  return Math.hypot(target.x - center.x, target.y - center.y) <= radius + bodyRadius &&
+    clearPath(tiles, center, target);
+}

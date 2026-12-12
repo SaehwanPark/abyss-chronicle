@@ -1,4 +1,5 @@
-import { arcs, contacts, type Direct } from './direct.ts';
+import { previewSkill } from './skillPreview.ts';
+import { arcs, contacts, inBlast, type Direct } from './direct.ts';
 import { bodyRadius, cell, crossCell, motionMs, stride } from './motion.ts';
 import type { ContentPack } from '../content/schema.ts';
 import { projectObservation } from './session.ts';
@@ -79,7 +80,7 @@ type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
 export interface ExperimentalClockState {
-  readonly rules: 1 | 2 | 3 | 4;
+  readonly rules: 1 | 2 | 3 | 4 | 5;
   readonly position?: GameState['player']['pos'] | undefined;
   readonly steering?: { readonly yaw: number; readonly at: number } | undefined;
   readonly frozen: readonly FrozenFloor[];
@@ -103,7 +104,7 @@ export interface ExperimentalClockState {
 export function createExperimentalClock(game: GameState): ExperimentalClockState {
   const initial: ExperimentalClockState = {
     game,
-    rules: 4,
+    rules: 5,
     frozen: [],
     publicEvents: publicExperimentalEvents(game, game, game.eventLog),
     timeMs: 0,
@@ -404,6 +405,25 @@ function directImpact(state: ExperimentalClockState, intent: Direct, content: Co
     targets.slice(0, count).map(target => target.id), first.pos);
 }
 
+function castEffects(state: ExperimentalClockState, intent: RangedIntent | CastIntent, content: ContentPack) {
+  if (intent.kind === 'cast' || intent.kind === 'self') {
+    if (state.rules >= 5) {
+      const view = observeExperimentalClock(state, content).observation;
+      const skill = view.skills.find(sk => sk.id === intent.skillId);
+      if (skill?.aoe) {
+        if ((skill.target === 'self') !== (intent.kind === 'self')) return undefined;
+        const area = previewSkill(view, skill, intent.kind === 'cast' ? intent.target : undefined);
+        if (area.error || !area.center) return undefined;
+        // 공통 사건의 칸 좌표와 시전 중인 소수 조준점을 분리한다.
+        return applyAttackEffects(state.game, content, intent, area.targets, cell(area.center));
+      }
+    } else if (intent.kind === 'cast' && (!Number.isInteger(intent.target.x) || !Number.isInteger(intent.target.y))) {
+      return undefined;
+    }
+  }
+  return rangedAction(state.game, intent, content);
+}
+
 export function submitClockIntent(
   state: ExperimentalClockState, intent: ClockIntent, content: ContentPack,
 ): ReturnType<typeof submitExperimentalMove> {
@@ -423,7 +443,7 @@ export function submitClockIntent(
     } };
   }
   if (intent.kind === 'shoot' || intent.kind === 'skill' || intent.kind === 'cast' || intent.kind === 'self') {
-    const preview = rangedAction(state.game, intent, content);
+    const preview = castEffects(state, intent, content);
     if (!preview) return { ok: false, reason: 'no_target' };
     if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
     if (preview.kind !== 'turn') return { ok: false, reason: 'unsupported' };
@@ -720,7 +740,7 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     ? applyPlayerAction(state.game, { type: pending.action }, content)
     : pending.kind === 'ranged'
       ? pending.intent.kind === 'aim' ? directImpact(state, pending.intent, content)
-        : rangedAction(state.game, pending.intent, content)
+        : castEffects(state, pending.intent, content)
       : dir && applyPlayerAction(state.game, { type: 'move', dir }, content);
   if (result && !('ok' in result) && (result.kind === 'floor_transition' || result.kind === 'victory')) {
     const turn = state.game.turn + 1;
@@ -818,7 +838,11 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
   if (!actor) return state;
   const direct = windup === undefined ? undefined : windup === null ? 'approach'
     : !enemyConnects(state, actor, windup) ? 'miss' : windup.ranged ? 'shoot' : 'melee';
-  const result = runSingleEnemyTurn(state.game, phase, index, content, 'normal', 'external', direct);
+  const warning = actor.pendingTelegraph;
+  const areaHit = state.rules >= 5 && warning
+    ? inBlast(getCurrentFloorState(state.game).map.tiles, warning.targetPos, warning.radius, state.position ?? state.game.player.pos)
+    : undefined;
+  const result = runSingleEnemyTurn(state.game, phase, index, content, 'normal', 'external', direct, areaHit);
   const settled = settleEnemyConsequences(state.game, result.state);
   const game = {
     ...settled.state,
