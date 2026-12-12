@@ -54,11 +54,11 @@ npm run playtest   # Run paired-seed policy balance simulation
 
 ## Vision
 
-Inspired by Dungeon Crawl Stone Soup (DCSS, Tiles) and the approachable pointing-device interaction of Diablo, Gulmasil aims to remove friction from playing a deep roguelike without removing the decisions that make it interesting.
+Gulmasil uses Dungeon Crawl Stone Soup (DCSS) for RPG depth, Barony for first-person spatial immersion, and Minecraft Dungeons for accessibility and audiovisual polish as lasting quality benchmarks. It aims to remove friction without removing meaningful decisions. [Quality benchmarks](docs/v2/QUALITY_BENCHMARKS.md) · [Post-MVP direction](docs/v2/POST_MVP_DIRECTION.md) (Korean).
 
 - Turn-based tactical combat, procedural dungeons, permadeath, and meaningful character builds.
 - Full keyboard and pointing-device control, contextual actions, safe auto-exploration, and readable combat feedback.
-- Discrete grid-based simulation with smooth sprite movement, lightweight animation, and adjustable presentation speed.
+- Discrete grid simulation in Classic and real-time spatial exploration in Adventure; continuous spatial simulation in Adventure is a post-MVP goal.
 - Data-defined classes, monsters, equipment, abilities, missions, scenarios, and loot, independent of engine logic.
 - CC0 and CC-BY graphical and audio assets, with traceable provenance and a coherent pixel-art style.
 - Local-first single-player play in a browser, with reproducible headless and MCP-assisted playtesting.
@@ -74,4 +74,4 @@ The first milestone is a small but complete dungeon run, not a general-purpose g
 
 ## License
 
-Project-authored code and documentation are available under the [MIT License](LICENSE), unless otherwise noted. Third-party assets and dependencies retain their own licenses; asset-level attribution and provenance will be recorded before inclusion. DCSS and Diablo are design references; this is an independent project, not an official derivative or affiliation.
+Project-authored code and documentation are available under the [MIT License](LICENSE), unless otherwise noted. Third-party assets and dependencies retain their own licenses; asset-level attribution and provenance will be recorded before inclusion. DCSS, Barony, Minecraft Dungeons and Diablo are design references; this is an independent project, not an official derivative or affiliation.

@@ -2,12 +2,14 @@
 
 v2.0.0의 지원 범위는 [출시 판정](../audit/v2-release.md)과 [화면·성능 검증](../audit/v2-gui.md)에 정리했다. 아래 설계에는 이후 확장 목표도 포함한다. 이 문서군은 v2 모험 모드에 한해 기존 [프로젝트 제안서](../PROJECT_PROPOSAL.md)의 실시간 전투 제외 전제를 확장한다. 클래식 모드의 계약과 기존 [AGENTS.md](../../AGENTS.md), [코드 품질 규범](../engineering/CODE_QUALITY.md)은 유지한다.
 
-- [ENGINE.md](ENGINE.md): 공유 코어, 독립 액터 시간, 관찰, 저장 및 재현 계약.
+- [ENGINE.md](ENGINE.md): 공통 RPG 도메인, 모드별 권위 공간·시간, 관찰, 저장 및 재현 계약.
+- [QUALITY_BENCHMARKS.md](QUALITY_BENCHMARKS.md): DCSS·Barony·Minecraft Dungeons 장기 품질 기준.
+- [POST_MVP_DIRECTION.md](POST_MVP_DIRECTION.md): v2.0.3 플레이 피드백 및 후속 개선 방향.
 - [EXPERIENCE.md](EXPERIENCE.md): 조작, 타겟팅, 전투 감각, 등급 표현, UI 및 아트.
 - [MVP_PLAN.md](MVP_PLAN.md): 실행 DAG, 콘텐츠 범위, 평가 및 출시 게이트.
 - [concept-art/README.md](concept-art/README.md): 3종 시각 청사진과 적용 경계 ([Imgur 앨범](https://imgur.com/a/gn6zbNi)).
 
-구현 진행 및 이슈 DAG: [총괄 #139](https://github.com/SaehwanPark/gulmasil/issues/139). 클래식 엔진 분리와 회귀 근거는 [#140](https://github.com/SaehwanPark/gulmasil/issues/140) 및 [감사 기록](../audit/v2-classic-boundary.md)을 참조한다. 독립 시계 [#141](https://github.com/SaehwanPark/gulmasil/issues/141)에 [브라우저 탐험 실험](EXPERIENCE.md#crypt)을 연결했다. 전체 제품 통합은 진행 전이다.
+구현 진행 및 이슈 DAG: [총괄 #139](https://github.com/SaehwanPark/gulmasil/issues/139). 클래식 엔진 분리와 회귀 근거는 [#140](https://github.com/SaehwanPark/gulmasil/issues/140) 및 [감사 기록](../audit/v2-classic-boundary.md)을 참조한다. 독립 시계 [#141](https://github.com/SaehwanPark/gulmasil/issues/141)에 [브라우저 탐험 실험](EXPERIENCE.md#crypt)을 연결했다. 위 링크는 첫 MVP의 구현 이력이다. 현재 기준선과 후속 목표는 [후속 개선 방향](POST_MVP_DIRECTION.md)을 참조한다.
 
 ## 제품 의도
 
@@ -17,21 +19,21 @@ v2.0.0의 지원 범위는 [출시 판정](../audit/v2-release.md)과 [화면·�
 | --- | --- | --- |
 | 시점 | 기존 2D 탑다운 | 1인칭 레트로 복셀 3D |
 | 시간 | 플레이어 행동에 의해 진행 | 독립 액터 행동이 논리 시간 위에 교차; 명시적 정지 가능 |
-| 공간 규칙 | 2D 타일 | 동일한 2D 타일 기반 권위 공간, 연속적 표현 |
+| 공간 규칙 | 2D 타일 | 목표: 연속 권위 공간(2.5D 우선); v2.0.3은 타일 권위와 연출 보간 |
 | 목표 | 숙고와 전술 | 모험의 몰입, 직관적 전술, 행동의 만족감 |
 
 게임의 깊이를 줄이지 않고 조작 마찰을 줄인다. 전술적 판단, 적응적 빌드, 위험-보상, 탐색의 발견 및 성장 체감에 더해 타격감과 공간적 모험 감각을 강화한다. 빠른 반사신경이나 정밀한 에임이 승리의 필수 조건이 되지 않도록 한다. 플레이어가 입력하지 않아도 적은 움직이며, 명시적 정지/안전 정지 동안에만 세계가 멈춘다.
 
-참고: Barony(복셀 1인칭 로그라이크), Legend of Grimrock(그리드 실시간 전투), Skyrim(1인칭 무기/마법과 탐험), Minecraft Dungeons(바이옴 및 친근한 복셀 미학), Diablo(보상, 위협 구분, 전투 결과 가독성). 타 게임의 에셋이나 코드 복제 금지.
+장기 품질 기준은 DCSS(RPG 깊이), Barony(1인칭 공간 경험), Minecraft Dungeons(접근성·액션 피드백·시청각 완성도)로 고정한다. [품질 기준](QUALITY_BENCHMARKS.md)을 우선하며 Grimrock, Skyrim, Diablo 등은 개별 문제의 보조 사례로만 사용한다. 타 게임의 에셋이나 코드 복제 금지.
 
 ## 불변 조건과 범위
 
-- 하나의 권위 엔진 및 콘텐츠 정의; 독립 스케줄러와 렌더러. 별도 게임/저장소 또는 3D 전용 복제 룰셋 금지. 모드별 타이밍/밸런스 오버레이는 타입으로 한정하고 정당화한다.
+- 하나의 공통 RPG 도메인 및 콘텐츠 정의, 모드별 독립 권위 플레이 엔진(공간·행동 판정·AI·시간)과 렌더러. 브라우저·CLI·MCP는 해당 모드의 같은 엔진을 사용한다. 별도 게임/저장소 또는 RPG 규칙 복제 금지. 모드별 공간·타이밍·밸런스 오버레이는 정당화한다.
 - 시작 화면에서 모드를 선택하고 런 내 모드 전환은 지원하지 않는다. 기존 저장/탐험 기록은 클래식으로 보존한다. 모험 기록은 별도 순위 그룹.
 - 점프/중력, 완전 3D 물리, 다층 동시 공간, 파괴 가능한 복셀, 정밀 히트박스·헤드샷, 멀티플레이어, 자유로운 월드 편집기, 4개 렌더러×시간 조합은 비목표.
 - 기본 브라우저 정적 배포/오프라인, 로컬 싱글플레이 유지. TypeScript strict, React/Vite, PixiJS 유지, Three.js 모험 전용 지연 로딩을 기본 가설로 한다. 별도 Unity/Godot 재구축 불필요.
 - 모든 기존 콘텐츠의 공유 가능성을 설계하되 미검증 콘텐츠까지 지원한다고 광고하지 않는다. 첫 MVP는 짧은 시나리오에서 시작해 [출시 범위](MVP_PLAN.md)를 채우고, 장기 캠페인은 검증 후 해금/지원한다.
-- v2.0.0은 모험 모드의 첫 완결 공개 MVP에만 부여한다. 이전에는 1.x의 호환 슬라이스 버전, 문서/계획만으로 버전·릴리스 갱신 금지. 비호환 변경은 MVP 이전에 기존 계약을 깨지 않도록 격리한다.
+- v2.0.0은 첫 공개 MVP로 이미 출시되었다. 이후 변경은 [버전 정책](../../CHANGELOG.md)에 따르며 문서/계획만으로 버전·릴리스를 갱신하지 않는다. 모험 저장·리플레이·기록의 규칙 변경은 명시적으로 버전 관리하고 클래식 호환성을 보존한다.
 
 ## 완료 기준
 
