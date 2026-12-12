@@ -1,6 +1,9 @@
 import type { ContentPack } from '../content/schema.ts';
 import { projectObservation } from './session.ts';
+import { publicExperimentalEvents } from './experimentalObservation.ts';
 import { computeFov, mergeExplored } from '../engine/fov.ts';
+import { directionBetween } from '../engine/pathfinding.ts';
+import { isActorStunned } from '../engine/tactics.ts';
 import {
   applyPlayerAction,
   createEnemyTurnState,
@@ -8,40 +11,49 @@ import {
   runSingleEnemyTurn,
   settleEnemyConsequences,
 } from '../engine/step.ts';
-import { offsetCoord, sameCoord, type Direction, type GameState, type RejectionReason } from '../engine/types.ts';
+import { offsetCoord, sameCoord, type Direction, type GameState, type GameEvent, type RejectionReason } from '../engine/types.ts';
 
 const ENEMY_READY_MS = 600;
 const ENEMY_WINDUP_MS = 200;
 const ENEMY_RECOVERY_MS = 400;
 const MOVE_IMPACT_MS = 100;
 const MOVE_RECOVERY_MS = 200;
+const MELEE_IMPACT_MS = 200;
+const MELEE_RECOVERY_MS = 400;
 
 type EnemySchedule = {
   readonly id: string;
   readonly phase: 'ready' | 'impact';
   readonly at: number;
 };
-type PendingMove = { readonly dir: Direction; readonly impactAt: number };
+type PendingAction =
+  | { readonly kind: 'move'; readonly dir: Direction; readonly impactAt: number }
+  | { readonly kind: 'melee'; readonly targetId: string; readonly impactAt: number };
+type MeleeOutcome = { readonly outcome: 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
 type MoveRejection = RejectionReason | 'unavailable' | 'busy' | 'blocked' | 'unsupported';
 type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
 export interface ExperimentalClockState {
   readonly game: GameState;
+  readonly publicEvents: readonly GameEvent[];
   readonly timeMs: number;
   readonly paused: boolean;
   readonly playerReadyAt: number;
-  readonly pendingMove: PendingMove | undefined;
+  readonly pendingAction: PendingAction | undefined;
+  readonly lastMeleeOutcome: MeleeOutcome | undefined;
   readonly enemies: readonly EnemySchedule[];
 }
 
 export function createExperimentalClock(game: GameState): ExperimentalClockState {
   return {
     game,
+    publicEvents: publicExperimentalEvents(game, game, game.eventLog),
     timeMs: 0,
     paused: false,
     playerReadyAt: 0,
-    pendingMove: undefined,
+    pendingAction: undefined,
+    lastMeleeOutcome: undefined,
     enemies: getCurrentFloorState(game).enemies
       .filter((enemy) => enemy.hp > 0)
       .map((enemy) => ({ id: enemy.id, phase: 'ready', at: ENEMY_READY_MS })),
@@ -51,16 +63,51 @@ export function createExperimentalClock(game: GameState): ExperimentalClockState
 /** 현재 공개 관찰만 반환하며 미인지 적과 그 행동 시각을 노출하지 않는다. */
 export function observeExperimentalClock(state: ExperimentalClockState, content: ContentPack) {
   const observation = projectObservation(state.game, content);
+  const canAct = !state.paused && !state.game.pendingBossReward && !state.pendingAction && state.timeMs >= state.playerReadyAt &&
+    state.game.status === 'playing' && !isActorStunned(state.game.player, content);
+  const meleeTargets = canAct
+    ? observation.visibleEnemies.filter((enemy) => directionBetween(state.game.player.pos, enemy.pos) !== null).map((enemy) => enemy.id)
+    : [];
   return {
     timeMs: state.timeMs,
     paused: state.paused,
     playerReadyAt: state.playerReadyAt,
-    pendingMove: Boolean(state.pendingMove),
+    pendingMove: state.pendingAction?.kind === 'move',
+    decisionPending: Boolean(state.game.pendingBossReward),
+    pendingMelee: state.pendingAction?.kind === 'melee',
+    lastMeleeOutcome: state.lastMeleeOutcome,
+    meleeTargets,
     observation: {
-      ...observation,
-      legalActions: state.paused || state.pendingMove || state.timeMs < state.playerReadyAt
+      version: observation.version,
+      seed: observation.seed,
+      turn: observation.turn,
+      status: observation.status,
+      currentFloor: observation.currentFloor,
+      totalFloors: observation.totalFloors,
+      tiles: observation.tiles,
+      visible: observation.visible,
+      player: {
+        id: observation.player.id,
+        name: observation.player.name,
+        pos: observation.player.pos,
+        hp: observation.player.hp,
+        maxHp: observation.player.maxHp,
+        stamina: observation.player.stamina,
+        mana: observation.player.mana,
+        statuses: observation.player.statuses.map(({ statusId, remainingTurns }) => ({ statusId, remainingTurns })),
+      },
+      visibleEnemies: observation.visibleEnemies.map(({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss }) =>
+        ({ id, name, pos, hp, maxHp, tier, eliteTrait, isBoss })),
+      visibleTelegraphs: observation.visibleTelegraphs,
+      pendingBossReward: observation.pendingBossReward
+        ? { choices: observation.pendingBossReward.choices.map((item, index) => ({
+            index, name: item.name, kind: item.kind, rarity: item.rarity, description: item.description,
+          })) }
+        : null,
+      recentEvents: state.publicEvents.slice(-14),
+      legalActions: state.paused || state.game.pendingBossReward || state.pendingAction || state.timeMs < state.playerReadyAt
         ? []
-        : observation.legalActions.filter((entry) => entry.kind === 'move'),
+        : observation.legalActions.filter((entry) => entry.kind === 'move').map(({ action, kind }) => ({ action, kind })),
     },
   };
 }
@@ -79,8 +126,8 @@ export function submitExperimentalMove(
   dir: Direction,
   content: ContentPack,
 ): { readonly ok: true; readonly state: ExperimentalClockState } | { readonly ok: false; readonly reason: MoveRejection } {
-  if (state.paused || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
-  if (state.pendingMove || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
+  if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
+  if (state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
   const target = offsetCoord(state.game.player.pos, dir);
   const isVisible = Boolean(state.game.visible[target.y]?.[target.x]);
   if (isVisible && occupied(state.game, dir)) return { ok: false, reason: 'blocked' };
@@ -92,18 +139,94 @@ export function submitExperimentalMove(
     state: {
       ...state,
       playerReadyAt: state.timeMs + MOVE_IMPACT_MS + MOVE_RECOVERY_MS,
-      pendingMove: { dir, impactAt: state.timeMs + MOVE_IMPACT_MS },
+      pendingAction: { kind: 'move', dir, impactAt: state.timeMs + MOVE_IMPACT_MS },
     },
   };
 }
 
-function applyMove(state: ExperimentalClockState, content: ContentPack): ExperimentalClockState {
-  const pending = state.pendingMove;
+/** 가시 적 ID를 고정하며 준비 중 대상이 이동해도 다른 적으로 대체하지 않는다. */
+export function submitExperimentalMelee(
+  state: ExperimentalClockState,
+  targetId: string,
+  content: ContentPack,
+): { readonly ok: true; readonly state: ExperimentalClockState } | { readonly ok: false; readonly reason: MoveRejection } {
+  if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
+  if (state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
+  const target = projectObservation(state.game, content).visibleEnemies.find((enemy) => enemy.id === targetId);
+  if (!target) return { ok: false, reason: 'no_target' };
+  const dir = directionBetween(state.game.player.pos, target.pos);
+  if (!dir) return { ok: false, reason: 'out_of_range' };
+  const preview = applyPlayerAction(state.game, { type: 'move', dir }, content);
+  if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
+  if (preview.kind !== 'turn') return { ok: false, reason: 'unsupported' };
+  return {
+    ok: true,
+    state: {
+      ...state,
+      playerReadyAt: state.timeMs + MELEE_IMPACT_MS + MELEE_RECOVERY_MS,
+      pendingAction: { kind: 'melee', targetId, impactAt: state.timeMs + MELEE_IMPACT_MS },
+      lastMeleeOutcome: undefined,
+    },
+  };
+}
+
+/** 보상 선택은 논리 시간을 소비하지 않으며 사용자 정지는 해제하지 않는다. */
+export function claimExperimentalReward(
+  state: ExperimentalClockState,
+  choiceIndex: number,
+  content: ContentPack,
+): { readonly ok: true; readonly state: ExperimentalClockState } | { readonly ok: false; readonly reason: MoveRejection } {
+  if (!state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
+  const choice = Number.isSafeInteger(choiceIndex) ? state.game.pendingBossReward.choices[choiceIndex] : undefined;
+  if (!choice) return { ok: false, reason: 'item_not_found' };
+  const result = applyPlayerAction(state.game, { type: 'claim_boss_reward', itemId: choice.id }, content);
+  if (!('ok' in result)) return { ok: false, reason: 'unsupported' };
+  if (!result.ok) return { ok: false, reason: result.reason };
+  return { ok: true, state: {
+    ...state,
+    game: result.state,
+    publicEvents: [...state.publicEvents, ...publicExperimentalEvents(state.game, result.state, result.events)],
+  } };
+}
+
+function syncEnemySchedules(state: ExperimentalClockState): ExperimentalClockState {
+  const alive = getCurrentFloorState(state.game).enemies;
+  const schedules = state.enemies.filter((entry) => alive.some((enemy) => enemy.id === entry.id));
+  for (const enemy of alive) {
+    if (!schedules.some((entry) => entry.id === enemy.id)) {
+      schedules.push({ id: enemy.id, phase: 'ready', at: state.timeMs + ENEMY_READY_MS });
+    }
+  }
+  return { ...state, enemies: schedules };
+}
+
+function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack): ExperimentalClockState {
+  const pending = state.pendingAction;
   if (!pending) return state;
-  const cleared = { ...state, pendingMove: undefined };
-  if (occupied(state.game, pending.dir)) return cleared;
-  const result = applyPlayerAction(state.game, { type: 'move', dir: pending.dir }, content);
-  if ('ok' in result || result.kind !== 'turn') return cleared;
+  const cleared: ExperimentalClockState = { ...state, pendingAction: undefined };
+  let dir: Direction;
+  if (pending.kind === 'move') {
+    if (occupied(state.game, pending.dir)) return cleared;
+    dir = pending.dir;
+  } else {
+    const target = projectObservation(state.game, content).visibleEnemies.find((enemy) => enemy.id === pending.targetId);
+    const targetDir = target ? directionBetween(state.game.player.pos, target.pos) : null;
+    const interrupted = isActorStunned(state.game.player, content);
+    if (!targetDir || interrupted) {
+      return {
+        ...cleared,
+        game: { ...state.game, turn: state.game.turn + 1 },
+        lastMeleeOutcome: { outcome: interrupted ? 'interrupted' : 'miss', timeMs: state.timeMs },
+      };
+    }
+    dir = targetDir;
+  }
+  const result = applyPlayerAction(state.game, { type: 'move', dir }, content);
+  if ('ok' in result || result.kind !== 'turn') {
+    return pending.kind === 'melee'
+      ? { ...cleared, game: { ...state.game, turn: state.game.turn + 1 }, lastMeleeOutcome: { outcome: 'miss', timeMs: state.timeMs } }
+      : cleared;
+  }
   const visible = computeFov(result.floor.map, result.player.pos, result.player.fovRadius);
   const floor = { ...result.floor, explored: mergeExplored(result.floor.explored, visible) };
   const died = result.player.hp <= 0;
@@ -113,7 +236,7 @@ function applyMove(state: ExperimentalClockState, content: ContentPack): Experim
         { type: 'actor_died' as const, actorId: result.player.id, actorName: result.player.name, byActorId: 'terrain' },
         { type: 'defeat_slain' as const, turn: nextTurn }]
     : result.events;
-  const game: GameState = {
+  let game: GameState = {
     ...state.game,
     player: result.player,
     rng: result.rng,
@@ -130,7 +253,18 @@ function applyMove(state: ExperimentalClockState, content: ContentPack): Experim
     floors: state.game.floors.map((entry, index) => index === state.game.currentFloor - 1 ? floor : entry),
     eventLog: [...state.game.eventLog, ...events],
   };
-  return { ...cleared, game };
+  if (pending.kind === 'melee') {
+    const settled = settleEnemyConsequences(game, createEnemyTurnState(game));
+    game = { ...settled.state, eventLog: [...game.eventLog, ...settled.events] };
+  }
+  return syncEnemySchedules({
+    ...cleared,
+    game,
+    publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
+      state.game, game, game.eventLog.slice(state.game.eventLog.length),
+    )],
+    lastMeleeOutcome: pending.kind === 'melee' ? { outcome: 'hit', timeMs: state.timeMs } : state.lastMeleeOutcome,
+  });
 }
 
 function applyEnemy(state: ExperimentalClockState, id: string, content: ContentPack): ExperimentalClockState {
@@ -143,14 +277,18 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
     ...settled.state,
     eventLog: [...state.game.eventLog, ...result.events, ...settled.events],
   };
-  const alive = getCurrentFloorState(game).enemies;
-  const schedules = state.enemies.filter((entry) => alive.some((enemy) => enemy.id === entry.id));
-  for (const enemy of alive) {
-    if (!schedules.some((entry) => entry.id === enemy.id)) {
-      schedules.push({ id: enemy.id, phase: 'ready', at: state.timeMs + ENEMY_READY_MS });
-    }
-  }
-  return { ...state, game, enemies: schedules, pendingMove: game.status === 'playing' ? state.pendingMove : undefined };
+  const interrupted = game.status !== 'playing' || isActorStunned(game.player, content);
+  return syncEnemySchedules({
+    ...state,
+    game,
+    publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
+      state.game, game, game.eventLog.slice(state.game.eventLog.length),
+    )],
+    pendingAction: interrupted ? undefined : state.pendingAction,
+    lastMeleeOutcome: interrupted && state.pendingAction?.kind === 'melee'
+      ? { outcome: 'interrupted', timeMs: state.timeMs }
+      : state.lastMeleeOutcome,
+  });
 }
 
 /** 논리 시각을 정수 ms로만 전진한다. 같은 시각은 플레이어 효과, 적 효과, 적 준비, ID 순이다. */
@@ -162,18 +300,18 @@ export function advanceExperimentalClock(
   if (!Number.isSafeInteger(targetMs) || targetMs < initial.timeMs ||
     targetMs > Number.MAX_SAFE_INTEGER - ENEMY_READY_MS) return { ok: false, reason: 'invalid_time' };
   if (targetMs - initial.timeMs > 60_000) return { ok: false, reason: 'time_budget' };
-  if (initial.paused || initial.game.status !== 'playing') return { ok: true, state: initial };
+  if (initial.paused || initial.game.pendingBossReward || initial.game.status !== 'playing') return { ok: true, state: initial };
   let state = initial;
-  while (state.game.status === 'playing') {
+  while (state.game.status === 'playing' && !state.game.pendingBossReward) {
     const candidates = [
-      ...(state.pendingMove ? [{ at: state.pendingMove.impactAt, priority: 0, id: '' }] : []),
+      ...(state.pendingAction ? [{ at: state.pendingAction.impactAt, priority: 0, id: '' }] : []),
       ...state.enemies.map((entry) => ({ at: entry.at, priority: entry.phase === 'impact' ? 1 : 2, id: entry.id })),
     ].sort((a, b) => a.at - b.at || a.priority - b.priority || a.id.localeCompare(b.id));
     const next = candidates[0];
     if (!next || next.at > targetMs) break;
     state = { ...state, timeMs: next.at };
     if (next.priority === 0) {
-      state = applyMove(state, content);
+      state = applyPlayerImpact(state, content);
     } else {
       const schedule = state.enemies.find((entry) => entry.id === next.id);
       if (!schedule) continue;
@@ -184,5 +322,5 @@ export function advanceExperimentalClock(
       if (schedule.phase === 'impact') state = applyEnemy(state, next.id, content);
     }
   }
-  return { ok: true, state: state.game.status === 'playing' ? { ...state, timeMs: targetMs } : state };
+  return { ok: true, state: state.game.status === 'playing' && !state.game.pendingBossReward ? { ...state, timeMs: targetMs } : state };
 }

@@ -5,11 +5,13 @@ import { getNodeContentPack } from '../src/content/nodePack.ts';
 import {
   advanceExperimentalClock,
   createExperimentalClock,
+  claimExperimentalReward,
   observeExperimentalClock,
   setExperimentalPaused,
+  submitExperimentalMelee,
   submitExperimentalMove,
 } from '../src/application/experimentalClock.ts';
-import { createNewRun, getCurrentFloorState } from '../src/engine/index.ts';
+import { applyPlayerAction, createNewRun, getCurrentFloorState } from '../src/engine/index.ts';
 
 const content = getNodeContentPack();
 
@@ -40,6 +42,193 @@ function advance(state: ReturnType<typeof createExperimentalClock>, target: numb
 }
 
 describe('실험용 독립 가상 시계', () => {
+  it('실험 CLI에서 실제 조우의 근접 공격을 예약하고 명중한다', () => {
+    const output = execFileSync(process.execPath, [
+      '--import', 'tsx', 'tools/virtual-clock.ts', '--seed', 'v2-melee-13',
+      '--before', '5000', '--target', 'f1-goblin-4', '--advance', '5200',
+    ], { encoding: 'utf8' });
+    const result = z.object({
+      timeMs: z.number(),
+      lastMeleeOutcome: z.object({ outcome: z.string(), timeMs: z.number() }),
+      observation: z.object({ recentEvents: z.array(z.object({ type: z.string(), attackerId: z.string().optional(), targetId: z.string().optional() })) }),
+    }).parse(JSON.parse(output));
+    expect(result.timeMs).toBe(5200);
+    expect(result.lastMeleeOutcome).toEqual({ outcome: 'hit', timeMs: 5200 });
+    expect(result.observation.recentEvents.some((event) =>
+      event.type === 'attacked' && event.attackerId === 'player' && event.targetId === 'f1-goblin-4',
+    )).toBe(true);
+  });
+
+  it('근접 공격은 대상을 고정하고 200ms에 공통 전투 결과를 적용한다', () => {
+    const base = arena();
+    const game = { ...base, visible: base.visible.map((row) => row.map(() => true)) };
+    const initial = createExperimentalClock(game);
+    expect(observeExperimentalClock(initial, content).meleeTargets).toEqual(['a']);
+    const preview = applyPlayerAction(game, { type: 'move', dir: 's' }, content);
+    if ('ok' in preview || preview.kind !== 'turn') throw new Error('근접 전투 기준선이 필요합니다');
+    const attack = submitExperimentalMelee(initial, 'a', content);
+    expect(attack.ok).toBe(true);
+    if (!attack.ok) return;
+    expect(attack.state.game.rng).toEqual(initial.game.rng);
+    expect(submitExperimentalMelee(attack.state, 'a', content)).toEqual({ ok: false, reason: 'busy' });
+    expect(advance(attack.state, 199).game).toEqual(game);
+    const hit = advance(attack.state, 200);
+    expect(getCurrentFloorState(hit.game).enemies).toEqual(preview.floor.enemies);
+    expect(hit.game.rng).toEqual(preview.rng);
+    expect(hit.game.eventLog.slice(game.eventLog.length)).toEqual(preview.events);
+    expect(hit.lastMeleeOutcome).toEqual({ outcome: 'hit', timeMs: 200 });
+    expect(hit.playerReadyAt).toBe(600);
+    const whole = advance(attack.state, 1200);
+    for (const frameMs of [7, 16, 33]) {
+      let split = attack.state;
+      for (let time = frameMs; time < 1200; time += frameMs) split = advance(split, time);
+      expect(advance(split, 1200)).toEqual(whole);
+    }
+  });
+
+  it('근접 처치의 보스 보상은 효과 시점에 공개된다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = {
+      ...base,
+      visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [{
+        ...enemy, id: 'boss', kind: 'abyss_warden', name: '수호자', hp: 1, maxHp: 1, defense: 0, isBoss: true,
+      }] }],
+    };
+    const attack = submitExperimentalMelee(createExperimentalClock(game), 'boss', content);
+    if (!attack.ok) throw new Error('공격 예약이 필요합니다');
+    const before = advance(attack.state, 199);
+    expect(before.game.pendingBossReward).toBeUndefined();
+    const after = advance(before, 1000);
+    expect(after.timeMs).toBe(200);
+    expect(after.game.pendingBossReward?.bossId).toBe('boss');
+    expect(after.game.eventLog.some((event) => event.type === 'boss_reward_offered')).toBe(true);
+    expect(after.enemies).toEqual([]);
+    expect(observeExperimentalClock(after, content).decisionPending).toBe(true);
+    expect(advance(after, 1000)).toEqual(after);
+    const item = after.game.pendingBossReward?.choices[0];
+    if (!item) throw new Error('보상 선택지가 필요합니다');
+    const claimed = claimExperimentalReward(after, 0, content);
+    expect(claimed.ok).toBe(true);
+    if (!claimed.ok) return;
+    expect(claimed.state.timeMs).toBe(200);
+    expect(claimed.state.game.pendingBossReward).toBeUndefined();
+    expect(advance(claimed.state, 1000).timeMs).toBe(1000);
+  });
+
+  it('보상 정지는 동시 적 효과를 버리지 않고 선택 직후 같은 시각에 처리한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = {
+      ...base,
+      visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [
+        { ...enemy, id: 'boss', kind: 'abyss_warden', name: '수호자', hp: 1, maxHp: 1, defense: 0, isBoss: true },
+        { ...enemy, id: 'other', pos: { x: 5, y: 4 }, attack: 5 },
+      ] }],
+    };
+    const initial = { ...createExperimentalClock(game), enemies: [
+      { id: 'boss', phase: 'ready' as const, at: 600 },
+      { id: 'other', phase: 'impact' as const, at: 200 },
+    ] };
+    const attack = submitExperimentalMelee(initial, 'boss', content);
+    if (!attack.ok) throw new Error('공격 예약이 필요합니다');
+    const paused = advance(attack.state, 1000);
+    expect(paused.timeMs).toBe(200);
+    expect(paused.game.player.hp).toBe(100);
+    const rejected = claimExperimentalReward(paused, 999, content);
+    expect(rejected.ok).toBe(false);
+    const item = paused.game.pendingBossReward?.choices[0];
+    if (!item) throw new Error('보상 선택지가 필요합니다');
+    const claimed = claimExperimentalReward(paused, 0, content);
+    if (!claimed.ok) throw new Error('보상 선택이 필요합니다');
+    expect(claimed.state.timeMs).toBe(200);
+    const resumed = advance(claimed.state, 200);
+    expect(resumed.game.player.hp).toBeLessThan(100);
+    expect(resumed.game.eventLog.some((event) => event.type === 'attacked' && event.attackerId === 'other')).toBe(true);
+  });
+
+  it('대상이 범위에서 벗어나면 빈자리의 다른 적을 공격하지 않고 빗나간다', () => {
+    const base = arena();
+    const game = { ...base, visible: base.visible.map((row) => row.map(() => true)) };
+    const initial = createExperimentalClock(game);
+    const attack = submitExperimentalMelee(initial, 'a', content);
+    if (!attack.ok) throw new Error('공격 예약이 필요합니다');
+    const floor = getCurrentFloorState(game);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const replaced = {
+      ...attack.state,
+      game: {
+        ...game,
+        floors: [{ ...floor, enemies: [
+          { ...enemy, pos: { x: 7, y: 5 } },
+          { ...enemy, id: 'replacement', pos: { x: 5, y: 6 } },
+        ] }],
+      },
+    };
+    const result = advance(replaced, 200);
+    expect(result.lastMeleeOutcome).toEqual({ outcome: 'miss', timeMs: 200 });
+    expect(result.game.rng).toEqual(game.rng);
+    expect(getCurrentFloorState(result.game).enemies.map((entry) => entry.hp)).toEqual([enemy.hp, enemy.hp]);
+    expect(result.game.turn).toBe(game.turn + 1);
+  });
+
+  it('동시 효과에서 플레이어가 적을 먼저 처치하면 적의 공격은 취소된다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = {
+      ...base,
+      visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [{ ...enemy, hp: 1 }] }],
+    };
+    const initial = { ...createExperimentalClock(game), enemies: [{ id: 'a', phase: 'impact' as const, at: 200 }] };
+    const attack = submitExperimentalMelee(initial, 'a', content);
+    if (!attack.ok) throw new Error('공격 예약이 필요합니다');
+    const result = advance(attack.state, 200);
+    expect(result.game.player.hp).toBe(100);
+    expect(result.enemies).toEqual([]);
+    expect(result.game.eventLog.some((event) => event.type === 'attacked' && event.attackerId === 'a')).toBe(false);
+  });
+
+  it('죽음과 기절은 준비 중 공격을 중단하고 숨은 대상은 거부한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = {
+      ...base,
+      player: { ...base.player, hp: 1 },
+      visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [{ ...enemy, attack: 100 }] }],
+    };
+    const initial = { ...createExperimentalClock(game), enemies: [{ id: 'a', phase: 'impact' as const, at: 100 }] };
+    const attack = submitExperimentalMelee(initial, 'a', content);
+    if (!attack.ok) throw new Error('공격 예약이 필요합니다');
+    const killed = advance(attack.state, 500);
+    expect(killed.game.status).toBe('defeat');
+    expect(killed.pendingAction).toBeUndefined();
+    expect(killed.lastMeleeOutcome).toEqual({ outcome: 'interrupted', timeMs: 100 });
+    const stunned = {
+      ...attack.state,
+      enemies: [],
+      game: { ...game, player: { ...game.player, statuses: [{ statusId: 'stunned', remainingTurns: 2 }] } },
+    };
+    const interrupted = advance(stunned, 200);
+    expect(interrupted.lastMeleeOutcome).toEqual({ outcome: 'interrupted', timeMs: 200 });
+    expect(interrupted.game.rng).toEqual(game.rng);
+    const hidden = createExperimentalClock({ ...game, visible: game.visible.map((row) => row.map(() => false)) });
+    expect(submitExperimentalMelee(hidden, 'a', content)).toEqual({ ok: false, reason: 'no_target' });
+    expect(submitExperimentalMelee(hidden, 'missing', content)).toEqual({ ok: false, reason: 'no_target' });
+  });
+
   it('실험 CLI는 검증된 시간과 이동을 같은 공개 관찰로 반환한다', () => {
     const output = execFileSync(process.execPath, [
       '--import', 'tsx', 'tools/virtual-clock.ts',
@@ -57,6 +246,35 @@ describe('실험용 독립 가상 시계', () => {
       '--import', 'tsx', 'tools/virtual-clock.ts', '--advance', '1.5',
     ], { encoding: 'utf8' });
     expect(invalid.status).not.toBe(0);
+  });
+
+  it('적의 원거리 기절이 준비 중 공격을 즉시 취소한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = {
+      ...base,
+      visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [
+        enemy,
+        { ...enemy, id: 'ranged', pos: { x: 7, y: 5 }, rangedRange: 3,
+          inflictStatusId: 'stunned', inflictDuration: 2 },
+      ] }],
+    };
+    const initial = { ...createExperimentalClock(game), enemies: [
+      { id: 'a', phase: 'ready' as const, at: 600 },
+      { id: 'ranged', phase: 'impact' as const, at: 100 },
+    ] };
+    const attack = submitExperimentalMelee(initial, 'a', content);
+    if (!attack.ok) throw new Error('공격 예약이 필요합니다');
+    const interrupted = advance(attack.state, 100);
+    expect(interrupted.game.player.statuses.some((status) => status.statusId === 'stunned')).toBe(true);
+    expect(interrupted.pendingAction).toBeUndefined();
+    expect(interrupted.lastMeleeOutcome).toEqual({ outcome: 'interrupted', timeMs: 100 });
+    expect(advance(interrupted, 200).game.eventLog.some(
+      (event) => event.type === 'attacked' && event.attackerId === 'player',
+    )).toBe(false);
   });
 
   it('입력이 없어도 준비 후 적이 공격하고 분할 진행은 같은 결과를 만든다', () => {
@@ -133,7 +351,7 @@ describe('실험용 독립 가상 시계', () => {
     const result = advance(move.state, 100);
     expect(result.game.player.pos).toEqual({ x: 5, y: 5 });
     expect(getCurrentFloorState(result.game).enemies[0]?.pos).toEqual({ x: 6, y: 5 });
-    expect(result.pendingMove).toBeUndefined();
+    expect(result.pendingAction).toBeUndefined();
   });
 
   it('동시 적 효과는 ID 순이며 사망하면 뒤 효과와 대기 중 이동을 취소한다', () => {
@@ -156,8 +374,80 @@ describe('실험용 독립 가상 시계', () => {
     const result = advance(move.state, 1000);
     expect(result.timeMs).toBe(800);
     expect(result.game.status).toBe('defeat');
-    expect(result.pendingMove).toBeUndefined();
+    expect(result.pendingAction).toBeUndefined();
     expect(result.game.eventLog.filter((event) => event.type === 'attacked').map((event) => event.attackerId)).toEqual(['a']);
+  });
+
+  it('시야 밖 공격자의 ID와 상태 출처를 숨기면서 플레이어 피해는 보여 준다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const hidden = {
+      ...base,
+      visible: base.visible.map((row) => row.map(() => false)),
+      floors: [{ ...floor, enemies: [{
+        ...enemy, id: 'hidden-attacker', name: '숨은 공격자', pos: { x: 7, y: 5 },
+        rangedRange: 3, rangedDamage: 5, inflictStatusId: 'poisoned', inflictDuration: 2,
+      }] }],
+    };
+    const result = advance(createExperimentalClock(hidden), 800);
+    const observation = observeExperimentalClock(result, content);
+    expect(observation.observation.player.hp).toBeLessThan(100);
+    expect(observation.observation.visibleEnemies).toEqual([]);
+    expect(JSON.stringify(observation)).not.toContain('hidden-attacker');
+    expect(JSON.stringify(observation)).not.toContain('숨은 공격자');
+    expect(observation.observation.recentEvents).toContainEqual(expect.objectContaining({
+      type: 'attacked', attackerId: 'unknown', attackerName: '알 수 없는 적',
+    }));
+    expect(observation.observation.player.statuses).toContainEqual({ statusId: 'poisoned', remainingTurns: 2 });
+    const revealed = {
+      ...result,
+      game: { ...result.game, visible: result.game.visible.map((row) => row.map(() => true)) },
+    };
+    expect(observeExperimentalClock(revealed, content).observation.recentEvents).toContainEqual(expect.objectContaining({
+      type: 'attacked', attackerId: 'unknown',
+    }));
+    const alternateFloor = getCurrentFloorState(hidden);
+    const alternateEnemy = alternateFloor.enemies[0];
+    if (!alternateEnemy) throw new Error('조우에 적이 필요합니다');
+    const alternate = {
+      ...hidden,
+      floors: [{ ...alternateFloor, enemies: [{ ...alternateEnemy, id: 'other-hidden', name: '다른 숨은 적' }] }],
+    };
+    expect(observeExperimentalClock(advance(createExperimentalClock(alternate), 800), content)).toEqual(observation);
+  });
+
+  it('시야 밖 보스의 사망과 보상 선택에서 숨은 ID가 공개되지 않는다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const hidden = {
+      ...base,
+      visible: base.visible.map((row) => row.map(() => false)),
+      floors: [{ ...floor, enemies: [{
+        ...enemy, id: 'hidden-boss', name: '숨은 보스', kind: 'abyss_warden', isBoss: true,
+        eliteTrait: undefined, hp: 1, statuses: [{ statusId: 'burning', remainingTurns: 2 }],
+      }] }],
+    };
+    const result = advance(createExperimentalClock(hidden), 1000);
+    const observation = observeExperimentalClock(result, content);
+    expect(observation.decisionPending).toBe(true);
+    expect(observation.observation.pendingBossReward?.choices.length).toBeGreaterThan(0);
+    expect(JSON.stringify(observation)).not.toContain('hidden-boss');
+    expect(JSON.stringify(observation)).not.toContain('숨은 보스');
+    const alternateFloor = getCurrentFloorState(hidden);
+    const alternateBoss = alternateFloor.enemies[0];
+    if (!alternateBoss) throw new Error('보스가 필요합니다');
+    const alternate = {
+      ...hidden,
+      floors: [{ ...alternateFloor, enemies: [{ ...alternateBoss, id: 'other-boss', name: '다른 숨은 보스' }] }],
+    };
+    expect(observeExperimentalClock(advance(createExperimentalClock(alternate), 1000), content)).toEqual(observation);
+    const claimed = claimExperimentalReward(result, 0, content);
+    if (!claimed.ok) throw new Error('보상 선택이 필요합니다');
+    expect(JSON.stringify(observeExperimentalClock(claimed.state, content))).not.toContain('hidden-boss');
   });
 
   it('시야 밖 적의 일정과 위치는 공개 관찰에 노출하지 않는다', () => {
