@@ -283,19 +283,18 @@ export function getPlayerShootRange(player: Actor): number {
   return player.equippedWeapon?.range ?? DEFAULT_BOW_RANGE;
 }
 
-/**
- * 기본 사격 대상의 유효성(활 장착, 사거리, 시야, 벽/앞선 적 차단, 대상 존재)을 검증합니다.
- * 사격 실행과 UI/관찰 프리뷰가 동일한 판정을 공유합니다.
- */
-export interface SkillAreaResult {
+/** 미리보기는 공개된 위치·생존 여부와 정렬용 ID만 필요하다. */
+type AreaActor = Pick<Actor, 'id' | 'pos' | 'hp'>;
+
+export interface SkillAreaResult<T extends AreaActor = Actor> {
   readonly areaTiles: readonly Coord[];
-  readonly targetEnemies: readonly Actor[];
+  readonly targetEnemies: readonly T[];
 }
 
-function sortEnemiesDeterministically(
+function sortEnemiesDeterministically<T extends AreaActor>(
   origin: Coord,
-  list: readonly Actor[],
-): Actor[] {
+  list: readonly T[],
+): T[] {
   return [...list].sort((a, b) => {
     const da = chebyshevDistance(origin, a.pos);
     const db = chebyshevDistance(origin, b.pos);
@@ -338,13 +337,13 @@ export function getEffectiveSkillAoe(
  * 스킬의 효과 범위 타일과 적중 대상 목록을 결정론적으로 계산합니다.
  * 엔진 실행과 UI/관찰 미리보기가 동일한 좌표 계산을 공유합니다.
  */
-export function resolveSkillAreaAndTargets(options: {
+export function resolveSkillAreaAndTargets<T extends AreaActor>(options: {
   readonly map: DungeonMap;
   readonly playerPos: Coord;
   readonly skill: Pick<SkillDefinition, 'target' | 'range' | 'requiresLos' | 'aoe'>;
   readonly targetPos?: Coord | undefined;
-  readonly enemies: readonly Actor[];
-}): SkillAreaResult {
+  readonly enemies: readonly T[];
+}): SkillAreaResult<T> {
   const { map, playerPos, skill, targetPos, enemies } = options;
   const living = enemies.filter((e) => e.hp > 0);
   const aoe = skill.aoe;
@@ -466,6 +465,10 @@ export function resolveSkillAreaAndTargets(options: {
   };
 }
 
+/**
+ * 기본 사격 대상의 유효성(활 장착, 사거리, 시야, 벽/앞선 적 차단, 대상 존재)을 검증합니다.
+ * 사격 실행과 UI/관찰 프리뷰가 동일한 판정을 공유합니다.
+ */
 export function validateShootTarget(
   player: Actor,
   floor: FloorState,

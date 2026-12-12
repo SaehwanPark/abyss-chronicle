@@ -47,7 +47,7 @@ Classic adapter (Pixi/React)     Adventure adapter (Three/React)
 
 ### 실험 입력과 재생
 
-실험 CLI의 `--trace`는 최대 4096건의 JSON 배열이다. 각 입력의 `at`은 정수 ms이며 해당 시각의 세계 사건 처리 후 배열 순으로 적용한다. `command`는 submit/queue(move와 dir, melee 또는 shoot와 targetId, skill과 skillId 및 targetId, 또는 ascend/descend/pickup/use_exit 중 하나를 kind로 가진 intent), cancel(대기 입력만 취소), pause/resume, claim(0부터 시작하는 index)이다. 정지 중에는 같은 논리 시각에 재개해야 한다. 무효 입력은 첫 실패 위치와 이유를 반환한다. 마지막 `--advance`는 종료 절대 시각이다.
+실험 CLI의 `--trace`는 최대 4096건의 JSON 배열이다. 각 입력의 `at`은 정수 ms이며 해당 시각의 세계 사건 처리 후 배열 순으로 적용한다. `command`는 submit/queue(move와 dir, melee 또는 shoot와 targetId, skill과 skillId 및 targetId, cast와 skillId 및 target 좌표, self와 skillId, 또는 ascend/descend/pickup/use_exit 중 하나를 kind로 가진 intent), cancel(대기 입력만 취소), pause/resume, claim(0부터 시작하는 index)이다. 정지 중에는 같은 논리 시각에 재개해야 한다. 무효 입력은 첫 실패 위치와 이유를 반환한다. 마지막 `--advance`는 종료 절대 시각이다.
 
 회복 마지막 150ms 또는 명시 정지 중 한 건을 예약한다. 이동 확정 전에는 출발 위치가 바뀔 수 있어 예약을 거부한다. 회복 종료와 같은 시각의 세계 사건을 먼저 처리한 뒤 입력을 다시 검사한다. 기절·사망·보상·출발 위치나 층 변경 시 예약을 비우며 무효 대상은 대체하지 않는다. 예약과 취소 자체에는 비용이 없다.
 
@@ -80,4 +80,10 @@ CLI 및 MCP의 new_run/observe/act 등의 실제 계약을 확장하여 모드 �
 
 ### 단일 대상 원거리 실험 (#143)
 
-활은 준비 300ms와 회복 500ms, 단일 대상 원거리 기술은 준비 300ms와 회복 400ms로 시작한다. 준비 시 공개 대상 ID를 고정하고 효과 시 가시성·거리·자원·시야선을 다시 확인한다. 효과에 실패하면 다른 대상을 고르지 않고 회복은 유지한다. 비용과 쿨다운은 효과 시 공통 행동 전이가 성공할 때만 적용한다. 클래식의 행동 직후 차감 보정은 적용하지 않는다. 화염 탄환은 300ms에 명중하면 900ms, 1500ms에 쿨다운을 차감한다. 지점·광역은 별도 계약으로 남긴다.
+활은 준비 300ms와 회복 500ms, 단일 대상 원거리 기술은 준비 300ms와 회복 400ms로 시작한다. 준비 시 공개 대상 ID를 고정하고 효과 시 가시성·거리·자원·시야선을 다시 확인한다. 효과에 실패하면 다른 대상을 고르지 않고 회복은 유지한다. 비용과 쿨다운은 효과 시 공통 행동 전이가 성공할 때만 적용한다. 클래식의 행동 직후 차감 보정은 적용하지 않는다. 화염 탄환은 300ms에 명중하면 900ms, 1500ms에 쿨다운을 차감한다. 광역 시전은 아래 계약을 따른다.
+
+### 광역 시전 실험 (#144)
+
+지점 시전은 확정 좌표를 보존하고 자기 중심 기술은 효과 시점을 기준으로 한다. 기존 기술의 장비 보너스와 영역 계산을 공유한다. 미리보기는 공개 정보만 사용하며 적중 수를 보장하지 않는다. 조준 취소는 입력 전 단계로 자원과 시간을 별도 차감하지 않는다. 회복과 예약은 기존 실험 시계를 따른다.
+
+`observation.skills`에 현재 장착한 기술과 유효 반경, 비용과 시야선 조건이 있다. `cast`는 광역 지점에만 사용하며 예를 들어 `{"at":0,"command":"submit","intent":{"kind":"cast","skillId":"flame_nova","target":{"x":8,"y":13}}}`은 deep_gauntlet / pyromancer / crypt-1728에서 빈 칸을 지정한다. `self`는 자기 중심 또는 자신에게 사용하는 기술이다. 기본 반경 2 이상 burst는 준비/회복 각 600ms, 그 외는 300/400ms다. 장비로 늘어난 반경은 시간을 바꾸지 않는다. 확인 시 가시 지점을 요구하고 효과 시 공통 행동을 재검사한다. 자기 중심과 지점 입력의 성공은 `lastRangedOutcome.outcome = resolved`로 나타낸다. 실제 피해 여부는 공개 사건으로만 판정한다.

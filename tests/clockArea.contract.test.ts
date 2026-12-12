@@ -1,0 +1,69 @@
+import { expect, it } from 'vitest';
+import { getNodeContentPack } from '../src/content/nodePack.ts';
+import { createNewRun, getCurrentFloorState, type Coord } from '../src/engine/index.ts';
+import { createExperimentalClock, observeExperimentalClock, submitClockIntent, advanceExperimentalClock, type ClockIntent } from '../src/application/experimentalClock.ts';
+import { previewSkill } from '../src/application/skillPreview.ts';
+import { aimFloor } from '../src/adventure/aim.ts';
+import { makeEnemy, makeOpenArena } from './fixtures/openArena.ts';
+
+const pack = getNodeContentPack();
+const center = { x: 5, y: 4 };
+function arena(skillId: string, bonus = 0, wall?: Coord) {
+  const game = createNewRun('area-clock', pack, 1, 'crypt_relic', 'pyromancer');
+  const weapon = game.player.equippedWeapon;
+  if (!weapon) throw new Error('초기 장비 누락');
+  const player = { ...game.player, skills: [skillId], equippedWeapon: { ...weapon, aoeRadiusBonus: bonus } };
+  const state = createExperimentalClock(makeOpenArena({ ...game, player }, center, [
+    makeEnemy('near', 5, 3, 60), makeEnemy('side', 4, 3, 60), makeEnemy('far', 5, 1, 60),
+  ], wall));
+  const view = observeExperimentalClock(state, pack).observation;
+  const skill = view.skills[0];
+  if (!skill) throw new Error('기술 누락');
+  return { state, view, skill };
+}
+
+it.each([
+  ['shield_bash', 1, 1], ['whirlwind', 8, 2], ['cleave_strike', 3, 2],
+  ['piercing_shot', 3, 2], ['multi_shot', 3, 3], ['inferno_blast', 25, 3],
+] as const)('%s 공개 예상 범위와 고정된 적의 실제 피해 사건이 일치한다', (skillId, tiles, hits) => {
+  const { state, view, skill } = arena(skillId);
+  const target = { x: 5, y: skillId === 'piercing_shot' ? 1 : 3 };
+  const area = previewSkill(view, skill, target);
+  expect(area.error).toBe('');
+  expect(area.tiles).toHaveLength(tiles);
+  expect(area.targets).toHaveLength(hits);
+  const intent: ClockIntent = skill.target === 'self' ? { kind: 'self', skillId }
+    : skill.aoe ? { kind: 'cast', skillId, target } : { kind: 'skill', skillId, targetId: 'near' };
+  const prepared = submitClockIntent(state, intent, pack);
+  if (!prepared.ok) throw new Error(prepared.reason);
+  const result = advanceExperimentalClock(prepared.state, 600, pack);
+  if (!result.ok) throw new Error(result.reason);
+  const damaged = result.state.publicEvents.flatMap(e => e.type === 'attacked' ? [e.targetId] : []);
+  expect(damaged.sort()).toEqual([...area.targets].sort());
+});
+
+it('빈 지점은 장비 반경을 반영한다. 준비 중 영역을 벗어난 적을 추적하지 않는다', () => {
+  const { state, view, skill } = arena('inferno_blast', 1);
+  const target = { x: 6, y: 4 };
+  expect(previewSkill(view, skill, target).tiles).toHaveLength(49);
+  const prepared = submitClockIntent(state, { kind: 'cast', skillId: skill.id, target }, pack);
+  if (!prepared.ok) throw new Error(prepared.reason);
+  const floor = getCurrentFloorState(state.game);
+  const enemies = floor.enemies.map(e => e.id === 'near' ? { ...e, pos: { x: 1, y: 2 } } : e);
+  const result = advanceExperimentalClock({ ...prepared.state, game: { ...state.game, floors: [{ ...floor, enemies }] } }, 600, pack);
+  if (!result.ok) throw new Error(result.reason);
+  expect(result.state.game.player.mana).toBe(view.player.mana - 8);
+  expect(getCurrentFloorState(result.state.game).enemies.find(e => e.id === 'near')?.hp).toBe(60);
+  expect(result.state.publicEvents).toContainEqual(expect.objectContaining({ type: 'skill_used', targetPos: target }));
+});
+
+it('벽에 가로막힌 바닥과 시야 밖 지점은 조준·입력할 수 없다', () => {
+  const { state, view, skill } = arena('inferno_blast', 0, { x: 5, y: 2 });
+  const target = { x: 5, y: 1 };
+  expect(aimFloor(view, 0, -0.28)).toBeUndefined();
+  expect(aimFloor(view, 0, 0.1)).toBeUndefined();
+  expect(previewSkill(view, skill, target).error).toBe('시야선 차단');
+  expect(submitClockIntent(state, { kind: 'cast', skillId: skill.id, target }, pack).ok).toBe(false);
+  const hidden = { ...state.game, visible: state.game.visible.map(row => row.map(() => false)) };
+  expect(submitClockIntent({ ...state, game: hidden }, { kind: 'cast', skillId: skill.id, target: { x: 4, y: 4 } }, pack).ok).toBe(false);
+});

@@ -130,3 +130,31 @@ test('crypt-1728 무대응 화염술사의 사망 후에는 입력으로 시계�
   await page.clock.fastForward(300);
   await expect(page.locator('header')).toContainText('14.6 s');
 });
+
+test('화염 작렬의 조준 취소, 지도 정지 예약 및 효과 시 비용', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.goto('/?mode=adventure&hero=pyromancer');
+  await page.getByText('탐험 시작').waitFor();
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.keyboard.press('p');
+  await page.keyboard.press('2');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.casting p')).toContainText('(8, 14)');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('aside')).toContainText('MP 19');
+  await page.keyboard.press('2');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('p');
+  await page.getByRole('button', { name: '지도 8, 13', exact: true }).click();
+  await expect(page.locator('.casting p')).toContainText('보이는 적 1명');
+  await page.getByText('예약 Enter').click();
+  await expect(page.getByText('한 행동 예약됨 · Esc 취소')).toBeVisible();
+  await page.clock.fastForward(400);
+  await expect(page.locator('aside')).toContainText('MP 19');
+  await page.keyboard.press('p');
+  await page.clock.fastForward(280);
+  await expect(page.locator('aside')).toContainText('MP 19');
+  await page.clock.fastForward(20);
+  await expect(page.locator('aside')).toContainText('MP 13');
+  await expect(page.locator('footer p')).toContainText('피해');
+});

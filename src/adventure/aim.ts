@@ -1,0 +1,30 @@
+import type { View } from './crypt.ts';
+
+/** 타일 경계를 순서대로 검사한다. 두 축 경계가 겹치면 양쪽 벽 모두 검사한다. */
+export function rayTile(view: View, dx: number, dy: number) {
+  let { x, y } = view.player.pos;
+  const tx = 1 / Math.abs(dx), ty = 1 / Math.abs(dy);
+  let nx = tx / 2, ny = ty / 2;
+  const blocked = (i: number, j: number) => {
+    const tile = view.tiles[j]?.[i];
+    return !tile || tile === 'unknown' || tile === 'wall';
+  };
+  while (Math.min(nx, ny) <= 1) {
+    const crossX = nx <= ny + 1e-9, crossY = ny <= nx + 1e-9;
+    if (crossX && crossY && (blocked(x + Math.sign(dx), y) || blocked(x, y + Math.sign(dy)))) return undefined;
+    if (crossX) { x += Math.sign(dx); nx += tx; }
+    if (crossY) { y += Math.sign(dy); ny += ty; }
+    if (blocked(x, y)) return undefined;
+  }
+  return { x, y };
+}
+
+export const eyeHeight = 0.86;
+
+/** 바닥보다 벽에 먼저 닿거나 카메라 원경을 넘어가면 선택하지 않는다. */
+export function aimFloor(view: View, yaw: number, pitch: number) {
+  if (pitch >= 0) return undefined;
+  const range = eyeHeight / Math.tan(-pitch);
+  if (range > 16) return undefined;
+  return rayTile(view, Math.sin(yaw) * range, -Math.cos(yaw) * range);
+}

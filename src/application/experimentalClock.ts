@@ -39,20 +39,24 @@ type EnemySchedule = {
   readonly at: number;
 };
 type Travel = 'ascend' | 'descend' | 'pickup' | 'use_exit';
+export type CastIntent =
+  | { readonly kind: 'cast'; readonly skillId: string; readonly target: GameState['player']['pos'] }
+  | { readonly kind: 'self'; readonly skillId: string };
 export type RangedIntent =
   | { readonly kind: 'shoot'; readonly targetId: string }
   | { readonly kind: 'skill'; readonly targetId: string; readonly skillId: string };
 export type ClockIntent =
   | RangedIntent
+  | CastIntent
   | { readonly kind: Travel }
   | { readonly kind: 'move'; readonly dir: Direction }
   | { readonly kind: 'melee'; readonly targetId: string };
 type PendingAction =
-  | { readonly kind: 'ranged'; readonly intent: RangedIntent; readonly impactAt: number }
+  | { readonly kind: 'ranged'; readonly intent: RangedIntent | CastIntent; readonly start: number; readonly impactAt: number }
   | { readonly kind: 'travel'; readonly action: Travel; readonly impactAt: number }
   | { readonly kind: 'move'; readonly dir: Direction; readonly impactAt: number }
   | { readonly kind: 'melee'; readonly targetId: string; readonly impactAt: number };
-type AttackOutcome = { readonly outcome: 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
+type AttackOutcome = { readonly outcome: 'resolved' | 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
 type MoveRejection = RejectionReason | 'unavailable' | 'busy' | 'blocked' | 'unsupported';
 type PlayerTimer = { readonly id: string; readonly at: number };
 type EnemyTimer = { readonly id: string; readonly regenAt: number | undefined; readonly telegraphAt: number | undefined; readonly queenRegenAt: number | undefined; readonly stunImmunityAt: number | undefined; readonly statusTicks: readonly PlayerTimer[]; readonly cooldownTicks: readonly PlayerTimer[] };
@@ -117,19 +121,29 @@ function rangedChoices(observation: Observation) {
     const target = observation.visibleEnemies.find(enemy => sameCoord(enemy.pos, pos));
     if (!target) continue;
     if (action.type === 'shoot') choices.push({ kind: 'shoot', targetId: target.id });
-    else if (observation.skills.some(sk => sk.id === action.skillId && sk.target === 'ranged_enemy' && !sk.aoe)) {
+    else if (observation.skills.some(sk => sk.id === action.skillId && sk.target !== 'self' && !sk.aoe)) {
       choices.push({ kind: 'skill', skillId: action.skillId, targetId: target.id });
     }
   }
   return choices;
 }
 
-function rangedAction(game: GameState, intent: RangedIntent, content: ContentPack) {
+function rangedAction(game: GameState, intent: RangedIntent | CastIntent, content: ContentPack) {
+  if (intent.kind === 'cast' || intent.kind === 'self') {
+    const skill = content.skills.get(intent.skillId);
+    if (!skill || !game.player.skills.includes(skill.id)) return undefined;
+    if (intent.kind === 'cast') {
+      if (!skill.aoe || skill.target === 'self' || !game.visible[intent.target.y]?.[intent.target.x]) return undefined;
+    } else if (skill.target !== 'self') return undefined;
+    return applyPlayerAction(game, {
+      type: 'use_skill', skillId: skill.id, target: intent.kind === 'cast' ? intent.target : undefined,
+    }, content, 'normal', 'external');
+  }
   const observation = projectObservation(game, content);
   const target = observation.visibleEnemies.find(enemy => enemy.id === intent.targetId);
   if (!target) return undefined;
   if (intent.kind === 'skill' && !observation.skills.some(sk =>
-    sk.id === intent.skillId && sk.target === 'ranged_enemy' && !sk.aoe)) return undefined;
+    sk.id === intent.skillId && sk.target !== 'self' && !sk.aoe)) return undefined;
   return applyPlayerAction(game, intent.kind === 'shoot'
     ? { type: 'shoot', target: target.pos }
     : { type: 'use_skill', skillId: intent.skillId, target: target.pos }, content, 'normal', 'external');
@@ -150,7 +164,8 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     ? { family: style, targetId: pending.targetId, impactAt: pending.impactAt, start: pending.impactAt - meleeTimes[style].windup }
     : pending?.kind === 'ranged'
       ? { family: pending.intent.kind === 'shoot' || weapon === 'bow' ? 'bow' as const : 'spell' as const,
-          targetId: pending.intent.targetId, impactAt: pending.impactAt, start: pending.impactAt - 300 }
+          targetId: 'targetId' in pending.intent ? pending.intent.targetId : undefined,
+          impactAt: pending.impactAt, start: pending.start }
       : undefined;
   return {
     timeMs: state.timeMs,
@@ -162,6 +177,8 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
     decisionPending: Boolean(state.game.pendingBossReward),
     attack,
     eventCount: state.publicEvents.length,
+    pendingCast: pending?.kind === 'ranged' && (pending.intent.kind === 'cast' || pending.intent.kind === 'self')
+      ? pending.intent : undefined,
     pendingRanged: state.pendingAction?.kind === 'ranged' ? state.pendingAction.intent.kind : undefined,
     lastRangedOutcome: state.lastRangedOutcome,
     pendingMelee: state.pendingAction?.kind === 'melee',
@@ -211,7 +228,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
         : null,
       recentEvents: state.publicEvents.slice(-14),
       meleeTargets,
-      skills: observation.skills.filter(sk => sk.target === 'ranged_enemy' && !sk.aoe),
+      skills: observation.skills.map(sk => ({ ...sk, requiresLos: content.skills.get(sk.id)?.requiresLos ?? true })),
       rangedChoices: canAct ? rangedChoices(observation) : [],
       legalActions: canAct
         ? observation.legalActions.filter((entry) => ['move', 'ascend', 'descend', 'pickup', 'use_exit'].includes(entry.kind)).map(({ action, kind }) => ({ action, kind }))
@@ -286,15 +303,17 @@ export function submitClockIntent(
   if (intent.kind === 'melee') return submitExperimentalMelee(state, intent.targetId, content);
   if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
   if (state.queued || state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
-  if (intent.kind === 'shoot' || intent.kind === 'skill') {
+  if (intent.kind === 'shoot' || intent.kind === 'skill' || intent.kind === 'cast' || intent.kind === 'self') {
     const preview = rangedAction(state.game, intent, content);
     if (!preview) return { ok: false, reason: 'no_target' };
     if ('ok' in preview) return { ok: false, reason: preview.ok ? 'unsupported' : preview.reason };
     if (preview.kind !== 'turn') return { ok: false, reason: 'unsupported' };
-    const impactAt = state.timeMs + 300;
+    const shape = intent.kind === 'cast' && content.skills.get(intent.skillId)?.aoe;
+    const large = shape && shape.shape === 'burst' && shape.radius >= 2;
+    const impactAt = state.timeMs + (large ? 600 : 300);
     return { ok: true, state: {
-      ...state, playerReadyAt: impactAt + (intent.kind === 'shoot' ? 500 : 400),
-      pendingAction: { kind: 'ranged', intent, impactAt }, lastRangedOutcome: undefined,
+      ...state, playerReadyAt: impactAt + (large ? 600 : intent.kind === 'shoot' ? 500 : 400),
+      pendingAction: { kind: 'ranged', intent, start: state.timeMs, impactAt }, lastRangedOutcome: undefined,
     } };
   }
   const preview = applyPlayerAction(state.game, { type: intent.kind }, content);
@@ -594,7 +613,10 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
     publicEvents: [...state.publicEvents, ...publicExperimentalEvents(
       state.game, game, game.eventLog.slice(state.game.eventLog.length),
     )],
-    lastRangedOutcome: pending.kind === 'ranged' ? { outcome: 'hit', timeMs: state.timeMs } : state.lastRangedOutcome,
+    lastRangedOutcome: pending.kind === 'ranged' ? {
+      outcome: pending.intent.kind === 'cast' || pending.intent.kind === 'self' ? 'resolved' : 'hit',
+      timeMs: state.timeMs,
+    } : state.lastRangedOutcome,
     lastMeleeOutcome: pending.kind === 'melee' ? { outcome: 'hit', timeMs: state.timeMs } : state.lastMeleeOutcome,
   })));
 }
