@@ -100,7 +100,6 @@ src/ui/App.tsx	non-null-assertion	onKeyDown	choices[nextIdx]!
 src/ui/App.tsx	non-null-assertion	onKeyDown	items[nextIdx]!
 src/ui/App.tsx	non-null-assertion	onKeyDown	list[nextIdx]!
 src/ui/App.tsx	non-null-assertion	onKeyDown	portals[nextIdx]!
-src/ui/App.tsx	unsafe-assertion	activeIndex	activeElement as HTMLElement
 src/ui/App.tsx	unsafe-assertion	targetEl	e.target as HTMLElement | null
 src/ui/ItemPresentation.tsx	unsafe-assertion	metrics	Object.keys(METRIC_LABELS) as EquipmentMetric[]
 src/ui/inputMode.ts	non-null-assertion	cycleExamineCursor	targets[(idx + delta + targets.length) % targets.length]!
