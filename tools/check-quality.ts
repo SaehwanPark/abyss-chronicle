@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { relative, sep } from 'node:path';
 import ts from 'typescript';
+import { checkAgents } from './check-agents';
 
 interface Finding {
   readonly file: string;
@@ -161,6 +162,7 @@ function checkFile(file: string, source: ts.SourceFile, checker: ts.TypeChecker)
 }
 
 function run(): void {
+  checkAgents(process.cwd());
   const cwd = process.cwd();
   const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile);
   if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'));

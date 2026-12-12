@@ -23,7 +23,7 @@ export default defineConfig({
   webServer: {
     command: `npm run preview -- --host 127.0.0.1 --port ${playwrightPort}`,
     url: playwrightBaseUrl,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !process.env.CI && process.env.GULMASIL_FRESH_SERVER !== '1',
     timeout: 30_000,
   },
 });
