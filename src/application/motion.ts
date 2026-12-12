@@ -59,3 +59,26 @@ export function crossCell(game: GameState, to: Coord): GameState {
     ...(lethalCause ? { status: 'defeat', deathCause: lethalCause } : {}),
   };
 }
+
+/** 한 걸음도 직선이 벽 모서리를 스치면 열린 옆 칸을 경유한다. 양쪽이 막히면 거부한다. */
+export function waypoint(game: GameState, start: Coord, end: Coord): Coord | undefined {
+  const { tiles } = getCurrentFloorState(game).map;
+  const open = ({ x, y }: Coord) => Boolean(tiles[y]?.[x] && tiles[y]?.[x] !== 'wall');
+  if (!open(end)) return undefined;
+  const a = { x: start.x, y: end.y };
+  const b = { x: end.x, y: start.y };
+  if (!open(a)) return open(b) ? b : undefined;
+  if (!open(b)) return a;
+  return { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+}
+
+/** 논리 시간 비율만 사용한다. 표시와 충돌·명중에서 동일한 경로를 평가한다. */
+export function follow(game: GameState, from: Coord, to: Coord, fraction: number): Coord {
+  const middle = waypoint(game, cell(from), to);
+  if (!middle || fraction <= 0) return from;
+  if (fraction >= 1) return to;
+  const a = fraction < 0.5 ? from : middle;
+  const b = fraction < 0.5 ? middle : to;
+  const t = fraction * 2 % 1;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}

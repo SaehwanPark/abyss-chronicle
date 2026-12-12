@@ -18,6 +18,8 @@ test('동작 감소 상태의 업화 폭발과 포자 예고 중첩, 실제 페�
   await expect(page.locator('.boss')).toContainText('2단계');
   await expect(page.locator('.warning')).toContainText('독성 포자 폭발 · 최단 1.2초');
   await page.keyboard.press('1');
+  await expect(page.locator('.casting')).toContainText('21칸 · 보이는 적 1명');
+  await page.clock.fastForward(200);
   await expect(page.locator('.casting')).toContainText('21칸 · 보이는 적 2명');
   await page.keyboard.press('Tab');
   await expect(page.locator('.danger.covered')).toHaveCount(6);

@@ -523,7 +523,8 @@ export function connect(canvas: HTMLCanvasElement, publish: (hud: Hud) => void, 
     const events = state.publicEvents.length;
     state = result.state;
     if (changed) refresh();
-    else if (state.position !== view.position && state.position) refresh(false);
+    else if (state.position !== view.position && state.position || state.rules >= 6 &&
+      (state.pendingAction?.kind === 'move' || state.enemies.some(e => e.from))) refresh(false);
     else if (state.timeMs - snapshot.timeMs >= 100) {
       refresh(false);
     }

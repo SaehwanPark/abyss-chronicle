@@ -6,7 +6,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 **Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
-## Start playing v2.5.0
+## Start playing v2.6.0
 
 The start screen defaults to 3D Adventure. Choose a mode, class, scenario and seed on the start screen. The mode stays fixed for the run. The game interface is in Korean.
 
@@ -59,7 +59,7 @@ Gulmasil uses Dungeon Crawl Stone Soup (DCSS) for RPG depth, Barony for first-pe
 
 - Turn-based tactical combat, procedural dungeons, permadeath, and meaningful character builds.
 - Full keyboard and pointing-device control, contextual actions, safe auto-exploration, and readable combat feedback.
-- Discrete grid simulation in Classic and real-time spatial exploration in Adventure; continuous spatial simulation in Adventure is a post-MVP goal.
+- Discrete grid simulation in Classic and continuous movement and directional attacks in Adventure. Automatic routes and terrain interactions still use cells.
 - Data-defined classes, monsters, equipment, abilities, missions, scenarios, and loot, independent of engine logic.
 - CC0 and CC-BY graphical and audio assets, with traceable provenance and a coherent pixel-art style.
 - Local-first single-player play in a browser, with reproducible headless and MCP-assisted playtesting.
