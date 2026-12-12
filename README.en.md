@@ -6,14 +6,14 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 **Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
-## Start playing v2.0.2
+## Start playing v2.0.3
 
-Choose a mode, class, scenario and seed on the start screen. The mode stays fixed for the run. The game interface is in Korean.
+The start screen defaults to 3D Adventure. Choose a mode, class, scenario and seed on the start screen. The mode stays fixed for the run. The game interface is in Korean.
 
 |Mode|Play and available scenarios|
 |---|---|
-|Classic (클래식)|Top-down turn-based play. Choose the 12-floor campaign, either short scenario or any of the three extended campaigns. Move with arrows, open the menu and saves with M, help with ? and grouped records with Shift+H.|
 |Adventure (모험)|First-person real-time play with WebGL 2. All five classes can play the 12-floor campaign and both short scenarios. The three extended campaigns remain exclusive to Classic. [Start a short warrior run](https://saehwanpark.github.io/gulmasil/?mode=adventure).|
+|Classic (클래식)|Top-down turn-based play. Choose the 12-floor campaign, either short scenario or any of the three extended campaigns. Move with arrows, open the menu and saves with M, help with ? and grouped records with Shift+H.|
 
 ### Adventure controls
 

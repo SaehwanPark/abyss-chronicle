@@ -92,20 +92,31 @@ export default function Adventure({ launch }: { launch: Launch }) {
       {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : (view.pendingBossReward || hud.packOpen) && driver.current
         ? <Pack hud={hud} driver={driver.current}/> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><p>{hud.note}</p><a href={retry}>다시 탐험</a>　<a href="?">시작 화면</a></section>
       : hud.aiming && driver.current ? <Casting hud={hud} driver={driver.current}/>
-      : hud.paused ? <section role="dialog" aria-modal="true" aria-label="탐험 정지">
-        <b>G U L M A S I L　 /　 모험</b>
+      : hud.paused ? <section className="pause" role="dialog" aria-modal="true" aria-label="탐험 정지">
+        <b>G U L M A S I L · 3D 모험</b>
         <h1>{biome}</h1>
         <Warning {...hud}/>
         <p>{hud.note}</p>
-        <p>{key('KeyW')}{key('KeyA')}{key('KeyS')}{key('KeyD')} 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>
-          {key('KeyF')} 근접 · {key('KeyT')} 활 · 숫자 기술 · 조준 중 Tab 지도 · {key('KeyE')} 줍기 / 계단 · {key('KeyO')} 자동 탐색·줍기 · {key('KeyR')} 휴식 · {key('KeyP')} 또는 Space 정지</p>
+        <dl className="shortcuts">
+          {[
+            [key('KeyW') + key('KeyA') + key('KeyS') + key('KeyD'), '이동'], ['방향키', '시점 조절'],
+            [key('KeyF'), '근접 공격'], [key('KeyT'), '활 사격'],
+            ['숫자', '기술'], ['Tab', '조준 중 지도'],
+            [key('KeyE'), '줍기 / 계단'], [key('KeyO'), '자동 탐색·줍기'],
+            [key('KeyR'), '휴식'], [key('KeyP') + ' / Space', '정지'],
+          ].map(([code, action]) => <div key={action}><dt>{code}</dt><dd>{action}</dd></div>)}
+        </dl>
+        <p>화면 클릭으로 마우스 잠금 · Esc로 해제</p>
         <p>{view.scenarioName} · {view.currentFloor}/{view.totalFloors}층 · 시드 {view.seed}<br/>{objective(view)}</p>
         {hud.timeMs > 0 && <div>{view.skills.map((skill, index) => skill.aoe &&
           <button key={skill.id} onClick={() => driver.current?.command('Digit' + (index + 1))}>{skill.name} 예약</button>)}</div>}
-        <button onClick={() => driver.current?.command('KeyI')}>{key('KeyI')} 가방·기술</button>
-        <Settings initial={hud.settings} apply={value => driver.current?.configure(value)}/>
-        {!hud.fixture && <button onClick={() => driver.current?.save()}>모험 저장</button>}
-        <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　{(hud.timeMs === 0 || hud.saved) && <a href="?">시작 화면</a>}
+        <div className="pause-actions">
+          <button onClick={() => driver.current?.command('KeyI')}>{key('KeyI')} 가방·기술</button>
+          <Settings initial={hud.settings} apply={value => driver.current?.configure(value)}/>
+          {!hud.fixture && <button onClick={() => driver.current?.save()}>모험 저장</button>}
+          <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>
+          {(hud.timeMs === 0 || hud.saved) && <a href="?">시작 화면</a>}
+        </div>
       </section> : <footer>
         <Warning {...hud}/>
         <p>{view.pendingSkillChoices.length > 0 && key('KeyI') + ' 기술 학습 가능 · '}{hud.note || (view.onStairs ? key('KeyE') + ' 계단 이용' : objective(view))}</p>

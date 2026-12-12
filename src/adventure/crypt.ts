@@ -310,7 +310,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
         const walk = walks.get(enemy.id);
         return walk && now < walk.start + walk.duration;
       });
-      const dynamic = reactions.size || motion || moving || animated || walking;
+      const dynamic = reactions.size > 0 || Boolean(motion) || moving || animated || walking;
       if (dynamic || dirty) {
         update(view, walks, reactions, now, mix, strike, motion?.flinch, mix.level <= 0.35 ? 0 : time);
         rig.particles(strike, motion);

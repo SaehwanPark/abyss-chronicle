@@ -6,6 +6,9 @@ test('모드 선택 전에는 렌더러를 불러오지 않고 모험에 직업�
     if (/\/assets\/(Adventure|App)-.*\.js/.test(request.url())) chunks.push(request.url());
   });
   await page.goto('/');
+  await expect(page.getByRole('radio').first()).toBeChecked();
+  await expect(page.getByRole('button', { name: '모험 시작' })).toBeEnabled();
+  await page.getByText('클래식', { exact: true }).click();
   await page.getByLabel('시나리오').selectOption('golden_abyss');
   await page.getByText('모험', { exact: true }).click();
   await expect(page.getByLabel('시나리오')).toHaveValue('deep_campaign');
@@ -23,6 +26,7 @@ test('모드 선택 전에는 렌더러를 불러오지 않고 모험에 직업�
 test('지원하지 않는 모험 주소에서 설정을 다시 고르고 클래식에 진입한다', async ({ page }) => {
   await page.goto('/?mode=adventure&scenario=seven_citadels');
   await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByText('클래식', { exact: true }).click();
   await page.getByText('독살자', { exact: true }).click();
   await page.getByText('클래식 시작').click();
   await expect(page.getByText(/독살자 Lv/)).toBeVisible();
