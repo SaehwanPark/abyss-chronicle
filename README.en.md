@@ -6,7 +6,7 @@ A browser-native, open-source dungeon-crawling roguelike RPG with traditional ta
 
 **Play in Browser:** Launch directly on [GitHub Pages](https://saehwanpark.github.io/gulmasil/) with zero setup, or download a static web bundle from [Releases](https://github.com/SaehwanPark/gulmasil/releases).
 
-## Start playing v2.3.0
+## Start playing v2.4.0
 
 The start screen defaults to 3D Adventure. Choose a mode, class, scenario and seed on the start screen. The mode stays fixed for the run. The game interface is in Korean.
 
@@ -19,7 +19,7 @@ The start screen defaults to 3D Adventure. Choose a mode, class, scenario and se
 
 - **P or Space** starts, pauses and resumes play. Enemies act independently. Pause to queue one action. Losing focus or pointer lock also pauses the game.
 - Hold WASD to move continuously relative to the camera. Combine directions to move diagonally. Look with arrows or click the view to capture the mouse. With the mouse captured, left-click for a basic attack. Scroll to select a skill and right-click to use it. Right-click again to confirm an aimed skill. Switching skills cancels unconfirmed aim only. F attacks, T shoots and digits use skills. While aiming, Tab opens the tactical map, Enter confirms and Esc cancels.
-- Direct attacks commit to a direction at windup. Position and walls at impact determine hits and misses.
+- In new runs, strafe when the enemy shot warning appears to dodge. Direct attacks commit to a direction at windup. Position and walls at impact determine hits and misses.
 - O explores and picks up items, R rests and Esc stops. Threats or damage interrupt automation. I opens inventory and skills. E interacts with items, stairs, shops and encounters.
 - Pause to save or adjust bindings, field of view, motion and volume. Saving is also available during reward selection. Resume paused or view Adventure records from the start screen. Classic saves and records stay separate.
 

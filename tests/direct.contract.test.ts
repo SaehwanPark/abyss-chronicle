@@ -60,3 +60,22 @@ it('대각선의 몸체 거리와 벽이 무기별 도달 범위를 제한한다
   const blocked = observeExperimentalClock(createExperimentalClock(wall), pack).observation.tiles;
   expect(contacts(blocked, origin, 0, { reach: 6, halfAngle: 0 }, [makeEnemy('far', 5, 1)])).toEqual([]);
 });
+
+it('공개 사격 예고를 정지 저장해도 방향이 유지되고 회피 시각에 따라 명중이 달라진다', () => {
+  const start = createExperimentalClock(createNewRun('crypt-1728', pack, undefined, 'deep_gauntlet', 'ranger'));
+  const ready = replayClock(start, [{ at: 1800, command: 'advance' }], pack);
+  if (!ready.ok) throw new Error(ready.reason);
+  const saved = decodeAdventure(encodeAdventure(ready.state, 0, 0), pack);
+  if (!saved) throw new Error('저장 복원 실패');
+  const view = observeExperimentalClock(saved.state, pack).observation;
+  expect(view.visibleEnemies[0]?.warning).toMatchObject({ impactAt: 2000, danger: true, yaw: Math.PI });
+  for (const [delay, hp] of [[0, 24], [100, 23]] as const) {
+    const result = replayClock(saved.state, [
+      { command: 'resume', at: 1800 }, { command: 'steer', at: 1800 + delay, yaw: Math.PI / 2 },
+      { command: 'advance', at: 2000 },
+    ], pack);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.state.game.player.hp).toBe(hp);
+    expect(observeExperimentalClock(result.state, pack).observation.visibleEnemies[0]?.warning).toBeUndefined();
+  }
+});

@@ -181,3 +181,20 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await expect(page.locator('.wound')).toHaveCount(0);
   });
 }
+
+test('crypt-1728 사격 예고 뒤 횡이동으로 사선을 벗어난다', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.goto('/?mode=adventure&hero=ranger');
+  await page.getByText('탐험 시작').waitFor();
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.keyboard.press('p');
+  for (let i = 0; i < 6; i++) await page.clock.fastForward(300);
+  await expect(page.locator('.warning')).toContainText('사격 0.2초');
+  await page.keyboard.down('d');
+  await page.clock.fastForward(140);
+  await expect(page.locator('.warning')).toContainText('범위 밖');
+  await page.clock.fastForward(60);
+  await page.keyboard.up('d');
+  await expect(page.locator('.warning')).toHaveCount(0);
+  await expect(page.locator('aside')).toContainText('HP 24 / 24');
+});

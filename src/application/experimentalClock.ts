@@ -39,7 +39,9 @@ function meleeStyle(game: GameState, content: ContentPack) {
 }
 const PLAYER_TICK_MS = 600;
 
+type Windup = { readonly yaw: number; readonly ranged: boolean };
 type EnemySchedule = {
+  readonly windup?: Windup | null | undefined;
   readonly id: string;
   readonly phase: 'ready' | 'impact';
   readonly at: number;
@@ -77,7 +79,7 @@ type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
 export interface ExperimentalClockState {
-  readonly rules: 1 | 2 | 3;
+  readonly rules: 1 | 2 | 3 | 4;
   readonly position?: GameState['player']['pos'] | undefined;
   readonly steering?: { readonly yaw: number; readonly at: number } | undefined;
   readonly frozen: readonly FrozenFloor[];
@@ -101,7 +103,7 @@ export interface ExperimentalClockState {
 export function createExperimentalClock(game: GameState): ExperimentalClockState {
   const initial: ExperimentalClockState = {
     game,
-    rules: 3,
+    rules: 4,
     frozen: [],
     publicEvents: publicExperimentalEvents(game, game, game.eventLog),
     timeMs: 0,
@@ -281,8 +283,11 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
       visibleEnemies: observation.visibleEnemies.map(enemy => {
         const { id, name, pos, hp, maxHp, tier, eliteTrait, isBoss, kind } = enemy;
         const definition = content.enemies.get(kind);
+        const schedule = state.enemies.find(entry => entry.id === id);
+        const windup = schedule?.windup;
+        const warning = windup ? { ...windup, impactAt: schedule.at, danger: enemyConnects(state, enemy, windup) } : undefined;
         return {
-          id, name, pos, hp, maxHp, tier, eliteTrait, isBoss,
+          id, name, pos, hp, maxHp, tier, eliteTrait, isBoss, warning,
           role: definition?.role, material: definition?.material ?? 'organic', silhouette: definition?.silhouette,
           phase: enemy.bossPhase ?? 1, regeneration: queenRegeneration(enemy),
           protected: enemy.statuses.some(status => status.statusId === 'shielded'),
@@ -313,7 +318,7 @@ export function observeExperimentalClock(state: ExperimentalClockState, content:
 
 /** 북쪽 0, 시계 방향 라디안. 방향 전환은 다음 이동 기한을 늦추지 않는다. */
 export function steer(state: ExperimentalClockState, yaw: number | null): ExperimentalClockState {
-  if (state.rules !== 3 || state.paused || state.game.status !== 'playing' || state.game.pendingBossReward ||
+  if (state.rules < 3 || state.paused || state.game.status !== 'playing' || state.game.pendingBossReward ||
     state.pendingAction?.kind === 'move' || yaw !== null && !Number.isFinite(yaw)) return state;
   return { ...state, steering: yaw === null ? undefined : { yaw, at: state.steering?.at ?? state.timeMs + motionMs } };
 }
@@ -407,7 +412,7 @@ export function submitClockIntent(
   if (state.paused || state.game.pendingBossReward || state.game.status !== 'playing') return { ok: false, reason: 'unavailable' };
   if (state.queued || state.pendingAction || state.timeMs < state.playerReadyAt) return { ok: false, reason: 'busy' };
   if (intent.kind === 'aim') {
-    if (state.rules !== 3 || !Number.isFinite(intent.yaw) || isActorStunned(state.game.player, content) ||
+    if (state.rules < 3 || !Number.isFinite(intent.yaw) || isActorStunned(state.game.player, content) ||
       !directShape(state, intent, content)) return { ok: false, reason: 'unavailable' };
     const timing = intent.attack === 'melee' ? meleeTimes[meleeStyle(state.game, content)]
       : { windup: 300, total: intent.attack === 'shoot' ? 800 : 700 };
@@ -779,11 +784,41 @@ function applyPlayerImpact(state: ExperimentalClockState, content: ContentPack):
   })));
 }
 
-function applyEnemy(state: ExperimentalClockState, id: string, content: ContentPack): ExperimentalClockState {
+/** null은 직접 공격을 준비하지 않았음을 뜻한다. 규칙 1~3의 일정에는 이 필드가 없다. */
+function prepareEnemy(state: ExperimentalClockState, id: string, content: ContentPack): Windup | null | undefined {
+  if (state.rules < 4) return undefined;
+  const floor = getCurrentFloorState(state.game);
+  const enemy = floor.enemies.find(e => e.id === id);
+  if (!enemy || enemy.pendingTelegraph || isActorStunned(enemy, content)) return null;
+  const definition = content.enemies.get(enemy.kind);
+  const player = state.position ?? state.game.player.pos;
+  const dx = player.x - enemy.pos.x, dy = player.y - enemy.pos.y;
+  const distance = Math.hypot(dx, dy);
+  const ranged = distance > arcs.sword.reach + bodyRadius;
+  if (distance > enemy.fovRadius + bodyRadius || ranged && !enemy.rangedRange) return null;
+  if (definition?.telegraphDamage && !enemy.cooldowns.telegraph && distance <= Math.max(enemy.rangedRange ?? 0, 4)) return null;
+  if (definition?.summonEnemyId && (enemy.summonCount ?? 0) < 2 && !enemy.cooldowns.summon &&
+    (definition.role === 'summoner' || (enemy.bossPhase ?? 1) >= 2)) return null;
+  const aim = { yaw: Math.atan2(dx, -dy), ranged };
+  return enemyConnects(state, enemy, aim) ? aim : null;
+}
+
+function enemyConnects(state: ExperimentalClockState, enemy: GameState['player'], aim: Windup) {
+  const floor = getCurrentFloorState(state.game);
+  const shape = aim.ranged ? { reach: enemy.rangedRange ?? 0, halfAngle: 0 } : arcs.sword;
+  const target = { id: state.game.player.id, pos: state.position ?? state.game.player.pos };
+  return contacts(floor.map.tiles, enemy.pos, aim.yaw, shape, [target]).length !== 0;
+}
+
+function applyEnemy(state: ExperimentalClockState, id: string, content: ContentPack, windup?: Windup | null): ExperimentalClockState {
   const phase = createEnemyTurnState(state.game);
   const index = phase.enemies.findIndex((enemy) => enemy.id === id);
   if (index < 0) return state;
-  const result = runSingleEnemyTurn(state.game, phase, index, content, 'normal', 'external');
+  const actor = phase.enemies[index];
+  if (!actor) return state;
+  const direct = windup === undefined ? undefined : windup === null ? 'approach'
+    : !enemyConnects(state, actor, windup) ? 'miss' : windup.ranged ? 'shoot' : 'melee';
+  const result = runSingleEnemyTurn(state.game, phase, index, content, 'normal', 'external', direct);
   const settled = settleEnemyConsequences(state.game, result.state);
   const game = {
     ...settled.state,
@@ -791,7 +826,7 @@ function applyEnemy(state: ExperimentalClockState, id: string, content: ContentP
   };
   const interrupted = game.status !== 'playing' || isActorStunned(game.player, content);
   // 직접 공격 뒤에만 반격할 시간을 준다. 추격과 예고·상태 틱은 기존 일정을 지킨다.
-  const recovery = state.rules >= 2 && result.events.some(e => e.type === 'attacked' && e.attackerId === id)
+  const recovery = state.rules >= 2 && (direct === 'miss' || result.events.some(e => e.type === 'attacked' && e.attackerId === id))
     ? content.scenarios.get(game.scenarioId)?.adventureAttackRecoveryMs : undefined;
   return syncEnemySchedules(syncEnemyTimers(state, syncPlayerTimers(state, {
     ...state,
@@ -836,7 +871,7 @@ function applyTelegraphTick(state: ExperimentalClockState, id: string, content: 
       ? { ...timer, telegraphAt: pending ? state.timeMs + PLAYER_TICK_MS : undefined }
       : timer),
     enemies: pending ? after.enemies : after.enemies.map((schedule) => schedule.id === id
-      ? { ...schedule, phase: 'ready', at: state.timeMs + ENEMY_RECOVERY_MS }
+      ? { id: schedule.id, phase: 'ready', at: state.timeMs + ENEMY_RECOVERY_MS }
       : schedule),
   };
 }
@@ -902,11 +937,11 @@ export function advanceExperimentalClock(
       const schedule = state.enemies.find((entry) => entry.id === next.id);
       if (!schedule) continue;
       const replacement: EnemySchedule = schedule.phase === 'ready'
-        ? { ...schedule, phase: 'impact', at: state.timeMs + ENEMY_WINDUP_MS }
-        : { ...schedule, phase: 'ready', at: state.timeMs + ENEMY_RECOVERY_MS };
+        ? { ...schedule, phase: 'impact', at: state.timeMs + ENEMY_WINDUP_MS, windup: prepareEnemy(state, next.id, content) }
+        : { id: schedule.id, phase: 'ready', at: state.timeMs + ENEMY_RECOVERY_MS };
       state = { ...state, enemies: state.enemies.map((entry) => entry.id === next.id ? replacement : entry) };
       const actor = getCurrentFloorState(state.game).enemies.find((enemy) => enemy.id === next.id);
-      if (schedule.phase === 'impact' && !actor?.pendingTelegraph) state = applyEnemy(state, next.id, content);
+      if (schedule.phase === 'impact' && !actor?.pendingTelegraph) state = applyEnemy(state, next.id, content, schedule.windup);
     }
     if (state.queued && (state.game.status !== 'playing' || state.game.pendingBossReward ||
       isActorStunned(state.game.player, content) || state.game.currentFloor !== state.queued.floor ||
