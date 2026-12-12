@@ -4,10 +4,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
+import { getNodeContentPack } from '../src/content/nodePack.ts';
+import { simulateAdventure } from '../tools/clockPolicy.ts';
 import { createGulmasilMcpServer } from '../tools/mcp-server.ts';
 
-it('모험 MCP는 진행 중인 이동을 정지 복원하고 CLI와 같은 시각에 같은 결과를 낸다', async () => {
-  const seed = 'v2-clock-cli';
+type Call = (name: string, args: Record<string, unknown>) => Promise<unknown>;
+const session = z.object({ sessionId: z.string(), observation: z.unknown() });
+
+async function withClock(test: (call: Call) => Promise<void>) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createGulmasilMcpServer();
   const client = new Client({ name: 'classic-adapter-contract', version: '1.0.0' });
@@ -21,7 +25,16 @@ it('모험 MCP는 진행 중인 이동을 정지 복원하고 CLI와 같은 시�
     return JSON.parse(text);
   };
   try {
-    const session = z.object({ sessionId: z.string(), observation: z.unknown() });
+    await test(call);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+}
+
+it('모험 MCP는 진행 중인 이동을 정지 복원하고 CLI와 같은 시각에 같은 결과를 낸다', () =>
+  withClock(async call => {
+    const seed = 'v2-clock-cli';
     const { sessionId } = session.parse(await call('new_run', { mode: 'adventure', seed, scenarioId: 'crypt_relic' }));
     const inputs = [{ at: 0, command: 'submit', intent: { kind: 'move', dir: 'e' } }];
     const pending = await call('advance_time', { sessionId, inputs, targetMs: 50 });
@@ -63,8 +76,30 @@ it('모험 MCP는 진행 중인 이동을 정지 복원하고 CLI와 같은 시�
     const cliVictory = execFileSync(process.execPath, ['--import', 'tsx', 'tools/virtual-clock.ts',
       '--seed', 'travel-1', '--scenario', 'deep_gauntlet', '--trace', trace, '--advance', '26000'], { encoding: 'utf8' });
     expect(victory).toEqual(JSON.parse(cliVictory));
-  } finally {
-    await client.close();
-    await server.close();
-  }
-});
+  }));
+
+it('공개 위치로 조준한 정책 입력을 MCP에서 정지 복원해도 CLI 일괄 완주와 일치한다', () =>
+  withClock(async call => {
+    const seed = 'audit-0';
+    const scenario = 'deep_gauntlet';
+    const { inputs, metrics } = simulateAdventure({
+      seed, scenario, hero: 'warrior', policy: 'aggressive', delay: 0, rules: 6,
+    }, getNodeContentPack(), 650);
+    expect(metrics.status).toBe('victory');
+    expect(inputs.some(input => input.command === 'steer')).toBe(true);
+    expect(inputs.some(input => 'intent' in input && 'targetId' in input.intent)).toBe(false);
+    const first = inputs.findIndex(input => input.command === 'submit' && input.intent.kind === 'aim');
+    const aim = inputs[first];
+    if (!aim) throw new Error('방향 공격 입력 없음');
+    const run = session.parse(await call('new_run', { mode: 'adventure', seed, scenarioId: scenario }));
+    await call('advance_time', { sessionId: run.sessionId, targetMs: aim.at, inputs: inputs.slice(0, first + 1) });
+    const save = await call('export_replay', { sessionId: run.sessionId });
+    const restored = session.parse(await call('restore_replay', { save: JSON.stringify(save) }));
+    expect(restored.observation).toMatchObject({ paused: true, timeMs: aim.at });
+    const victory = await call('advance_time', { sessionId: restored.sessionId, targetMs: metrics.ms,
+      inputs: [{ at: aim.at, command: 'resume' }, ...inputs.slice(first + 1)] });
+    expect(victory).toMatchObject({ observation: { status: 'victory', currentFloor: 2 } });
+    const cli = execFileSync(process.execPath, ['--import', 'tsx', 'tools/virtual-clock.ts',
+      '--seed', seed, '--scenario', scenario, '--trace', JSON.stringify(inputs), '--advance', String(metrics.ms)], { encoding: 'utf8' });
+    expect(victory).toEqual(JSON.parse(cli));
+  }));

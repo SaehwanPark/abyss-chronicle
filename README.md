@@ -25,7 +25,7 @@
 
 공격 중에는 보이는 대상의 HP와 준비·회복 진행률이 함께 표시됩니다. 보이는 적에게 맞으면 피격 당시의 방향을 화살표로 표시합니다. [화면·음향 비교 기록](docs/audit/adventure-presence.md)
 
-[모험 설계](docs/v2/README.md) · [출시 검증과 한계](docs/audit/v2-release.md) · [실제 화면과 성능](docs/audit/v2-gui.md) · [시드별 정책 비교](docs/audit/v2-clock.md)
+[모험 설계](docs/v2/README.md) · [출시 검증과 한계](docs/audit/v2-release.md) · [실제 화면과 성능](docs/audit/v2-gui.md) · [시드별 정책 비교](docs/audit/v2-clock.md) · [연속 공간 검증](docs/audit/adventure-space.md)
 
 정적 번들은 압축을 풀고 index.html이 있는 폴더에서 `python3 -m http.server 8000 --bind 127.0.0.1`을 실행한 뒤 [로컬 주소](http://127.0.0.1:8000/)를 여세요. 브라우저 저장은 사이트 주소별로 분리됩니다.
 
@@ -42,7 +42,7 @@ npm run build      # 프로덕션 정적 빌드 (dist/)
 npm run test:e2e   # Playwright 브라우저 스모크 테스트 실행
 npm run cli -- --seed abyss-0 --commands "e,e,wait"
 npm run experiment:clock -- --seed v2-clock-cli --move e --advance 1200  # 모험 이동·독립 적 시계
-npm run experiment:clock -- --seed v2-melee-13 --before 5000 --target f1-goblin-4 --advance 5200  # 모험 근접 공격
+npm run experiment:clock -- --scenario deep_gauntlet --class pyromancer --seed crypt-1728 --advance 380 --trace '[{"at":0,"command":"steer","yaw":1.5707963267948966},{"at":80,"command":"steer","yaw":null},{"at":80,"command":"submit","intent":{"kind":"aim","attack":"skill","skillId":"firebolt","yaw":0}}]'
 npm run experiment:clock -- --seed v2-clock-cli --advance 400 --trace '[{"at":0,"command":"submit","intent":{"kind":"move","dir":"e"}},{"at":160,"command":"queue","intent":{"kind":"move","dir":"w"}}]'
 npm run experiment:clock -- --scenario crypt_relic --class warrior --seed v2-clock-cli --advance 1200
 npm run experiment:clock -- --scenario deep_gauntlet --seed travel-1 --advance 26000 --trace "$(cat tests/fixtures/clock-travel.json)"

@@ -11,7 +11,7 @@ v2.0.0의 지원 범위는 [출시 판정](../audit/v2-release.md)과 [화면·�
 
 MVP 구현 이력과 의존 관계: [총괄 #139](https://github.com/SaehwanPark/gulmasil/issues/139). 클래식 엔진 분리와 회귀 근거는 [#140](https://github.com/SaehwanPark/gulmasil/issues/140) 및 [감사 기록](../audit/v2-classic-boundary.md)을 참조한다. 독립 시계 [#141](https://github.com/SaehwanPark/gulmasil/issues/141)에 [브라우저 탐험 실험](EXPERIENCE.md#crypt)을 연결했다.
 
-[후속 개선 방향](POST_MVP_DIRECTION.md)의 작업 순서는 공간 [#189](https://github.com/SaehwanPark/gulmasil/issues/189) → 직접 공격 [#190](https://github.com/SaehwanPark/gulmasil/issues/190) 및 적 행동 [#191](https://github.com/SaehwanPark/gulmasil/issues/191) → 광역·환경 [#193](https://github.com/SaehwanPark/gulmasil/issues/193) → 통합 검증 [#194](https://github.com/SaehwanPark/gulmasil/issues/194)다. 조작·HUD [#192](https://github.com/SaehwanPark/gulmasil/issues/192)는 병행하고 각 단계에서 검증한다.
+[후속 개선 방향](POST_MVP_DIRECTION.md)의 작업 순서는 공간 [#189](https://github.com/SaehwanPark/gulmasil/issues/189) → 직접 공격 [#190](https://github.com/SaehwanPark/gulmasil/issues/190) 및 적 행동 [#191](https://github.com/SaehwanPark/gulmasil/issues/191) → 광역·환경 [#193](https://github.com/SaehwanPark/gulmasil/issues/193) → 통합 검증 [#194](https://github.com/SaehwanPark/gulmasil/issues/194)다. 조작·HUD [#192](https://github.com/SaehwanPark/gulmasil/issues/192)는 병행했다. [v2.6.0 통합 검증과 한계](../audit/adventure-space.md)에 단계별 증거와 재현 방법을 정리했다.
 
 ## 제품 의도
 
