@@ -150,7 +150,7 @@ async function loadSavedUiRun(page: Page, savedRun: string): Promise<void> {
   await page.addInitScript((save) => {
     window.localStorage.setItem('gulmasil:save:v1', save);
   }, savedRun);
-  await page.goto('/');
+  await page.goto('/?mode=classic');
   const viewport = page.locator('.dungeon-viewport-frame');
   await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
     timeout: 15_000,
@@ -316,6 +316,7 @@ test.describe('L1 장착 프리뷰와 아이템 인터페이스', () => {
     await page.keyboard.press('Escape');
 
     await page.reload();
+    await expect(page.locator('.dungeon-viewport-frame')).toHaveAttribute('data-renderer-status', 'ready');
     await page.keyboard.press('KeyM');
     await page.getByRole('button', { name: '저장 불러오기' }).click();
     await expect(page.locator('.status-banner')).toContainText('저장된 게임을 불러왔습니다');

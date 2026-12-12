@@ -48,7 +48,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
 
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
@@ -95,7 +95,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -138,7 +138,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -181,7 +181,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       if (message.type() === 'error') errors.push(message.text());
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -242,7 +242,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       if (message.type() === 'error') errors.push(message.text());
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -282,7 +282,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     });
 
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -330,7 +330,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -392,7 +392,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -419,7 +419,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -508,7 +508,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -571,7 +571,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -635,7 +635,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -670,7 +670,7 @@ test.describe('Browser first-frame & renderer lifecycle (#10)', () => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,

@@ -19,7 +19,7 @@ test.describe('UI/UX 통합 게이트 (#27)', () => {
       { width: 3840, height: 2160 },
     ];
 
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewportFrame = page.locator('.dungeon-viewport-frame');
     await expect(viewportFrame).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,
@@ -51,7 +51,7 @@ test.describe('UI/UX 통합 게이트 (#27)', () => {
     });
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/?mode=classic');
     const viewport = page.locator('.dungeon-viewport-frame');
     await expect(viewport).toHaveAttribute('data-renderer-status', 'ready', {
       timeout: 15_000,

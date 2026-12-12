@@ -1,6 +1,7 @@
-version: 1
+version: 2
 scenarios:
   - id: crypt_relic
+    adventure: true
     name: "심연의 납골당: 고대 유물 회수"
     description: "지하 3층 깊은 곳에 봉인된 심연의 성배를 회수하고 탈출 계단으로 생환하십시오."
     totalFloors: 3
@@ -12,6 +13,7 @@ scenarios:
       - blood_shrine
       - cursed_cache
   - id: deep_gauntlet
+    adventure: true
     name: "심연의 시련: 속공 돌파"
     description: "2층의 험난한 통로를 뚫고 심연의 인장을 회수해 탈출하는 단기 시나리오입니다."
     totalFloors: 2
@@ -21,6 +23,7 @@ scenarios:
       - blood_shrine
       - captive_alchemist
   - id: deep_campaign
+    adventure: true
     name: "심층 캠페인: 삼구역 심연 돌파"
     description: "잊힌 납골당(1~4층), 포자 동굴(5~8층), 흑요석 성소(9~12층)의 세 구역 보스를 돌파하고 탈출하는 12층 캠페인입니다."
     totalFloors: 12

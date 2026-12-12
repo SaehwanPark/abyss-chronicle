@@ -1,3 +1,4 @@
+import type { Launch } from '../application/launch.ts';
 import { useEffect, useRef, useState } from 'react';
 import { connect, type Hud } from './controller.ts';
 import { Casting } from './Casting.tsx';
@@ -26,7 +27,7 @@ const controls = [
   ['KeyE', 'E 조사'], ['KeyF', 'F 근접'], ['KeyP', 'P 정지'],
 ];
 
-export default function Adventure() {
+export default function Adventure({ launch }: { launch: Launch }) {
   const lab = new URLSearchParams(location.search).get('lab') === '1';
   const canvas = useRef<HTMLCanvasElement>(null);
   const driver = useRef<ReturnType<typeof connect> | null>(null);
@@ -35,16 +36,16 @@ export default function Adventure() {
   useEffect(() => {
     if (!canvas.current) return;
     if (!canvas.current.getContext('webgl2')) { setError(true); return; }
-    const session = connect(canvas.current, setHud);
+    const session = connect(canvas.current, setHud, launch);
     driver.current = session;
     return () => { session.dispose(); driver.current = null; };
-  }, []);
+  }, [launch]);
   const view = hud?.view;
   const player = view?.player;
   const biome = view && {crypt: '납골당', fungal_cavern: '포자 동굴', obsidian_sanctum: '흑요석 성소'}[view.biome];
   return <main className="crypt">
     <canvas ref={canvas} tabIndex={0} aria-label="납골당 시점"/>
-    {error && <section>WebGL 2를 사용할 수 없습니다. <a href="?">클래식으로</a></section>}
+    {error && <section>WebGL 2를 사용할 수 없습니다. <a href="?">시작 화면</a></section>}
     {hud && view && player && <>
       <aside>
         <b>{view.className}</b>　HP {player.hp} / {player.maxHp}
@@ -62,19 +63,19 @@ export default function Adventure() {
       <strong aria-hidden="true">＋</strong>
       {lab && driver.current ? <Lab hud={hud} driver={driver.current}/> : view.pendingBossReward ? <section><h2>보상 선택</h2>
         {view.pendingBossReward.choices.map(item => <button key={item.index} onClick={() => driver.current?.command(item.index)}>{item.name}</button>)}
-      </section> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><a href={location.search}>다시 탐험</a></section>
+      </section> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><a href={location.search}>다시 탐험</a>　<a href="?">시작 화면</a></section>
       : hud.aiming && driver.current ? <Casting hud={hud} driver={driver.current}/>
       : hud.paused ? <section>
         <b>G U L M A S I L　 /　 모험 실험판</b>
         <h1>{biome}</h1>
         <p>{hud.note}</p>
         <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · T 활 · 숫자 기술 · 조준 중 Tab 지도 · E 줍기 / 계단 · P 또는 Space 정지</p>
-        {hud.timeMs === 0 && <p><a href="?mode=adventure">전사</a> · <a href="?mode=adventure&hero=ranger">사냥꾼</a> · <a href="?mode=adventure&hero=pyromancer">화염술사</a></p>}
+        <p>{view.scenarioName} · {view.totalFloors}층 · 시드 {launch.seed}</p>
         {hud.timeMs > 0 && <div>{view.skills.map((skill, index) => skill.aoe &&
           <button key={skill.id} onClick={() => driver.current?.command('Digit' + (index + 1))}>{skill.name} 예약</button>)}</div>}
-        <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　<a href="?">클래식으로</a>
+        <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　{hud.timeMs === 0 && <a href="?">시작 화면</a>}
       </section> : <footer>
-        <p>{hud.note || (view.onStairs ? 'E 계단 이용' : view.relicCollected ? '출구 찾기' : '유물 찾기')}</p>
+        <p>{hud.note || (view.onStairs ? 'E 계단 이용' : view.relicCollected || !view.relicRequired ? '출구 찾기' : view.relicName + ' 찾기')}</p>
         {view.shootRange > 0 && <button onClick={() => driver.current?.command('KeyT')}>T 사격</button>}
         {view.skills.map((skill, index) => <button key={skill.id} disabled={!skill.usableNow}
           onClick={() => driver.current?.command('Digit' + (index + 1))}>

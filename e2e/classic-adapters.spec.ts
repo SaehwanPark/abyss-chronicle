@@ -15,7 +15,7 @@ async function saveRun(page: Page): Promise<GameState> {
 }
 
 test('브라우저 명령과 공통 세션은 거부와 대기 뒤 같은 상태를 저장한다', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?mode=classic');
   const viewport = page.locator('.dungeon-viewport-frame');
   await expect(viewport).toHaveAttribute('data-renderer-status', 'ready');
   const initial = await saveRun(page);
