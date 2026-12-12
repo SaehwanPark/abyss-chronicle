@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.14.0';
+export const ENGINE_VERSION = '1.15.0';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -1714,7 +1714,8 @@ function isNearProtectedCoord(pos: Coord, target: Coord | undefined, minDist = 4
   return Boolean(target && chebyshevDistance(pos, target) < minDist);
 }
 
-function maybeRespawnMinions(
+/** 활성 층의 한 단위를 진행하고 조건에 맞으면 유한 배회의 적을 생성한다. */
+export function maybeRespawnMinions(
   floor: FloorState,
   player: Actor,
   visible: readonly (readonly boolean[])[],
