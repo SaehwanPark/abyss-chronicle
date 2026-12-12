@@ -66,13 +66,13 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.8.7';
+export const ENGINE_VERSION = '1.8.8';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
 const ELITE_RARE_DROP_CHANCE = 0.35;
 
-interface PendingMajorRewardState {
+export interface PendingMajorRewardState {
   readonly current: PendingBossReward | undefined;
   readonly queued: readonly QueuedMajorReward[];
 }
@@ -1165,7 +1165,520 @@ export function createNewRun(
   };
 }
 
-/** 현재 층의 적 턴을 ID 순으로 결정적 실행합니다. */
+/** 적별 전이 사이에 이어지는 권위 상태. 죽은 적은 턴 종료까지 배열에 남는다. */
+export interface EnemyTurnState {
+  readonly player: Actor;
+  readonly enemies: readonly Actor[];
+  readonly groundItems: readonly GroundItem[];
+  readonly rng: RngState;
+  readonly status: GameState['status'];
+  readonly defeatedBossIds: readonly string[];
+  readonly pendingRewards: PendingMajorRewardState;
+  readonly rewardHistory: MajorRewardHistory;
+  readonly deathCause?: DeathCause | undefined;
+}
+
+/**
+ * 현재 층과 지정된 적 인덱스로 한 적만 처리한다. `state`는 층 지도·런 설정·현재 턴의
+ * 기준이며, 연속 전이는 반환된 `state`를 `current`로 넘긴다. 입력 배열은 수정하지 않고
+ * 새 사건만 반환한다. 리스폰·보상 승격과 죽은 적 제거는 호출자의 후처리 책임이다.
+ */
+export function runSingleEnemyTurn(
+  state: GameState,
+  current: EnemyTurnState,
+  i: number,
+  content: ContentPack,
+  repeatWeighting: MajorRewardRepeatWeighting,
+): { readonly state: EnemyTurnState; readonly events: readonly GameEvent[] } {
+  const floor = getCurrentFloorState(state);
+  let player = current.player;
+  const enemies = [...current.enemies];
+  const groundItems = [...current.groundItems];
+  let rng = current.rng;
+  let status = current.status;
+  let defeatedBossIds = current.defeatedBossIds;
+  let pendingRewards = current.pendingRewards;
+  let rewardHistory = current.rewardHistory;
+  let deathCause = current.deathCause;
+  const turnEvents: GameEvent[] = [];
+  const finish = () => ({
+    state: { player, enemies, groundItems, rng, status, defeatedBossIds, pendingRewards, rewardHistory, deathCause },
+    events: turnEvents,
+  });
+  let enemy = enemies[i];
+  if (!enemy || enemy.hp <= 0 || status !== 'playing') return finish();
+
+  const tick = tickEnemyTurn(enemy, content);
+  enemy = tick.actor;
+  turnEvents.push(...tick.events);
+  enemies[i] = enemy;
+  if (enemy.hp <= 0) {
+    turnEvents.push({
+      type: 'actor_died',
+      actorId: enemy.id,
+      actorName: enemy.name,
+      byActorId: 'status',
+    });
+    defeatedBossIds = appendDefeatedBoss(defeatedBossIds, enemy);
+    const dropRes = handleEnemyDefeated(
+      enemy,
+      player,
+      state.classId,
+      Boolean(state.reforgeEnabled),
+      content,
+      groundItems,
+      getEquipmentStage(floor),
+      rng,
+      pendingRewards,
+      rewardHistory,
+      repeatWeighting,
+      turnEvents,
+    );
+    rng = dropRes.rng;
+    pendingRewards = dropRes.pendingRewards;
+    rewardHistory = dropRes.rewardHistory;
+    player = applyEquipmentOnKill(player);
+    player = awardGold(player, enemy, turnEvents);
+    player = awardXp(player, enemy.xpValue ?? 10, turnEvents, content, state.classId);
+    return finish();
+  }
+
+  if (isActorStunned(enemy, content)) {
+    if (isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {
+      // 보스 연속 기절 방지: 기절 면역 쿨다운 중에는 기절을 털어내고 행동
+      enemy = {
+        ...enemy,
+        statuses: enemy.statuses.filter((s) => s.statusId !== 'stunned'),
+        stunCooldown: Math.max(0, (enemy.stunCooldown ?? 0) - 1),
+      };
+      enemies[i] = enemy;
+    } else {
+      if (isBossActor(enemy)) {
+        enemy = { ...enemy, stunCooldown: 2 };
+        enemies[i] = enemy;
+      }
+      turnEvents.push({
+        type: 'actor_stunned',
+        actorId: enemy.id,
+        actorName: enemy.name,
+      });
+      return finish();
+    }
+  } else if (isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {
+    enemy = { ...enemy, stunCooldown: Math.max(0, (enemy.stunCooldown ?? 0) - 1) };
+    enemies[i] = enemy;
+  }
+
+  const enemyDef = content.enemies.get(enemy.kind);
+
+  // 보스 페이즈 전환 (HP 50% 이하) 및 구역 보스 고유 변화
+  if (
+    isBossActor(enemy) &&
+    (enemy.bossPhase ?? 1) < 2 &&
+    enemy.hp <= Math.floor(enemy.maxHp / 2)
+  ) {
+    let phaseDefense = enemy.defense;
+    let phaseAttack = enemy.attack;
+    if (enemy.kind === 'crypt_guardian') {
+      // 납골당 파수꾼: 갑옷 파괴 (방어 -2, 공격 +2)
+      phaseDefense = Math.max(0, enemy.defense - 2);
+      phaseAttack = enemy.attack + 2;
+    }
+    enemy = {
+      ...enemy,
+      bossPhase: 2,
+      defense: phaseDefense,
+      attack: phaseAttack,
+    };
+    if (enemy.kind === 'abyss_overlord' || enemy.kind === 'abyss_warden') {
+      enemy = applyStatusToActor(enemy, 'shielded', 3, turnEvents, {
+        kind: 'actor',
+        actorId: enemy.id,
+        actorName: enemy.name,
+      });
+    }
+    enemies[i] = enemy;
+    turnEvents.push({
+      type: 'boss_phase_changed',
+      bossId: enemy.id,
+      bossName: enemy.name,
+      phase: 2,
+    });
+  }
+
+  // 균사의 여왕 Phase 2 제한적 재생 (화상/중독 상태가 아닐 때 턴당 +2 HP)
+  if (
+    enemy.kind === 'fungal_queen' &&
+    (enemy.bossPhase ?? 1) >= 2 &&
+    enemy.hp > 0 &&
+    enemy.hp < enemy.maxHp &&
+    !enemy.statuses.some((s) => s.statusId === 'burning' || s.statusId === 'poisoned')
+  ) {
+    enemy = { ...enemy, hp: Math.min(enemy.maxHp, enemy.hp + 2) };
+    enemies[i] = enemy;
+  }
+
+  // 예고 공격 실행 판정 (기절하지 않은 상태에서 턴 시작 시 발동)
+  if (enemy.pendingTelegraph) {
+    const tel = enemy.pendingTelegraph;
+    if (tel.turnsRemaining <= 1) {
+      const hitPlayer =
+        chebyshevDistance(player.pos, tel.targetPos) <= tel.radius;
+      const dmg = hitPlayer
+        ? Math.max(1, tel.damage - effectiveDefense(player, content))
+        : 0;
+      enemies[i] = {
+        ...enemy,
+        pendingTelegraph: undefined,
+        cooldowns: {
+          ...enemy.cooldowns,
+          telegraph: enemyDef?.telegraphCooldown ?? 3,
+        },
+      };
+      turnEvents.push({
+        type: 'telegraph_executed',
+        actorId: enemy.id,
+        actorName: enemy.name,
+        targetPos: tel.targetPos,
+        damage: dmg,
+      });
+      if (hitPlayer) {
+        const nextHp = Math.max(0, player.hp - dmg);
+        player = { ...player, hp: nextHp };
+        turnEvents.push({
+          type: 'attacked',
+          attackerId: enemy.id,
+          attackerName: enemy.name,
+          targetId: player.id,
+          targetName: player.name,
+          damage: dmg,
+          targetHpAfter: nextHp,
+          isRanged: true,
+        });
+        if (nextHp <= 0) {
+          turnEvents.push({
+            type: 'actor_died',
+            actorId: player.id,
+            actorName: player.name,
+            byActorId: enemy.id,
+          });
+          turnEvents.push({ type: 'defeat_slain', turn: state.turn });
+          status = 'defeat';
+          deathCause = {
+            kind: 'direct_attack',
+            attackerId: enemy.id,
+            attackerName: enemy.name,
+            isRanged: true,
+            damage: dmg,
+          };
+        }
+      }
+      return finish();
+    }
+    enemies[i] = {
+      ...enemy,
+      pendingTelegraph: { ...tel, turnsRemaining: tel.turnsRemaining - 1 },
+    };
+    return finish();
+  }
+
+  const dist = chebyshevDistance(enemy.pos, player.pos);
+  const seesPlayer =
+    dist <= enemy.fovRadius &&
+    hasLineOfSight(floor.map, enemy.pos, player.pos);
+
+  let targetPos: Coord | undefined = enemy.lastSeenPlayerPos;
+  if (seesPlayer) {
+    targetPos = player.pos;
+    enemy = { ...enemy, lastSeenPlayerPos: player.pos };
+    enemies[i] = enemy;
+  } else if (!targetPos) {
+    return finish();
+  }
+
+  // 예고 공격 개시 (charger / area_control)
+  if (
+    seesPlayer &&
+    (enemyDef?.role === 'area_control' || enemyDef?.role === 'charger') &&
+    enemyDef.telegraphDamage &&
+    (enemy.cooldowns['telegraph'] ?? 0) === 0 &&
+    dist <= Math.max(enemy.rangedRange ?? 0, 4)
+  ) {
+    const label =
+      enemy.kind === 'crypt_guardian'
+        ? '파수꾼의 지면 강타'
+        : enemy.kind === 'fungal_queen'
+          ? '독성 포자 폭발'
+          : enemyDef.role === 'charger'
+            ? '돌진 강타'
+            : '심연의 화염 폭발';
+    const baseRadius = enemyDef.telegraphRadius ?? 0;
+    const radius =
+      isBossActor(enemy) &&
+      (enemy.bossPhase ?? 1) >= 2 &&
+      (enemy.kind === 'fungal_queen' || enemy.kind === 'abyss_overlord')
+        ? Math.min(2, baseRadius + 1)
+        : baseRadius;
+    // 반경 2 이상(5×5)이면 1턴 이동으로 벗어나기 어려우므로 2턴 예고창 제공
+    const turnsRemaining = radius >= 2 ? 2 : 1;
+    enemies[i] = {
+      ...enemy,
+      pendingTelegraph: {
+        targetPos: player.pos,
+        radius,
+        damage: enemyDef.telegraphDamage,
+        label,
+        turnsRemaining,
+      },
+    };
+    turnEvents.push({
+      type: 'telegraph_started',
+      actorId: enemy.id,
+      actorName: enemy.name,
+      targetPos: player.pos,
+      radius,
+      label,
+    });
+    return finish();
+  }
+
+  // 소환 역할 (최대 2회 제한, 소환수는 XP/드롭 없음)
+  if (
+    seesPlayer &&
+    (enemyDef?.role === 'summoner' ||
+      (isBossActor(enemy) && (enemy.bossPhase ?? 1) >= 2)) &&
+    enemyDef?.summonEnemyId &&
+    (enemy.summonCount ?? 0) < 2 &&
+    (enemy.cooldowns['summon'] ?? 0) === 0
+  ) {
+    const summonDef = content.enemies.get(enemyDef.summonEnemyId);
+    if (summonDef) {
+      const occupied = new Set([
+        `${player.pos.x},${player.pos.y}`,
+        ...enemies.filter((e) => e.hp > 0).map((e) => `${e.pos.x},${e.pos.y}`),
+      ]);
+      let summonPos: Coord | null = null;
+      for (const dir of ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'] as const) {
+        const cand = offsetCoord(enemy.pos, dir);
+        const tile = floor.map.tiles[cand.y]?.[cand.x];
+        if (
+          inBounds(floor.map, cand) &&
+          tile &&
+          tile !== 'wall' &&
+          !occupied.has(`${cand.x},${cand.y}`)
+        ) {
+          summonPos = cand;
+          break;
+        }
+      }
+      if (summonPos) {
+        const count = (enemy.summonCount ?? 0) + 1;
+        enemies[i] = {
+          ...enemy,
+          summonCount: count,
+          cooldowns: { ...enemy.cooldowns, summon: 4 },
+        };
+        enemies.push({
+          id: `${enemy.id}-summon-${state.turn}-${count}`,
+          kind: summonDef.id,
+          name: `[소환] ${summonDef.name}`,
+          pos: summonPos,
+          hp: summonDef.maxHp,
+          maxHp: summonDef.maxHp,
+          stamina: 10,
+          maxStamina: 10,
+          mana: 10,
+          maxMana: 10,
+          attack: summonDef.attack,
+          defense: summonDef.defense,
+          fovRadius: summonDef.fovRadius,
+          level: enemy.level,
+          xp: 0,
+          nextLevelXp: 0,
+          xpValue: 0,
+          isSummoned: true,
+          skills: [],
+          cooldowns: {},
+          statuses: [],
+          inventory: [],
+          equippedWeapon: null,
+          equippedArmor: null,
+        });
+        return finish();
+      }
+    }
+  }
+
+  // 근접 또는 원거리 공격 판정
+  const rangedRange = enemy.rangedRange ?? 0;
+  const canRanged = seesPlayer && dist > 1 && rangedRange >= dist;
+  if (seesPlayer && (dist === 1 || canRanged)) {
+    const rawDmg = canRanged
+      ? Math.max(
+          1,
+          (enemy.rangedDamage ?? enemy.attack) -
+            effectiveDefense(player, content),
+        )
+      : computeDamage(enemy, player, content);
+    const nextHp = Math.max(0, player.hp - rawDmg);
+    player = { ...player, hp: nextHp };
+    turnEvents.push({
+      type: 'attacked',
+      attackerId: enemy.id,
+      attackerName: enemy.name,
+      targetId: player.id,
+      targetName: player.name,
+      damage: rawDmg,
+      targetHpAfter: nextHp,
+      isRanged: canRanged,
+    });
+
+    if (
+      nextHp > 0 &&
+      ((canRanged && enemy.inflictStatusId && enemy.inflictDuration) ||
+        enemy.eliteTrait === 'venomous')
+    ) {
+      if (canRanged && enemy.inflictStatusId && enemy.inflictDuration) {
+        player = applyStatusToActor(
+          player,
+          enemy.inflictStatusId,
+          enemy.inflictDuration,
+          turnEvents,
+          { kind: 'actor', actorId: enemy.id, actorName: enemy.name },
+        );
+      }
+      if (enemy.eliteTrait === 'venomous') {
+        player = applyStatusToActor(
+          player,
+          'poisoned',
+          2,
+          turnEvents,
+          { kind: 'actor', actorId: enemy.id, actorName: enemy.name },
+        );
+      }
+    }
+
+    if (nextHp <= 0) {
+      turnEvents.push({
+        type: 'actor_died',
+        actorId: player.id,
+        actorName: player.name,
+        byActorId: enemy.id,
+      });
+      turnEvents.push({
+        type: 'defeat_slain',
+        turn: state.turn,
+      });
+      status = 'defeat';
+      deathCause = {
+        kind: 'direct_attack',
+        attackerId: enemy.id,
+        attackerName: enemy.name,
+        isRanged: canRanged,
+        damage: rawDmg,
+      };
+    }
+    return finish();
+  }
+
+  if (!seesPlayer && sameCoord(enemy.pos, targetPos)) {
+    enemies[i] = { ...enemy, lastSeenPlayerPos: undefined };
+    return finish();
+  }
+
+  const occupiedKeys = new Set<string>([`${player.pos.x},${player.pos.y}`]);
+  for (const other of enemies) {
+    if (other.id !== enemy.id && other.hp > 0) {
+      occupiedKeys.add(`${other.pos.x},${other.pos.y}`);
+    }
+  }
+
+  const path = findPath(
+    enemy.pos,
+    targetPos,
+    floor.map.width,
+    floor.map.height,
+    (c: Coord) => {
+      const tile = floor.map.tiles[c.y]?.[c.x];
+      if (!tile || tile === 'wall') return false;
+      if (sameCoord(c, player.pos)) return true;
+      return !occupiedKeys.has(`${c.x},${c.y}`);
+    },
+  );
+
+  const nextStep = path?.[0];
+  if (nextStep && !sameCoord(nextStep, player.pos)) {
+    const from = enemy.pos;
+    const clearedLastSeen =
+      !seesPlayer && sameCoord(nextStep, targetPos)
+        ? undefined
+        : enemies[i]!.lastSeenPlayerPos;
+    let movedEnemy: Actor = {
+      ...enemies[i]!,
+      pos: nextStep,
+      lastSeenPlayerPos: clearedLastSeen,
+    };
+    turnEvents.push({
+      type: 'moved',
+      actorId: enemy.id,
+      from,
+      to: nextStep,
+    });
+    const steppedTile = floor.map.tiles[nextStep.y]?.[nextStep.x] ?? 'floor';
+    movedEnemy = applyTerrainEffectDetailed(
+      movedEnemy,
+      steppedTile,
+      turnEvents,
+    ).actor;
+    if (movedEnemy.hp <= 0) {
+      turnEvents.push({
+        type: 'actor_died',
+        actorId: movedEnemy.id,
+        actorName: movedEnemy.name,
+        byActorId: 'terrain',
+      });
+      defeatedBossIds = appendDefeatedBoss(defeatedBossIds, movedEnemy);
+      const dropRes = handleEnemyDefeated(
+        movedEnemy,
+        player,
+        state.classId,
+        Boolean(state.reforgeEnabled),
+        content,
+        groundItems,
+        getEquipmentStage(floor),
+        rng,
+        pendingRewards,
+        rewardHistory,
+        repeatWeighting,
+        turnEvents,
+      );
+      rng = dropRes.rng;
+      pendingRewards = dropRes.pendingRewards;
+      rewardHistory = dropRes.rewardHistory;
+      player = applyEquipmentOnKill(player);
+      player = awardGold(player, movedEnemy, turnEvents);
+      player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents, content, state.classId);
+    }
+    enemies[i] = movedEnemy;
+  }
+  return finish();
+}
+
+/** 현재 층의 적을 클래식 ID 순으로 준비한다. 새 적은 끝에 추가된다. */
+export function createEnemyTurnState(state: GameState): EnemyTurnState {
+  const floor = getCurrentFloorState(state);
+  return {
+    player: state.player,
+    enemies: [...floor.enemies].sort((a, b) => a.id.localeCompare(b.id)),
+    groundItems: floor.groundItems,
+    rng: state.rng,
+    status: state.status,
+    defeatedBossIds: state.defeatedBossIds,
+    pendingRewards: pendingMajorRewardsFromState(state),
+    rewardHistory: rewardHistoryFromState(state),
+  };
+}
+
 function runEnemyTurns(
   state: GameState,
   content: ContentPack,
@@ -1183,493 +1696,22 @@ function runEnemyTurns(
   deathCause?: DeathCause | undefined;
   observedBoss?: ObservedBossSnapshot | undefined;
 } {
-  const floor = getCurrentFloorState(state);
-  let player = state.player;
-  const enemies = [...floor.enemies].sort((a, b) => a.id.localeCompare(b.id));
-  const groundItems = [...floor.groundItems];
-  let rng = state.rng;
-  let status: GameState['status'] = state.status;
-  let defeatedBossIds = state.defeatedBossIds;
-  let pendingRewards = pendingMajorRewardsFromState(state);
-  let rewardHistory = rewardHistoryFromState(state);
-  let deathCause: DeathCause | undefined;
-
-  const baseEnemyCount = enemies.length;
+  let current = createEnemyTurnState(state);
+  // 새로 소환된 적은 이번 턴에 행동하지 않는다.
+  const baseEnemyCount = current.enemies.length;
   for (let i = 0; i < baseEnemyCount; i += 1) {
-    let enemy = enemies[i];
-    if (!enemy || enemy.hp <= 0 || status !== 'playing') continue;
-
-    const tick = tickEnemyTurn(enemy, content);
-    enemy = tick.actor;
-    turnEvents.push(...tick.events);
-    enemies[i] = enemy;
-    if (enemy.hp <= 0) {
-      turnEvents.push({
-        type: 'actor_died',
-        actorId: enemy.id,
-        actorName: enemy.name,
-        byActorId: 'status',
-      });
-      defeatedBossIds = appendDefeatedBoss(defeatedBossIds, enemy);
-      const dropRes = handleEnemyDefeated(
-        enemy,
-        player,
-        state.classId,
-        Boolean(state.reforgeEnabled),
-        content,
-        groundItems,
-        getEquipmentStage(floor),
-        rng,
-        pendingRewards,
-        rewardHistory,
-        repeatWeighting,
-        turnEvents,
-      );
-      rng = dropRes.rng;
-      pendingRewards = dropRes.pendingRewards;
-      rewardHistory = dropRes.rewardHistory;
-      player = applyEquipmentOnKill(player);
-      player = awardGold(player, enemy, turnEvents);
-      player = awardXp(player, enemy.xpValue ?? 10, turnEvents, content, state.classId);
-      continue;
-    }
-
-    if (isActorStunned(enemy, content)) {
-      if (isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {
-        // 보스 연속 기절 방지: 기절 면역 쿨다운 중에는 기절을 털어내고 행동
-        enemy = {
-          ...enemy,
-          statuses: enemy.statuses.filter((s) => s.statusId !== 'stunned'),
-          stunCooldown: Math.max(0, (enemy.stunCooldown ?? 0) - 1),
-        };
-        enemies[i] = enemy;
-      } else {
-        if (isBossActor(enemy)) {
-          enemy = { ...enemy, stunCooldown: 2 };
-          enemies[i] = enemy;
-        }
-        turnEvents.push({
-          type: 'actor_stunned',
-          actorId: enemy.id,
-          actorName: enemy.name,
-        });
-        continue;
-      }
-    } else if (isBossActor(enemy) && (enemy.stunCooldown ?? 0) > 0) {
-      enemy = { ...enemy, stunCooldown: Math.max(0, (enemy.stunCooldown ?? 0) - 1) };
-      enemies[i] = enemy;
-    }
-
-    const enemyDef = content.enemies.get(enemy.kind);
-
-    // 보스 페이즈 전환 (HP 50% 이하) 및 구역 보스 고유 변화
-    if (
-      isBossActor(enemy) &&
-      (enemy.bossPhase ?? 1) < 2 &&
-      enemy.hp <= Math.floor(enemy.maxHp / 2)
-    ) {
-      let phaseDefense = enemy.defense;
-      let phaseAttack = enemy.attack;
-      if (enemy.kind === 'crypt_guardian') {
-        // 납골당 파수꾼: 갑옷 파괴 (방어 -2, 공격 +2)
-        phaseDefense = Math.max(0, enemy.defense - 2);
-        phaseAttack = enemy.attack + 2;
-      }
-      enemy = {
-        ...enemy,
-        bossPhase: 2,
-        defense: phaseDefense,
-        attack: phaseAttack,
-      };
-      if (enemy.kind === 'abyss_overlord' || enemy.kind === 'abyss_warden') {
-        enemy = applyStatusToActor(enemy, 'shielded', 3, turnEvents, {
-          kind: 'actor',
-          actorId: enemy.id,
-          actorName: enemy.name,
-        });
-      }
-      enemies[i] = enemy;
-      turnEvents.push({
-        type: 'boss_phase_changed',
-        bossId: enemy.id,
-        bossName: enemy.name,
-        phase: 2,
-      });
-    }
-
-    // 균사의 여왕 Phase 2 제한적 재생 (화상/중독 상태가 아닐 때 턴당 +2 HP)
-    if (
-      enemy.kind === 'fungal_queen' &&
-      (enemy.bossPhase ?? 1) >= 2 &&
-      enemy.hp > 0 &&
-      enemy.hp < enemy.maxHp &&
-      !enemy.statuses.some((s) => s.statusId === 'burning' || s.statusId === 'poisoned')
-    ) {
-      enemy = { ...enemy, hp: Math.min(enemy.maxHp, enemy.hp + 2) };
-      enemies[i] = enemy;
-    }
-
-    // 예고 공격 실행 판정 (기절하지 않은 상태에서 턴 시작 시 발동)
-    if (enemy.pendingTelegraph) {
-      const tel = enemy.pendingTelegraph;
-      if (tel.turnsRemaining <= 1) {
-        const hitPlayer =
-          chebyshevDistance(player.pos, tel.targetPos) <= tel.radius;
-        const dmg = hitPlayer
-          ? Math.max(1, tel.damage - effectiveDefense(player, content))
-          : 0;
-        enemies[i] = {
-          ...enemy,
-          pendingTelegraph: undefined,
-          cooldowns: {
-            ...enemy.cooldowns,
-            telegraph: enemyDef?.telegraphCooldown ?? 3,
-          },
-        };
-        turnEvents.push({
-          type: 'telegraph_executed',
-          actorId: enemy.id,
-          actorName: enemy.name,
-          targetPos: tel.targetPos,
-          damage: dmg,
-        });
-        if (hitPlayer) {
-          const nextHp = Math.max(0, player.hp - dmg);
-          player = { ...player, hp: nextHp };
-          turnEvents.push({
-            type: 'attacked',
-            attackerId: enemy.id,
-            attackerName: enemy.name,
-            targetId: player.id,
-            targetName: player.name,
-            damage: dmg,
-            targetHpAfter: nextHp,
-            isRanged: true,
-          });
-          if (nextHp <= 0) {
-            turnEvents.push({
-              type: 'actor_died',
-              actorId: player.id,
-              actorName: player.name,
-              byActorId: enemy.id,
-            });
-            turnEvents.push({ type: 'defeat_slain', turn: state.turn });
-            status = 'defeat';
-            deathCause = {
-              kind: 'direct_attack',
-              attackerId: enemy.id,
-              attackerName: enemy.name,
-              isRanged: true,
-              damage: dmg,
-            };
-          }
-        }
-        continue;
-      }
-      enemies[i] = {
-        ...enemy,
-        pendingTelegraph: { ...tel, turnsRemaining: tel.turnsRemaining - 1 },
-      };
-      continue;
-    }
-
-    const dist = chebyshevDistance(enemy.pos, player.pos);
-    const seesPlayer =
-      dist <= enemy.fovRadius &&
-      hasLineOfSight(floor.map, enemy.pos, player.pos);
-
-    let targetPos: Coord | undefined = enemy.lastSeenPlayerPos;
-    if (seesPlayer) {
-      targetPos = player.pos;
-      enemy = { ...enemy, lastSeenPlayerPos: player.pos };
-      enemies[i] = enemy;
-    } else if (!targetPos) {
-      continue;
-    }
-
-    // 예고 공격 개시 (charger / area_control)
-    if (
-      seesPlayer &&
-      (enemyDef?.role === 'area_control' || enemyDef?.role === 'charger') &&
-      enemyDef.telegraphDamage &&
-      (enemy.cooldowns['telegraph'] ?? 0) === 0 &&
-      dist <= Math.max(enemy.rangedRange ?? 0, 4)
-    ) {
-      const label =
-        enemy.kind === 'crypt_guardian'
-          ? '파수꾼의 지면 강타'
-          : enemy.kind === 'fungal_queen'
-            ? '독성 포자 폭발'
-            : enemyDef.role === 'charger'
-              ? '돌진 강타'
-              : '심연의 화염 폭발';
-      const baseRadius = enemyDef.telegraphRadius ?? 0;
-      const radius =
-        isBossActor(enemy) &&
-        (enemy.bossPhase ?? 1) >= 2 &&
-        (enemy.kind === 'fungal_queen' || enemy.kind === 'abyss_overlord')
-          ? Math.min(2, baseRadius + 1)
-          : baseRadius;
-      // 반경 2 이상(5×5)이면 1턴 이동으로 벗어나기 어려우므로 2턴 예고창 제공
-      const turnsRemaining = radius >= 2 ? 2 : 1;
-      enemies[i] = {
-        ...enemy,
-        pendingTelegraph: {
-          targetPos: player.pos,
-          radius,
-          damage: enemyDef.telegraphDamage,
-          label,
-          turnsRemaining,
-        },
-      };
-      turnEvents.push({
-        type: 'telegraph_started',
-        actorId: enemy.id,
-        actorName: enemy.name,
-        targetPos: player.pos,
-        radius,
-        label,
-      });
-      continue;
-    }
-
-    // 소환 역할 (최대 2회 제한, 소환수는 XP/드롭 없음)
-    if (
-      seesPlayer &&
-      (enemyDef?.role === 'summoner' ||
-        (isBossActor(enemy) && (enemy.bossPhase ?? 1) >= 2)) &&
-      enemyDef?.summonEnemyId &&
-      (enemy.summonCount ?? 0) < 2 &&
-      (enemy.cooldowns['summon'] ?? 0) === 0
-    ) {
-      const summonDef = content.enemies.get(enemyDef.summonEnemyId);
-      if (summonDef) {
-        const occupied = new Set([
-          `${player.pos.x},${player.pos.y}`,
-          ...enemies.filter((e) => e.hp > 0).map((e) => `${e.pos.x},${e.pos.y}`),
-        ]);
-        let summonPos: Coord | null = null;
-        for (const dir of ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'] as const) {
-          const cand = offsetCoord(enemy.pos, dir);
-          const tile = floor.map.tiles[cand.y]?.[cand.x];
-          if (
-            inBounds(floor.map, cand) &&
-            tile &&
-            tile !== 'wall' &&
-            !occupied.has(`${cand.x},${cand.y}`)
-          ) {
-            summonPos = cand;
-            break;
-          }
-        }
-        if (summonPos) {
-          const count = (enemy.summonCount ?? 0) + 1;
-          enemies[i] = {
-            ...enemy,
-            summonCount: count,
-            cooldowns: { ...enemy.cooldowns, summon: 4 },
-          };
-          enemies.push({
-            id: `${enemy.id}-summon-${state.turn}-${count}`,
-            kind: summonDef.id,
-            name: `[소환] ${summonDef.name}`,
-            pos: summonPos,
-            hp: summonDef.maxHp,
-            maxHp: summonDef.maxHp,
-            stamina: 10,
-            maxStamina: 10,
-            mana: 10,
-            maxMana: 10,
-            attack: summonDef.attack,
-            defense: summonDef.defense,
-            fovRadius: summonDef.fovRadius,
-            level: enemy.level,
-            xp: 0,
-            nextLevelXp: 0,
-            xpValue: 0,
-            isSummoned: true,
-            skills: [],
-            cooldowns: {},
-            statuses: [],
-            inventory: [],
-            equippedWeapon: null,
-            equippedArmor: null,
-          });
-          continue;
-        }
-      }
-    }
-
-    // 근접 또는 원거리 공격 판정
-    const rangedRange = enemy.rangedRange ?? 0;
-    const canRanged = seesPlayer && dist > 1 && rangedRange >= dist;
-    if (seesPlayer && (dist === 1 || canRanged)) {
-      const rawDmg = canRanged
-        ? Math.max(
-            1,
-            (enemy.rangedDamage ?? enemy.attack) -
-              effectiveDefense(player, content),
-          )
-        : computeDamage(enemy, player, content);
-      const nextHp = Math.max(0, player.hp - rawDmg);
-      player = { ...player, hp: nextHp };
-      turnEvents.push({
-        type: 'attacked',
-        attackerId: enemy.id,
-        attackerName: enemy.name,
-        targetId: player.id,
-        targetName: player.name,
-        damage: rawDmg,
-        targetHpAfter: nextHp,
-        isRanged: canRanged,
-      });
-
-      if (
-        nextHp > 0 &&
-        ((canRanged && enemy.inflictStatusId && enemy.inflictDuration) ||
-          enemy.eliteTrait === 'venomous')
-      ) {
-        if (canRanged && enemy.inflictStatusId && enemy.inflictDuration) {
-          player = applyStatusToActor(
-            player,
-            enemy.inflictStatusId,
-            enemy.inflictDuration,
-            turnEvents,
-            { kind: 'actor', actorId: enemy.id, actorName: enemy.name },
-          );
-        }
-        if (enemy.eliteTrait === 'venomous') {
-          player = applyStatusToActor(
-            player,
-            'poisoned',
-            2,
-            turnEvents,
-            { kind: 'actor', actorId: enemy.id, actorName: enemy.name },
-          );
-        }
-      }
-
-      if (nextHp <= 0) {
-        turnEvents.push({
-          type: 'actor_died',
-          actorId: player.id,
-          actorName: player.name,
-          byActorId: enemy.id,
-        });
-        turnEvents.push({
-          type: 'defeat_slain',
-          turn: state.turn,
-        });
-        status = 'defeat';
-        deathCause = {
-          kind: 'direct_attack',
-          attackerId: enemy.id,
-          attackerName: enemy.name,
-          isRanged: canRanged,
-          damage: rawDmg,
-        };
-      }
-      continue;
-    }
-
-    if (!seesPlayer && sameCoord(enemy.pos, targetPos)) {
-      enemies[i] = { ...enemy, lastSeenPlayerPos: undefined };
-      continue;
-    }
-
-    const occupiedKeys = new Set<string>([`${player.pos.x},${player.pos.y}`]);
-    for (const other of enemies) {
-      if (other.id !== enemy.id && other.hp > 0) {
-        occupiedKeys.add(`${other.pos.x},${other.pos.y}`);
-      }
-    }
-
-    const path = findPath(
-      enemy.pos,
-      targetPos,
-      floor.map.width,
-      floor.map.height,
-      (c: Coord) => {
-        const tile = floor.map.tiles[c.y]?.[c.x];
-        if (!tile || tile === 'wall') return false;
-        if (sameCoord(c, player.pos)) return true;
-        return !occupiedKeys.has(`${c.x},${c.y}`);
-      },
-    );
-
-    const nextStep = path?.[0];
-    if (nextStep && !sameCoord(nextStep, player.pos)) {
-      const from = enemy.pos;
-      const clearedLastSeen =
-        !seesPlayer && sameCoord(nextStep, targetPos)
-          ? undefined
-          : enemies[i]!.lastSeenPlayerPos;
-      let movedEnemy: Actor = {
-        ...enemies[i]!,
-        pos: nextStep,
-        lastSeenPlayerPos: clearedLastSeen,
-      };
-      turnEvents.push({
-        type: 'moved',
-        actorId: enemy.id,
-        from,
-        to: nextStep,
-      });
-      const steppedTile = floor.map.tiles[nextStep.y]?.[nextStep.x] ?? 'floor';
-      movedEnemy = applyTerrainEffectDetailed(
-        movedEnemy,
-        steppedTile,
-        turnEvents,
-      ).actor;
-      if (movedEnemy.hp <= 0) {
-        turnEvents.push({
-          type: 'actor_died',
-          actorId: movedEnemy.id,
-          actorName: movedEnemy.name,
-          byActorId: 'terrain',
-        });
-        defeatedBossIds = appendDefeatedBoss(defeatedBossIds, movedEnemy);
-        const dropRes = handleEnemyDefeated(
-          movedEnemy,
-          player,
-          state.classId,
-          Boolean(state.reforgeEnabled),
-          content,
-          groundItems,
-          getEquipmentStage(floor),
-          rng,
-          pendingRewards,
-          rewardHistory,
-          repeatWeighting,
-          turnEvents,
-        );
-        rng = dropRes.rng;
-        pendingRewards = dropRes.pendingRewards;
-        rewardHistory = dropRes.rewardHistory;
-        player = applyEquipmentOnKill(player);
-        player = awardGold(player, movedEnemy, turnEvents);
-        player = awardXp(player, movedEnemy.xpValue ?? 10, turnEvents, content, state.classId);
-      }
-      enemies[i] = movedEnemy;
-    }
+    const result = runSingleEnemyTurn(state, current, i, content, repeatWeighting);
+    current = result.state;
+    turnEvents.push(...result.events);
   }
-
-  const survivingEnemies = enemies.filter((e) => e.hp > 0);
-  const observedBoss =
-    status === 'defeat'
-      ? findObservedBoss(survivingEnemies, state.visible)
-      : undefined;
-
+  const survivingEnemies = current.enemies.filter((enemy) => enemy.hp > 0);
+  const observedBoss = current.status === 'defeat'
+    ? findObservedBoss(survivingEnemies, state.visible)
+    : undefined;
   return {
-    player,
+    ...current,
     enemies: survivingEnemies,
-    groundItems,
-    rng,
-    status,
-    defeatedBossIds,
-    pendingRewards,
-    rewardHistory,
-    deathCause,
+    groundItems: [...current.groundItems],
     observedBoss,
   };
 }
