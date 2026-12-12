@@ -19,6 +19,7 @@ export function createRig(cube: THREE.BoxGeometry, scene: THREE.Scene) {
   sun.position.set(-2, 4, 3);
   overlay.add(equipment, sun, new THREE.HemisphereLight(0xffe8ce, 0x697398, 1.6));
   const color = new THREE.Color();
+  const spin = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const matrix = new THREE.Matrix4();
   const pivot = new THREE.Object3D();
@@ -89,12 +90,12 @@ export function createRig(cube: THREE.BoxGeometry, scene: THREE.Scene) {
       const dx = enemy.pos.x - strike.origin.x, dz = enemy.pos.y - strike.origin.y;
       const speed = Math.max(0.001, Math.hypot(dx, dz));
       const angle = i * 2.4;
-      const spread = Math.cos(angle) * t * (1.1 + (i * 7 % 11) * 0.37);
-      const back = 0.12 + t * (0.5 + (i % 4) / 4);
-      const size = (0.018 + (i % 5) * 0.007) * (1 - t / 0.27);
-      matrix.makeRotationX(angle + t * 8).scale(scale.set(size, size * 1.5, size));
+      const spread = Math.cos(angle) * (t + 0.035) * (1.1 + (i * 7 % 11) * 0.37);
+      const back = 0.28 + t * (0.5 + (i % 4) / 4);
+      const size = (0.032 + (i % 5) * 0.012) * (1 - t / 0.27);
+      matrix.makeRotationY(Math.atan2(dx, dz)).multiply(spin.makeRotationZ(angle)).scale(scale.set(size * 2.6, size, size));
       matrix.setPosition(enemy.pos.x + (dz * spread - dx * back) / speed,
-        0.8 + t * (1 + (1 + (i % 4)) * Math.sin(angle)) - 5 * t * t, enemy.pos.y - (dx * spread + dz * back) / speed);
+        0.8 + (t + 0.035) * (1 + (1 + (i % 4)) * Math.sin(angle)) - 5 * t * t, enemy.pos.y - (dx * spread + dz * back) / speed);
       sparks.setMatrixAt(i, matrix);
       sparks.setColorAt(i, color.setHex(i % 3 ? colors[strike.family] : 0xfff4cd));
       sparks.count++;

@@ -61,6 +61,7 @@ export function effectMix(settings: Options): Mix {
   return {
     level: settings.reduced ? 0.35 : 1, volume: settings.volume,
     off: [
+      ...(!settings.flash || settings.reduced ? ['flash' as const] : []),
       ...(!settings.shake || settings.reduced ? ['shake' as const] : []),
       ...(!settings.particles || settings.reduced ? ['sparks' as const] : []),
       ...(settings.reduced ? ['stop' as const] : []),

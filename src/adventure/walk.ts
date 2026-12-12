@@ -41,3 +41,34 @@ export function trackWalks(before: View, after: View, walks: Walks, now: number)
   }
   return next;
 }
+
+/** 현재 공개된 적의 등장·공격 시작 시각(ms)만 보존한다. 숨은 경로를 추정하지 않는다. */
+export interface Reaction {
+  readonly entered?: number | undefined;
+  readonly attacked?: number | undefined;
+}
+export type Reactions = ReadonlyMap<string, Reaction>;
+
+export function trackReactions(before: View, after: View, prior: Reactions, attackers: ReadonlySet<string>, now: number): Reactions {
+  const next = new Map<string, Reaction>();
+  if (before.currentFloor !== after.currentFloor) return next;
+  const known = new Set(before.visibleEnemies.map(enemy => enemy.id));
+  for (const { id } of after.visibleEnemies) {
+    const old = prior.get(id);
+    const entered = known.has(id) ? old?.entered : now;
+    const attacked = attackers.has(id) ? now : old?.attacked;
+    if ((entered !== undefined && now - entered < 200) || (attacked !== undefined && now - attacked < 360)) {
+      next.set(id, { entered, attacked });
+    }
+  }
+  return next;
+}
+
+/** 확정 공격 직후 내밀고 회수한다. 공격 전 AI 의도나 다음 행동은 표시하지 않는다. */
+export function reactionPose(reaction: Reaction | undefined, now: number) {
+  const t = reaction?.entered === undefined ? 1 : Math.min(1, Math.max(0, (now - reaction.entered) / 200));
+  const age = reaction?.attacked === undefined ? 360 : now - reaction.attacked;
+  const thrust = age < 0 || age >= 360 ? 0 : age < 75 ? 1 - 0.65 * (1 - age / 75) ** 2
+    : (1 + Math.cos(Math.PI * (age - 75) / 285)) / 2;
+  return { opacity: 0.08 + 0.92 * t * t * (3 - 2 * t), thrust };
+}

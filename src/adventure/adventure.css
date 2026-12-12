@@ -15,7 +15,7 @@
 .crypt footer p { background: #100e17c9; width: fit-content; margin: .55rem auto; padding: .2rem .9rem; }
 .crypt button { color: #ffebbc; padding: .65rem .85rem; margin: 3px; font: inherit; cursor: pointer; }
 .crypt button:is(:hover,:focus-visible), .crypt section button { color: #1d1411; background: #f2ce84; }
-.crypt section { top: 53%; transform: translate(-50%, -50%); width: min(92%, 480px); padding: 2rem 1rem; max-height: 85vh; overflow: auto; }
+.crypt section { top: 50%; transform: translate(-50%, -50%); width: min(92%, 480px); padding: 2rem 1rem; max-height: 85vh; overflow: auto; }
 .crypt h1 { font: bold 2.5rem serif; margin: .5rem; }
 .crypt :is(a,b,small) { color: #f2ce84; }
 @media (max-width: 650px) {
@@ -76,7 +76,9 @@
 .crypt .pack { color: inherit; width: min(95vw, 640px); max-height: 85dvh; padding: 0 16px 16px; background: #161924; border: 1px solid #b29661; border-radius: 8px; }
 .pack::backdrop { background: #0708109c; }
 .pack .pack-top { position: sticky; top: 0; padding: 14px 0; background: #161924; border-bottom: 1px solid #594733; }
-.pack-top button { float: right; }
+.pack-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.pack-top b { order: -1; margin-right: auto; }
+.pack-top [role=status] { flex-basis: 100%; }
 .pack article { margin-top: 8px; background: #222635; padding: 12px; }
 .crypt .pack strong { position: static; transform: none; font: inherit; }
 .pack h2 { font-size: 1.1rem; margin-bottom: 4px; }
@@ -89,3 +91,36 @@
 .options input[type=range] { width: 100px; }
 .options select { min-width: 72px; }
 .crypt :focus-visible { outline: 2px solid #91d4ff; outline-offset: 2px; }
+.crypt .wound {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse, transparent 42%, #b3191855 72%, #f73324cc);
+  box-shadow: inset 0 0 4vmin #fd4e32;
+}
+.crypt .pause {
+  width: min(94%, 38em);
+  max-height: 94dvh;
+  padding: 1em 1.25em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.pause h1 { margin: .15em 0; font-size: 2.1em; }
+.pause p { margin: .65em 0; text-wrap: balance; }
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
+  gap: .35em 1em;
+  background: #08081199;
+  border-block: 1px solid #79603b;
+  padding: .75em;
+  margin: .75em auto;
+  text-align: left;
+}
+.shortcuts div { display: grid; grid-template-columns: 5.6em 1fr; align-items: baseline; }
+.shortcuts dt { text-align: right; color: #f2ce84; font-weight: bold; }
+.shortcuts dd { margin: 0 0 0 .85em; }
+.pause-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .55em; }
+.crypt .pause-actions > button { margin: 0; padding: .55em .75em; }
+.pause-actions > a { padding: .55em .2em; }
+.crypt .pack { word-break: keep-all; overflow-wrap: anywhere; text-align: left; }

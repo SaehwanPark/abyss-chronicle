@@ -33,3 +33,15 @@ test('설정은 정지 중에만 적용하며 물리 키 교환과 저자극 설
   await page.keyboard.press('q');
   await expect(page.getByText('탐험 계속')).toBeVisible();
 });
+
+test('좁은 정지 창에서 긴 시드와 설정 제목이 잘리지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/?mode=adventure&seed=' + 'W'.repeat(256));
+  const pause = page.getByRole('dialog', { name: '탐험 정지' });
+  await expect(pause).toContainText('W'.repeat(256));
+  expect(await pause.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await pause.getByRole('button', { name: '도움말·설정' }).click();
+  const settings = page.getByRole('dialog', { name: '도움말·설정' });
+  await expect(settings).toBeVisible();
+  expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

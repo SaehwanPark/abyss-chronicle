@@ -61,7 +61,7 @@ export function ornaments(box: Block, enemy: View['visibleEnemies'][number], tim
 }
 
 /** 비인간형은 독립된 몸체를 그린다. 직업 장식과 수호자는 공통 몸체를 이어서 그린다. */
-export function creature(box: Block, shape: View['visibleEnemies'][number]['silhouette']): boolean {
+export function creature(box: Block, shape: View['visibleEnemies'][number]['silhouette'], thrust = 0): boolean {
   const part = (x: number, y: number, z: number, w: number, h: number, d: number, tint: number, glow = false) =>
     box(x, y, z, w, h, d, tint, glow, true);
   const eyes = (y: number, z: number, tint: number) => {
@@ -124,11 +124,13 @@ export function creature(box: Block, shape: View['visibleEnemies'][number]['silh
       eyes(.96, .2, 0xffecae);
       return true;
     }
-    case 'archer':
-      part(.36, .64, .26, .045, .62, .05, 0xdba75f);
-      for (const y of [.29, .99]) part(.36, y, .18, .05, .11, .19, 0xbc763a);
-      part(.36, .64, .09, .017, .68, .017, 0xeed9b4);
+    case 'archer': {
+      const lift = thrust * .15, push = thrust * .27;
+      part(.36, .64 + lift, .26 + push, .045, .62, .05, 0xdba75f);
+      for (const y of [.29, .99]) part(.36, y + lift, .18 + push, .05, .11, .19, 0xbc763a);
+      part(.36, .64 + lift, .09 + push, .017, .68, .017, 0xeed9b4);
       return false;
+    }
     case 'mage':
       part(.32, .62, .18, .066, 1.22, .06, 0x936347);
       part(.32, 1.26, .18, .14, .19, .14, 0xbc75ff, true);

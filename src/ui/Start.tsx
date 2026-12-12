@@ -5,7 +5,7 @@ import type { Launch } from '../application/launch.ts';
 import './start.css';
 
 export function Start({ content, invalid }: { content: ContentPack; invalid: boolean }) {
-  const [mode, setMode] = useState<Launch['mode']>('classic');
+  const [mode, setMode] = useState<Launch['mode']>('adventure');
   const [hero, setHero] = useState('warrior');
   const [scenario, setScenario] = useState('deep_campaign');
   const [seed, setSeed] = useState('abyss-0');
@@ -18,13 +18,13 @@ export function Start({ content, invalid }: { content: ContentPack; invalid: boo
       <fieldset>
         <legend>플레이 방식</legend>
         <div className="modes">
-          {(['classic', 'adventure'] as const).map(key => <label key={key}>
+          {(['adventure', 'classic'] as const).map(key => <label key={key}>
             <input type="radio" name="mode" value={key} checked={key === mode} onChange={() => {
               setMode(key);
               if (key === 'adventure' && !selected?.adventure) setScenario('deep_campaign');
             }}/>
             <b>{key === 'classic' ? '클래식' : '모험'}</b>
-            <small>{key === 'classic' ? '턴제 · 위에서 보는 던전' : '실시간 · 1인칭 던전'}</small>
+            <small>{key === 'classic' ? '턴제 · 위에서 보는 던전' : '실시간 · 3D 1인칭 던전'}</small>
           </label>)}
         </div>
       </fieldset>

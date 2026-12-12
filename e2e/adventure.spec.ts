@@ -164,3 +164,20 @@ test('화염 작렬의 조준 취소, 지도 정지 예약 및 효과 시 비용
   await expect(page.locator('aside')).toContainText('MP 13');
   await expect(page.locator('footer p')).toContainText('피해');
 });
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test('crypt-1728 궁수 피격 표시와 동작 감소 ' + reducedMotion, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.goto('/?mode=adventure&hero=ranger');
+    await page.getByText('탐험 시작').waitFor();
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+    await page.keyboard.press('p');
+    for (let i = 0; i < 7; i++) await page.clock.fastForward(300);
+    await expect(page.locator('aside')).toContainText('HP 23 / 24');
+    await expect(page.locator('.incoming')).toContainText('↑ 고블린 궁수 #3 · −1 HP');
+    await expect(page.locator('.wound')).toHaveCount(reducedMotion === 'reduce' ? 0 : 1);
+    await page.clock.fastForward(400);
+    await expect(page.locator('.wound')).toHaveCount(0);
+  });
+}
