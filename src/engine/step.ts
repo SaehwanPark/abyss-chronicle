@@ -6,6 +6,7 @@ import type {
 import { computeFov, getLineCoords, hasLineOfSight, mergeExplored } from './fov.ts';
 import { generateFloor } from './mapgen.ts';
 import { findPath } from './pathfinding.ts';
+import { tickPlayerTurn } from './playerTurn.ts';
 import { createRng, nextFloat, nextInt, pick, type RngState } from './rng.ts';
 import {
   createBaseItemInstance,
@@ -37,7 +38,6 @@ import {
   resolveSkillAreaAndTargets,
   skillAllowsEmptyTile,
   tickActorStatusesDetailed,
-  tickCooldownsAndResources,
   validateShootTarget,
 } from './tactics.ts';
 import type {
@@ -66,7 +66,7 @@ import {
   sameCoord,
 } from './types.ts';
 
-export const ENGINE_VERSION = '1.8.5';
+export const ENGINE_VERSION = '1.8.6';
 export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_INVENTORY_SIZE = 12;
 export const MAX_EQUIPPED_SKILLS = 4;
@@ -3261,12 +3261,12 @@ export function stepGame(
   }
 
   // 플레이어 상태 이상 틱 및 자원/쿨다운 갱신
-  const statusOutcome = tickActorStatusesDetailed(player, content, turnEvents);
+  const statusOutcome = tickPlayerTurn(player, content);
   player = statusOutcome.actor;
+  turnEvents.push(...statusOutcome.events);
   if (statusOutcome.lethalCause && !deathCause) {
     deathCause = statusOutcome.lethalCause;
   }
-  player = tickCooldownsAndResources(player);
 
   const nextTurn = state.turn + 1;
   if (player.hp <= 0) {
