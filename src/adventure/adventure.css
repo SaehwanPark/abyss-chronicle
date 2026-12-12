@@ -1,0 +1,25 @@
+.crypt { position: fixed; inset: 0; color: #fff3d5; font: 16px/1.55 system-ui, sans-serif; text-shadow: 0 1px 3px #000; }
+.crypt canvas { width: 100%; height: 100%; display: block; outline: none; }
+.crypt :is(aside,header,svg,section,footer,strong) { position: absolute; }
+.crypt :is(aside,header,svg,section,button) { background: #14121bed; border: 1px solid #a08960; box-shadow: 0 3px 14px #0006; border-radius: 5px; }
+.crypt :is(aside,header,svg,strong) { pointer-events: none; }
+.crypt aside { top: 3%; left: 2%; padding: .6rem 1rem; font-variant-numeric: tabular-nums; }
+.crypt aside div { background: #402028; height: 7px; margin: 6px 0; }
+.crypt aside div div { background: #ea5848; }
+.crypt aside span { color: #8dd4ff; }
+.crypt aside em { color: #aff496; font-style: normal; }
+.crypt :is(header,section,footer,strong) { left: 50%; transform: translateX(-50%); text-align: center; }
+.crypt header { top: 3%; padding: .45rem 1.5rem; }
+.crypt svg { top: 3%; right: 2%; width: min(19vw, 170px); padding: 5px; }
+.crypt strong { top: 50%; transform: translate(-50%, -50%); font-size: 22px; }
+.crypt footer { bottom: 4%; width: 100%; }
+.crypt footer p { background: #100e17c9; width: fit-content; margin: .55rem auto; padding: .2rem .9rem; }
+.crypt button { color: #ffebbc; padding: .65rem .85rem; margin: 3px; font: inherit; cursor: pointer; }
+.crypt button:is(:hover,:focus-visible), .crypt section button { color: #1d1411; background: #f2ce84; }
+.crypt section { top: 53%; transform: translate(-50%, -50%); width: min(92%, 480px); padding: 2rem 1rem; max-height: 85vh; overflow: auto; }
+.crypt h1 { font: bold 2.5rem serif; margin: .5rem; }
+.crypt :is(a,b,small) { color: #f2ce84; }
+@media (max-width: 650px) {
+  .crypt { font-size: 13px; }
+  .crypt :is(aside,header,button) { padding: .3rem; }
+}

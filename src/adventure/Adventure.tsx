@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from 'react';
+import { connect, type Hud } from './controller.ts';
+import './adventure.css';
+
+const compass = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+function MapPanel({ view, facing }: Hud) {
+  const { x, y } = view.player.pos;
+  return <svg viewBox={`${x - 6} ${y - 6} 13 13`} role="img" aria-label={`지도 ${x}, ${y} · ${compass[facing]}쪽`}>
+    {view.tiles.map((row, j) => row.map((tile, i) => {
+      if (tile === 'unknown' || Math.abs(i - x) > 6 || Math.abs(j - y) > 6) return null;
+      const fill = tile === 'wall' ? '#46404b' : tile.startsWith('stairs') ? '#62e6df' : tile === 'floor' ? '#ab9779' : '#e87c35';
+      return <rect key={i} x={i} y={j} width=".96" height=".96" fill={fill} opacity={view.visible[j]?.[i] ? 1 : 0.48}/>;
+    }))}
+    {view.visibleEnemies.map(e => <circle key={e.id} cx={e.pos.x + 0.5} cy={e.pos.y + 0.5} r=".38" fill="#ff4331"/>)}
+    <path transform={`translate(${x + 0.5} ${y + 0.5}) rotate(${45 * facing})`} d="M0 -.83 L.58 .6 L0 .3 L-.58 .6Z" fill="#ffed92" stroke="#211524" strokeWidth=".12"/>
+  </svg>;
+}
+
+const controls = [
+  ['ArrowLeft', '↶'], ['KeyA', 'A 좌'], ['KeyW', 'W 전진'], ['KeyS', 'S 후진'], ['KeyD', 'D 우'], ['ArrowRight', '↷'],
+  ['KeyE', 'E 조사'], ['KeyF', 'F 근접'], ['KeyP', 'P 정지'],
+];
+
+export default function Adventure() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const driver = useRef<ReturnType<typeof connect> | null>(null);
+  const [hud, setHud] = useState<Hud>();
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!canvas.current) return;
+    if (!canvas.current.getContext('webgl2')) { setError(true); return; }
+    const session = connect(canvas.current, setHud);
+    driver.current = session;
+    return () => { session.dispose(); driver.current = null; };
+  }, []);
+  const view = hud?.view;
+  const player = view?.player;
+  return <main className="crypt">
+    <canvas ref={canvas} tabIndex={0} aria-label="납골당 시점"/>
+    {error && <section>WebGL 2를 사용할 수 없습니다. <a href="?">클래식으로</a></section>}
+    {hud && view && player && <>
+      <aside>
+        <b>전사</b>　HP {player.hp} / {player.maxHp}
+        <div><div style={{ width: `${100 * player.hp / player.maxHp}%` }}/></div>
+        <span>MP {player.mana}</span>　<em>ST {player.stamina}</em>
+      </aside>
+      <header>납골당　{view.currentFloor}층 · {compass[hud.facing]}<br/>
+        <small>{(hud.timeMs / 1000).toFixed(1)} s</small>
+      </header>
+      <MapPanel {...hud}/>
+      <strong aria-hidden="true">＋</strong>
+      {view.pendingBossReward ? <section><h2>보상 선택</h2>
+        {view.pendingBossReward.choices.map(item => <button key={item.index} onClick={() => driver.current?.command(item.index)}>{item.name}</button>)}
+      </section> : view.status !== 'playing' ? <section><h2>{view.status === 'victory' ? '탈출 성공' : '탐험 종료'}</h2><a href="?mode=adventure">다시 탐험</a></section>
+      : hud.paused ? <section>
+        <b>G U L M A S I L　 /　 모험 실험판</b>
+        <h1>납골당</h1>
+        <p>{hud.note}</p>
+        <p>WASD 이동 · 방향키 시점 · 화면 클릭으로 마우스 잠금<br/>F 근접 · E 줍기 / 계단 · P 또는 Space 정지</p>
+        <button autoFocus onClick={() => driver.current?.command('KeyP')}>탐험 {hud.timeMs ? '계속' : '시작'}</button>　<a href="?">클래식으로</a>
+      </section> : <footer>
+        <p>{hud.note || (view.onStairs ? 'E 계단 이용' : view.relicCollected ? '출구 찾기' : '유물 찾기')}</p>
+        {controls.map(([code, label]) => <button key={code} onClick={() => { canvas.current?.focus(); if (code) driver.current?.command(code); }}>{label}</button>)}
+      </footer>}
+    </>}
+  </main>;
+}

@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+import type { observeExperimentalClock } from '../application/experimentalClock.ts';
+
+export type View = ReturnType<typeof observeExperimentalClock>['observation'];
+
+/** 엔진 x/y를 월드 x/z에 대응시키며 북쪽은 -z이다. */
+export function createCrypt(canvas: HTMLCanvasElement) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x100e15);
+  scene.fog = new THREE.FogExp2(0x201c2b, 0.135);
+  const camera = new THREE.PerspectiveCamera(72, 1, 0.025, 16);
+  const lantern = new THREE.PointLight(0xffcf94, 3, 6, 1.5);
+  scene.add(lantern, new THREE.HemisphereLight(0xfff1db, 0x806390, 1.05));
+  const torches = Array.from({ length: 4 }, () => new THREE.PointLight(0xff792e, 2.7, 3, 1.4));
+  scene.add(...torches);
+  const cube = new THREE.BoxGeometry();
+  const stone = new THREE.MeshLambertMaterial();
+  const glow = new THREE.MeshBasicMaterial();
+  const blocks = new THREE.InstancedMesh(cube, stone, 20000);
+  const lights = new THREE.InstancedMesh(cube, glow, 2000);
+  scene.add(blocks, lights);
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
+  function box(x: number, y: number, z: number, w: number, h: number, d: number, tint: number, lit = false) {
+    const group = lit ? lights : blocks;
+    matrix.makeScale(w, h, d).setPosition(x, y, z);
+    group.setMatrixAt(group.count, matrix);
+    group.setColorAt(group.count++, color.setHex(tint));
+  }
+  function update(view: View) {
+    dirty = true;
+    blocks.count = lights.count = 0;
+    const flames: THREE.Vector3[] = [];
+    const p = view.player.pos;
+    view.tiles.forEach((row, z) => row.forEach((tile, x) => {
+      if (tile === 'unknown' || Math.max(Math.abs(x - p.x), Math.abs(z - p.y)) > 9) return;
+      const seed = (x * 73 + z * 37 + x * z * 17) % 13;
+      if (tile === 'wall') {
+        box(x, 0.9, z, 0.96, 1.8, 0.96, 0x312e39);
+        for (let j = 0; j < 6; j++) {
+          for (const side of [-1, 1]) {
+            const shade = 0x665e61 + ((seed + j * 3 + side) % 5) * 0x060605;
+            const split = j % 2 ? 0.31 : 0.64;
+            const width = side < 0 ? split : 1 - split;
+            for (const face of [-1, 1]) {
+              if (view.tiles[z + face]?.[x] !== 'wall') {
+                box(x + side * (1 - width) / 2, j * 0.3 + 0.15, z + face * 0.48, width - 0.013, 0.286, 0.04, shade);
+              }
+              if (view.tiles[z]?.[x + face] !== 'wall') {
+                box(x + face * 0.48, j * 0.3 + 0.15, z + side * (1 - width) / 2, 0.038, 0.286, width - 0.013, shade);
+              }
+            }
+          }
+        }
+        box(x, 0.08, z, 1.08, 0.16, 1.08, 0x48434c);
+        box(x, 1.54, z, 1.09, 0.12, 1.09, 0x78695b);
+        if ((x + z * 2) % 4 === 0) {
+          const face = [[0, 1], [1, 0], [-1, 0], [0, -1]].find(([dx = 0, dz = 0]) => view.tiles[z + dz]?.[x + dx] === 'floor');
+          if (face) {
+            const [dx = 0, dz = 0] = face;
+            const a = x + dx * 0.58, b = z + dz * 0.58;
+            box(a, 0.91, b, 0.06, 0.37, 0.06, 0x4b3022);
+            box(a, 1.06, b, 0.14, 0.08, 0.14, 0x382b2a);
+            box(a, 1.16, b, 0.1, 0.15, 0.1, 0xff9a27, true);
+            box(a, 1.26, b, 0.052, 0.095, 0.052, 0xffec90, true);
+            flames.push(new THREE.Vector3(a + dx * 0.17, 1.2, b + dz * 0.17));
+          }
+        }
+        return;
+      }
+      box(x, -0.065, z, 0.989, 0.13, 0.989, 0x645b57 + seed * 0x030303);
+      box(x, 1.85, z, 1, 0.12, 1, 0x453d43);
+      if (seed % 4 === 0) box(x + 0.24, 0.008, z - 0.26, 0.15, 0.016, 0.09, 0x534b4e);
+      if (tile.startsWith('stairs')) {
+        for (let k = 0; k < 5; k++) {
+          const h = 0.06 * (tile === 'stairs_down' ? 5 - k : k + 1);
+          box(x, h / 2, z + 0.34 - k * 0.17, 0.86, h, 0.17, 0x938578);
+          box(x, h, z + 0.41 - k * 0.17, 0.83, 0.014, 0.022, tile === 'stairs_exit' ? 0xffd46e : 0x82eee2, true);
+        }
+      } else if (tile !== 'floor') {
+        for (const offset of [-0.32, 0, 0.32]) box(x, 0.012, z + offset, 0.8, 0.02, 0.054,
+          tile === 'poison_cloud' ? 0xa0d668 : 0xf46138, true);
+      }
+    }));
+    if (view.visibleRelicPos) {
+      const { x, y } = view.visibleRelicPos;
+      box(x, 0.34, y, 0.13, 0.35, 0.13, 0xffc24b, true);
+      box(x, 0.55, y, 0.32, 0.14, 0.32, 0xffe99c, true);
+    }
+    for (const enemy of view.visibleEnemies) {
+      const { x, y } = enemy.pos;
+      const bone = enemy.isBoss ? 0xffac54 : 0xd3c9b4;
+      box(x, 0.63, y, 0.38, 0.49, 0.27, enemy.eliteTrait ? 0x8954af : 0x754343);
+      box(x, 1.04, y, 0.36, 0.34, 0.36, bone);
+      for (const side of [-1, 1]) {
+        box(x + side * 0.11, 0.2, y, 0.14, 0.4, 0.17, 0x463941);
+        box(x + side * 0.25, 0.64, y, 0.11, 0.4, 0.14, bone);
+        box(x + side * 0.085, 1.06, y, 0.06, 0.056, 0.37, 0xff4032, true);
+      }
+    }
+    const origin = new THREE.Vector3(p.x, 1, p.y);
+    flames.sort((a, b) => a.distanceToSquared(origin) - b.distanceToSquared(origin));
+    torches.forEach((torch, index) => {
+      const flame = flames[index];
+      torch.visible = Boolean(flame);
+      if (flame) torch.position.copy(flame);
+    });
+    for (const mesh of [blocks, lights]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }
+  let dirty = true;
+  const resize = new ResizeObserver(() => {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    dirty = true;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  });
+  resize.observe(canvas);
+  return { update,
+    draw(x: number, z: number, yaw: number, pitch: number) {
+      if (!dirty && camera.position.x === x && camera.position.z === z &&
+        camera.rotation.y === -yaw && camera.rotation.x === pitch) return;
+      dirty = false;
+      camera.position.set(x, 0.86, z);
+      camera.rotation.set(pitch, -yaw, 0, 'YXZ');
+      lantern.position.copy(camera.position);
+      renderer.render(scene, camera);
+    },
+    dispose() {
+      resize.disconnect();
+      blocks.dispose();
+      lights.dispose();
+      cube.dispose();
+      stone.dispose();
+      glow.dispose();
+      renderer.dispose();
+    },
+  };
+}
