@@ -1,6 +1,6 @@
 {
   "name": "gulmasil",
-  "version": "1.8.11",
+  "version": "1.9.0",
   "private": true,
   "description": "굴마실 (Gulmasil) — 브라우저 네이티브 턴제 로그라이크 RPG",
   "type": "module",
@@ -15,7 +15,8 @@
     "cli": "tsx tools/cli.ts",
     "mcp": "tsx tools/mcp-server.ts",
     "playtest": "tsx tools/playtest.ts",
-    "qa:loot": "tsx tools/loot-qa.ts"
+    "qa:loot": "tsx tools/loot-qa.ts",
+    "experiment:clock": "tsx tools/virtual-clock.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
