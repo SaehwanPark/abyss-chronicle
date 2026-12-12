@@ -1,10 +1,75 @@
 import { describe, expect, it } from 'vitest';
 import { getNodeContentPack } from '../src/content/nodePack.ts';
-import { applyPlayerAction, createEnemyTurnState, createNewRun, getCurrentFloorState, runSingleEnemyTurn, settleEnemyConsequences, stepGame } from '../src/engine/index.ts';
+import { applyPlayerAction, createEnemyTurnState, createNewRun, deserializeSave, getCurrentFloorState, runSingleEnemyTurn, settleEnemyConsequences, serializeSave, stepGame } from '../src/engine/index.ts';
 
 const content = getNodeContentPack();
 
 describe('클래식 플레이어 턴 경계', () => {
+  it('탈출 승리 판정은 시간 없이 반환되고 클래식에서 승리 턴을 확정한다', () => {
+    const initial = createNewRun('v2-victory-transition', content, 1);
+    const floor = getCurrentFloorState(initial);
+    const exit = floor.map.exitPos;
+    if (!exit) throw new Error('탈출 계단이 필요합니다');
+    const state = {
+      ...initial,
+      turn: 9,
+      relicCollected: true,
+      player: { ...initial.player, pos: exit },
+      floors: [{ ...floor, enemies: [] }],
+    };
+    const before = structuredClone(state);
+    expect(applyPlayerAction(state, { type: 'use_exit' }, content)).toEqual({ kind: 'victory' });
+    expect(state).toEqual(before);
+    const classic = stepGame(state, { type: 'use_exit' }, content);
+    expect(classic.ok).toBe(true);
+    if (!classic.ok) return;
+    expect(classic.state.status).toBe('victory');
+    expect(classic.state.turn).toBe(10);
+    expect(classic.state.rng).toEqual(state.rng);
+    expect(classic.events).toEqual([{ type: 'victory_escaped', turn: 10 }]);
+    expect(classic.state.eventLog).toEqual([...state.eventLog, ...classic.events]);
+  });
+
+  it('층 이동 결과는 시간과 로그를 변경하지 않고 클래식 확정과 저장 복원은 연속된다', () => {
+    const initial = createNewRun('v2-floor-transition', content, 3);
+    const source = getCurrentFloorState(initial);
+    const destination = initial.floors[1];
+    if (!source.map.stairsDownPos || !destination) throw new Error('두 층과 계단이 필요합니다');
+    const state = {
+      ...initial,
+      turn: 7,
+      player: {
+        ...initial.player,
+        pos: source.map.stairsDownPos,
+        statuses: [{ statusId: 'burning', remainingTurns: 2 }],
+      },
+    };
+    const before = structuredClone(state);
+    const applied = applyPlayerAction(state, { type: 'descend' }, content);
+    expect('kind' in applied && applied.kind === 'floor_transition').toBe(true);
+    if (!('kind' in applied) || applied.kind !== 'floor_transition') return;
+    expect(applied.changes.currentFloor).toBe(2);
+    expect(applied.changes.player.pos).toEqual(destination.map.stairsUpPos ?? destination.map.startPos);
+    expect(applied.changes.player.statuses).toEqual(state.player.statuses);
+    expect(applied.events.map((event) => event.type)).toEqual(['floor_changed']);
+    expect(state).toEqual(before);
+
+    const classic = stepGame(state, { type: 'descend' }, content);
+    expect(classic.ok).toBe(true);
+    if (!classic.ok) return;
+    expect(classic.state.turn).toBe(8);
+    expect(classic.state.rng).toEqual(state.rng);
+    expect(classic.state.player).toEqual(applied.changes.player);
+    expect(classic.state.visible).toEqual(applied.changes.visible);
+    expect(classic.state.floors).toEqual(applied.changes.floors);
+    expect(classic.state.eventLog).toEqual([...state.eventLog, ...applied.events]);
+    const loaded = deserializeSave(serializeSave(classic.state));
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(stepGame(loaded.state, { type: 'wait' }, content))
+      .toEqual(stepGame(classic.state, { type: 'wait' }, content));
+  });
+
   it('적 결과 정리는 처치된 적 제거 뒤 보상과 인장을 순서대로 제공한다', () => {
     const state = createNewRun('v2-settle-reward', content, 1);
     const floor = getCurrentFloorState(state);
@@ -67,7 +132,7 @@ describe('클래식 플레이어 턴 경계', () => {
     const before = structuredClone(state);
     const result = applyPlayerAction(state, { type: 'move', dir: 'e' }, content);
     expect('kind' in result && result.kind === 'turn').toBe(true);
-    if (!('kind' in result)) return;
+    if (!('kind' in result) || result.kind !== 'turn') return;
     expect(result.player.hp).toBe(state.player.hp);
     expect(result.player.statuses).toEqual(state.player.statuses);
     expect(result.floor.enemies[0]?.hp).toBeLessThan(100);

@@ -59,6 +59,7 @@ export { deserializeSave, serializeSave, type LoadSaveResult } from './save.ts';
 export {
   applyPlayerAction,
   type PlayerActionResult,
+  type FloorTransition,
   createNewRun,
   createEnemyTurnState,
   ENGINE_VERSION,
