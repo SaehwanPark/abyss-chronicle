@@ -34,7 +34,7 @@ Three.js 직접 사용을 기본 가설로, instanced mesh/공유 geometry/mater
 
 ## 4. 타격감 (Game Feel)
 
-연구와 실무의 출발점: [The Effects of Juiciness in an Action RPG](https://scholar.google.com/scholar?q=The+Effects+of+Juiciness+in+an+Action+RPG) (2020, 3,018명: 부족/극단적 효과보다 중간/높은 피드백이 유리한 경향), [What Features Influence Impact Feel?](https://scholar.google.com/scholar?q=What+Features+Influence+Impact+Feel) (2022: 히트스톱·사운드 정합·카메라 중요 후보, 개별 효과의 인과적 효과 크기 확정 아님), [Designing Game Feel: A Survey](https://scholar.google.com/scholar?q=Designing+Game+Feel+A+Survey) (감각/피드백/조작 지원), [Xbox 접근성 지침](https://learn.microsoft.com/en-us/gaming/accessibility/guidelines). 연구의 결론을 특정 ms의 보편적 최적값으로 해석하지 않는다. 우선순위 및 숫자는 프로젝트 튜닝 가설이다.
+연구와 실무의 출발점: [The Effects of Juiciness in an Action RPG](https://doi.org/10.1016/j.entcom.2020.100359) (2020, 3,018명: 부족/극단적 효과보다 중간/높은 피드백이 유리한 경향), [What Features Influence Impact Feel?](https://ieeexplore.ieee.org/abstract/document/10017782) (2022: 히트스톱·사운드 정합·카메라 중요 후보, 개별 효과의 인과적 효과 크기 확정 아님), [Designing Game Feel: A Survey](https://doi.org/10.1109/TG.2021.3072241) (감각/피드백/조작 지원), [Xbox 접근성 지침](https://learn.microsoft.com/en-us/gaming/accessibility/guidelines). 연구의 결론을 특정 ms의 보편적 최적값으로 해석하지 않는다. 우선순위 및 숫자는 프로젝트 튜닝 가설이다.
 
 P0는 최소 전투 슬라이스 완료 조건: 준비→가속→충돌→follow-through→회복의 비선형 easing, 명중 순간 국소 히트스톱, 피격 자세/반동/재질별 다층 음향, 방향성 복셀 파티클. P1 무기 반동·궤적·결과별 피드백 및 제한적 카메라 충격. P2 공간음향/조명/복셀 사망/보스 페이즈. P3 실험 및 저자극 설정. 실제 래그돌/절단/복셀 물리 금지.
 

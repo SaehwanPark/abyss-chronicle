@@ -10,17 +10,17 @@
 
 | ID | 작업 | 의존 |
 | --- | --- | --- |
-| V2-A | 클래식 기준선 및 공유 도메인 분리 | 없음 |
-| V2-B | 독립 실시간 실행기/세션/가상 시계 | A |
-| V2-C | 3D 렌더링·복셀 에셋·탐험 | A; B 통합 필요 |
-| V2-D | 전투 종단 슬라이스·Game Feel Lab | B,C |
-| V2-E | 타겟팅/광역/예고/정예·보스 | D |
-| V2-F | MVP 콘텐츠/UX/저장 및 모드 통합 | E |
-| V2-G | 헤드리스·MCP 밸런스 및 규칙 검증 | F (기초 검사는 각 슬라이스) |
-| V2-H | 실제 GUI 및 Game Feel/접근성/성능 검증 | F (D부터 반복) |
-| V2-I | 출시 판정, 문서·버전·릴리스 | G,H |
+| [V2-A #140](https://github.com/SaehwanPark/gulmasil/issues/140) | 클래식 기준선 및 공유 도메인 분리 | 없음 |
+| [V2-B #141](https://github.com/SaehwanPark/gulmasil/issues/141) | 독립 실시간 실행기/세션/가상 시계 | A |
+| [V2-C #142](https://github.com/SaehwanPark/gulmasil/issues/142) | 3D 렌더링·복셀 에셋·탐험 | A; B 통합 필요 |
+| [V2-D #143](https://github.com/SaehwanPark/gulmasil/issues/143) | 전투 종단 슬라이스·Game Feel Lab | B,C |
+| [V2-E #144](https://github.com/SaehwanPark/gulmasil/issues/144) | 타겟팅/광역/예고/정예·보스 | D |
+| [V2-F #145](https://github.com/SaehwanPark/gulmasil/issues/145) | MVP 콘텐츠/UX/저장 및 모드 통합 | E |
+| [V2-G #146](https://github.com/SaehwanPark/gulmasil/issues/146) | 헤드리스·MCP 밸런스 및 규칙 검증 | F (기초 검사는 각 슬라이스) |
+| [V2-H #147](https://github.com/SaehwanPark/gulmasil/issues/147) | 실제 GUI 및 Game Feel/접근성/성능 검증 | F (D부터 반복) |
+| [V2-I #148](https://github.com/SaehwanPark/gulmasil/issues/148) | 출시 판정, 문서·버전·릴리스 | G,H |
 
-A와 C의 준비(애셋 조사, 장면 fixture)는 병렬 가능, 동일 코드 경계 수정은 PR 조율. B/C가 완성되기 전 완전한 UI 스택을 만들지 않는다. D에서 짧은 런의 재미가 확인되지 않으면 E/F의 대량 애셋 작업을 멈추고 시간/조작/피드백 가설을 교정. 이슈를 닫기 전 관련 문서·PR·테스트 증거와 미해결 문제 기록. 모든 단계 AGENTS.md/코드 품질 계약 준수, 기존 열린 이슈/PR과 충돌 방지. 하위 구현 이슈 번호는 총괄 이슈에서 관리한다.
+A와 C의 준비(애셋 조사, 장면 fixture)는 병렬 가능, 동일 코드 경계 수정은 PR 조율. B/C가 완성되기 전 완전한 UI 스택을 만들지 않는다. D에서 짧은 런의 재미가 확인되지 않으면 E/F의 대량 애셋 작업을 멈추고 시간/조작/피드백 가설을 교정. 이슈를 닫기 전 관련 문서·PR·테스트 증거와 미해결 문제 기록. 모든 단계 AGENTS.md/코드 품질 계약 준수, 기존 열린 이슈/PR과 충돌 방지. [총괄 #139](https://github.com/SaehwanPark/gulmasil/issues/139)에서 체크리스트와 차단 사항을 관리한다.
 
 ## 검증 1 — 계약 및 결정론
 

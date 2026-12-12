@@ -7,6 +7,8 @@
 - [MVP_PLAN.md](MVP_PLAN.md): 실행 DAG, 콘텐츠 범위, 평가 및 출시 게이트.
 - [concept-art/README.md](concept-art/README.md): 3종 시각 청사진과 적용 경계.
 
+구현 진행 및 이슈 DAG: [총괄 #139](https://github.com/SaehwanPark/gulmasil/issues/139). 첫 작업은 #140.
+
 ## 제품 의도
 
 기존 굴마실을 없애거나 FPS로 대체하지 않는다. 동일한 절차적 던전과 캐릭터·장비·몬스터·미션·전리품·영구적 죽음이라는 RPG를 두 가지 방식으로 체험한다.
