@@ -1,0 +1,131 @@
+import type { Coord } from '../engine/types.ts';
+import { frequencies, type Mix, type Material, type Family } from './feel.ts';
+import type { View } from './crypt.ts';
+
+/** 북쪽 yaw=0, 오른쪽이 양수. 화면 중앙의 소리와 좌우 경고를 모두 남긴다. */
+export function bearing(origin: Coord, source: Coord, yaw: number) {
+  const x = source.x - origin.x, z = source.y - origin.y;
+  return 0.82 * (x * Math.cos(yaw) + z * Math.sin(yaw)) / Math.max(1, Math.hypot(x, z));
+}
+
+function level(mix: Mix) {
+  return mix.off.includes('sound') ? 0 : mix.volume ?? Math.min(1.4, mix.level);
+}
+
+/** 한 번 만든 마찰음을 필터로 다듬는다. 엔진 난수열과 무관하다. */
+function room(context: AudioContext) {
+  const noise = context.createBuffer(1, Math.ceil(context.sampleRate * 4), context.sampleRate);
+  const data = noise.getChannelData(0);
+  let seed = 17;
+  for (let i = 0; i < data.length; i++) {
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+    data[i] = seed / 2147483648;
+  }
+  const bus = context.createGain();
+  const reflection = context.createDelay();
+  reflection.delayTime.value = 0.078;
+  const wet = context.createGain();
+  wet.gain.value = 0.16;
+  bus.connect(context.destination);
+  bus.connect(reflection).connect(wet).connect(context.destination);
+  const air = context.createBufferSource();
+  air.buffer = noise;
+  air.loop = true;
+  const resonance = context.createBiquadFilter();
+  resonance.type = 'bandpass';
+  resonance.Q.value = 4;
+  const ambience = context.createGain();
+  ambience.gain.value = 0;
+  air.connect(resonance).connect(ambience).connect(bus);
+  air.start();
+  return { context, noise, bus, resonance, ambience };
+}
+
+/** 사용자 제스처 후에만 시작한다. 짧은 반사음은 공유하고 배경 1개와 효과음 7개로 제한한다. */
+export function createSound() {
+  let space: ReturnType<typeof room> | undefined;
+  let previousGain = 0;
+  const voices = new Set<AudioScheduledSourceNode>();
+  function voice(hz: number, end: number, duration: number, gain: number, pan: number, type: OscillatorType | 'noise') {
+    if (!space || voices.size >= 7 || gain <= 0) return;
+    const { context, bus, noise } = space;
+    const at = context.currentTime;
+    const volume = context.createGain();
+    const stereo = context.createStereoPanner();
+    stereo.pan.value = pan;
+    let source: AudioScheduledSourceNode;
+    if (type === 'noise') {
+      const sample = context.createBufferSource();
+      sample.buffer = noise;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(hz, at);
+      filter.frequency.exponentialRampToValueAtTime(end, at + duration);
+      sample.connect(filter).connect(volume);
+      source = sample;
+    } else {
+      const oscillator = context.createOscillator();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(hz, at);
+      oscillator.frequency.exponentialRampToValueAtTime(end, at + duration);
+      oscillator.connect(volume);
+      source = oscillator;
+    }
+    volume.gain.setValueAtTime(0, at);
+    volume.gain.linearRampToValueAtTime(gain, at + 0.006);
+    volume.gain.exponentialRampToValueAtTime(gain * 0.002, at + duration);
+    volume.connect(stereo).connect(bus);
+    voices.add(source);
+    source.onended = () => {
+      voices.delete(source);
+      source.disconnect();
+      volume.disconnect();
+      stereo.disconnect();
+    };
+    source.start(at);
+    source.stop(at + duration);
+  }
+  let side = 1;
+  return {
+    start() {
+      if (!window.AudioContext) return false;
+      try {
+        space ??= room(new AudioContext());
+        void space.context.resume().catch(() => {});
+        return true;
+      } catch { return false; }
+    },
+    /** 공개 구역만 사용한다. 정지·종료 시 짧게 감쇠하고 재개 시 천천히 올린다. */
+    environment(biome: View['biome'], mix: Mix, active: boolean) {
+      if (!space) return;
+      const { context, resonance, ambience } = space;
+      const hz = { crypt: 164, fungal_cavern: 390, obsidian_sanctum: 94 }[biome];
+      const gain = active ? level(mix) * 0.095 : 0;
+      if (resonance.frequency.value !== hz) resonance.frequency.value = hz;
+      if (gain === previousGain) return;
+      previousGain = gain;
+      ambience.gain.setTargetAtTime(gain, context.currentTime, gain ? 0.35 : 0.012);
+    },
+    step(biome: View['biome'], mix: Mix) {
+      if (voices.size > 4 || !level(mix)) return;
+      side *= -1;
+      const surface = { crypt: 1800, fungal_cavern: 780, obsidian_sanctum: 2800 }[biome];
+      const pan = side * 0.13;
+      voice(126 + side * 9, 54, 0.16, level(mix) * 0.053, pan, 'sine');
+      voice(surface, 320, 0.19, level(mix) * 0.14, pan, 'noise');
+    },
+    play(family: Family, mix: Mix, target?: Material, pan = 0) {
+      const gain = 0.06 * level(mix);
+      const hz = { sword: 350, dagger: 540, heavy: 170, bow: 690, spell: 440 }[family];
+      if (!target) {
+        voice(hz * 4, hz, 0.21, gain * 2, pan, 'noise');
+        return voice(hz, family === 'spell' ? hz * 2 : hz / 3, 0.16, gain * 0.65, pan, 'triangle');
+      }
+      const freq = frequencies[target];
+      voice(freq, freq * 0.72, target === 'metal' ? 0.28 : 0.1, gain, pan, 'triangle');
+      voice(hz / 2, 48, family === 'heavy' ? 0.26 : 0.15, gain * 1.6, pan, 'sine');
+      voice(freq * 5, freq, 0.13, gain * 3.5, pan, 'noise');
+    },
+    dispose() { void space?.context.close(); },
+  };
+}

@@ -1,3 +1,4 @@
+import { bearing } from '../src/adventure/sound.ts';
 import { expect, it } from 'vitest';
 import { makeOpenArena } from './fixtures/openArena.ts';
 import { castLight, labMix, pose, strikeAt } from '../src/adventure/feel.ts';
@@ -29,6 +30,10 @@ it.each([
   const hit = strikeAt(prepared, after, cue);
   if (!hit) throw new Error('공격 연출 누락');
   expect(hit.hits.map(enemy => enemy.id)).toEqual([victim]);
+  // 늦게 그린 충돌도 명중 시각의 보간 위치에서 시작한다.
+  const walks = new Map([[victim, { from: { x: 2, y: 3 }, to: { x: 3, y: 3 }, start: at - 300, duration: 600 }]]);
+  const moving = strikeAt(prepared, { ...after, timeMs: at + 55 }, cue, walks);
+  expect(moving?.hits[0]?.pos).toMatchObject({ x: 2.5, y: 3 });
   const full = { level: 1, off: [] };
   const contact = pose(hit, at, full);
   expect(pose(hit, at, { level: 1, off: ['recoil'] })).toMatchObject({ swing: contact.swing, kick: 0 });
@@ -71,4 +76,10 @@ it.each(['inferno_blast', 'arcane_barrier'])('%s 적이 없어도 준비와 성�
   expect(castLight(end, end.impactAt, full)).toMatchObject({ center: self ? center : target, charge: false });
   expect(castLight(end, end.impactAt, labMix(true))).toBeUndefined();
   expect(castLight(end, end.ready, full)).toBeUndefined();
+});
+
+it.each([
+  [0, 1, 0, 0.82], [Math.PI / 2, 0, -1, -0.82], [Math.PI, 0, 1, 0], [0, 0, 0, 0],
+])('시점 %s에서 공개된 상대 위치 (%s,%s)의 좌우 음향', (yaw, x, y, pan) => {
+  expect(bearing({ x: 0, y: 0 }, { x, y }, yaw)).toBeCloseTo(pan);
 });

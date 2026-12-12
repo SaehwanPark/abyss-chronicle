@@ -1,3 +1,4 @@
+import { stoneMap } from './stone.ts';
 import { position, type Walks } from './walk.ts';
 import * as THREE from 'three';
 import type { Preview } from '../application/skillPreview.ts';
@@ -18,15 +19,16 @@ export function createCrypt(canvas: HTMLCanvasElement) {
   scene.background = new THREE.Color(0x100e15);
   scene.fog = new THREE.FogExp2(0x201c2b, 0.135);
   const camera = new THREE.PerspectiveCamera(72, 1, 0.025, 16);
-  const lantern = new THREE.PointLight(0xffcf94, 3, 6, 1.5);
+  const lantern = new THREE.PointLight(0xffcf94, 2.6, 6, 1.5);
   // 광원 수를 고정해 시전마다 셰이더를 다시 컴파일하지 않는다.
   const magic = new THREE.PointLight(0xffffff, 0, 3.25, 1.5);
-  scene.add(magic, lantern, new THREE.HemisphereLight(0xfff1db, 0x806390, 1.05));
-  const torches = Array.from({ length: 4 }, () => new THREE.PointLight(0xff792e, 2.7, 3, 1.4));
+  scene.add(magic, lantern, new THREE.HemisphereLight(0xd7e1ff, 0x766394, 1.07));
+  const torches = Array.from({ length: 4 }, () => new THREE.PointLight(0xff923e, 4.4, 3.4, 1.4));
   scene.add(...torches);
   const cube = new THREE.BoxGeometry();
   const rig = createRig(cube, scene);
-  const stone = new THREE.MeshLambertMaterial();
+  const map = stoneMap();
+  const stone = new THREE.MeshLambertMaterial({ map });
   const glow = new THREE.MeshBasicMaterial();
   const blocks = new THREE.InstancedMesh(cube, stone, 20000);
   const lights = new THREE.InstancedMesh(cube, glow, 6000);
@@ -75,7 +77,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
     const fungal = view.biome === 'fungal_cavern';
     const volcanic = view.biome === 'obsidian_sanctum';
     lantern.color.setHex(fungal ? 0x92daff : volcanic ? 0xff8956 : 0xffcf94);
-    for (const torch of torches) torch.color.setHex(fungal ? 0x796bff : volcanic ? 0xff4318 : 0xff792e);
+    for (const torch of torches) torch.color.setHex(fungal ? 0x796bff : volcanic ? 0xff4318 : 0xff923e);
     dirty = true;
     blocks.count = lights.count = 0;
     illuminate(strike, time, mix);
@@ -88,7 +90,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
         box(x, 0.9, z, 0.96, 1.8, 0.96, 0x312e39);
         for (let j = 0; j < 6; j++) {
           for (const side of [-1, 1]) {
-            const shade = (fungal ? 0x36305a : volcanic ? 0x392f37 : 0x665e61) + ((seed + j * 3 + side) % 5) * 0x060605;
+            const shade = (fungal ? 0x36305a : volcanic ? 0x392f37 : 0x746d74) + ((seed + j * 3 + side) % 5) * 0x060605;
             const split = j % 2 ? 0.31 : 0.64;
             const width = side < 0 ? split : 1 - split;
             for (const face of [-1, 1]) {
@@ -116,17 +118,22 @@ export function createCrypt(canvas: HTMLCanvasElement) {
               flames.push(new THREE.Vector3(a + dx * 0.17, 1.1, b + dz * 0.17));
               return;
             }
+            // 지지대와 화구를 벽면에서 조금씩 띄워 가까이서도 실루엣을 남긴다.
+            box(a - dx * 0.06, 0.9, b - dz * 0.06, dx ? 0.04 : 0.18, 0.26, dz ? 0.04 : 0.18, 0x433844);
+            box(a, 0.83, b, 0.11, 0.055, 0.11, 0xb6783e);
             box(a, 0.91, b, 0.06, 0.37, 0.06, 0x4b3022);
             box(a, 1.06, b, 0.14, 0.08, 0.14, 0x382b2a);
-            box(a, 1.16, b, 0.1, 0.15, 0.1, 0xff9a27, true);
+            box(a, 1.16, b, 0.1, 0.15, 0.1, 0xff8920, true);
+            box(a + dx * 0.025, 1.16, b + dz * 0.025, 0.077, 0.112, 0.077, 0xffef93, true);
+            box(a + dz * 0.056, 1.21, b + dx * 0.056, 0.035, 0.085, 0.035, 0xffb525, true);
             box(a, 1.26, b, 0.052, 0.095, 0.052, 0xffec90, true);
             flames.push(new THREE.Vector3(a + dx * 0.17, 1.2, b + dz * 0.17));
           }
         }
         return;
       }
-      box(x, -0.065, z, 0.989, 0.13, 0.989, (fungal ? 0x363950 : volcanic ? 0x41393e : 0x645b57) + seed * 0x030303);
-      box(x, 1.85, z, 1, 0.12, 1, 0x453d43);
+      box(x, -0.065, z, 0.989, 0.13, 0.989, (fungal ? 0x363950 : volcanic ? 0x41393e : 0x706967) + seed * 0x030303);
+      box(x, 1.85, z, 1, 0.12, 1, 0x483e50);
       if (seed % 4 === 0) box(x + 0.24, 0.008, z - 0.26, 0.15, 0.016, 0.09, 0x534b4e);
       if (tile.startsWith('stairs')) {
         for (let k = 0; k < 5; k++) {
@@ -188,11 +195,15 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       const dx = enemy.pos.x - p.x, dy = enemy.pos.y - p.y;
       const lean = strike?.hits.some(hit => hit.id === enemy.id) ? flinch / Math.hypot(dx, dy) : 0;
       const walk = walks.get(enemy.id);
-      const pos = walk ? position(walk, now) : enemy.pos;
+      const pos = walk ? position(walk, now) : { ...enemy.pos, t: 1 };
       const x = pos.x + dx * lean, y = pos.y + dy * lean;
       const scale = enemy.isBoss ? 1.29 : enemy.eliteTrait ? 1.1 : 1;
+      // 표식보다 낮게 두어 경고선이 끊기지 않게 한다.
+      box(x, 0.003, y, 0.57 * scale, 0.004, 0.39 * scale, 0x382e3c);
+      box(x, 0.006, y, 0.43 * scale, 0.004, 0.49 * scale, 0x382e3c);
       actor.scale.setScalar(scale);
-      actor.position.set(x, 0, y);
+      const stride = pos.t < 1 ? Math.sin(pos.t * Math.PI) : 0;
+      actor.position.set(x, 0.036 * stride, y);
       actor.rotation.set(-lean, Math.atan2(-dx, -dy), lean, 'YXZ');
       actor.updateMatrix();
       ornaments(box, enemy, time, view.visibleTelegraphs.some(t => t.actorId === enemy.id));
@@ -209,9 +220,10 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       box(0, 1.27, 0, 0.29, 0.065, 0.31, helmet, false, true);
       box(0, 0.95, 0.18, 0.19, 0.045, 0.02, 0x332334, false, true);
       for (const side of [-1, 1]) {
-        box(side * 0.11, 0.2, 0, 0.14, 0.4, 0.17, 0x463941, false, true);
-        box(side * 0.11, 0.08, 0.023, 0.17, 0.16, 0.23, 0x332631, false, true);
-        box(side * 0.25, 0.64, 0.03, 0.11, 0.4, 0.14, skin, false, true);
+        const reach = side * stride * 0.105;
+        box(side * 0.11, 0.2, reach * 0.5, 0.14, 0.4, 0.17, 0x463941, false, true);
+        box(side * 0.11, 0.08, 0.023 + reach, 0.17, 0.16, 0.23, 0x332631, false, true);
+        box(side * 0.25, 0.64, 0.03 - reach, 0.11, 0.4, 0.14, skin, false, true);
         box(side * 0.25, 0.8, 0, 0.17, 0.16, 0.24, helmet, false, true);
         box(side * 0.085, 1.06, 0.182, 0.12, 0.088, 0.02, 0x291d29, false, true);
         box(side * 0.08, 1.06, 0.2, 0.057, 0.038, 0.02, 0xff5432, true, true);
@@ -278,7 +290,9 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       camera.rotation.set(pitch, -yaw, 0, 'YXZ');
       lantern.position.copy(camera.position);
       renderer.render(scene, camera);
-      rig.draw(renderer, camera.aspect, motion && strike ? strike.family : view.wielded, motion);
+      const walk = walks.get(view.player.id);
+      const stride = walk && !motion ? Math.sin(position(walk, now).t * Math.PI) : 0;
+      rig.draw(renderer, camera.aspect, motion && strike ? strike.family : view.wielded, stride, motion);
     },
     dispose() {
       resize.disconnect();
@@ -286,6 +300,7 @@ export function createCrypt(canvas: HTMLCanvasElement) {
       blocks.dispose();
       lights.dispose();
       cube.dispose();
+      map.dispose();
       stone.dispose();
       glow.dispose();
       renderer.dispose();

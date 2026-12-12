@@ -32,12 +32,17 @@ export function dangerTiles(view: View): Coord[] {
   return result;
 }
 
+/** 피격과 위험 예고가 같은 시점 기준 8방향을 사용한다. */
+export function relativeArrow(origin: Coord, source: Coord, facing: number) {
+  const angle = Math.atan2(source.x - origin.x, origin.y - source.y);
+  return ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][(Math.round(angle * 4 / Math.PI) + 16 - facing) % 8];
+}
+
 export function warning(view: View, now: number, facing: number) {
   const origin = view.player.pos;
   const entries = view.visibleTelegraphs.map(t => {
     const danger = chebyshevDistance(origin, t.targetPos) <= t.radius;
-    const angle = Math.atan2(t.targetPos.x - origin.x, origin.y - t.targetPos.y);
-    const arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][(Math.round(angle * 4 / Math.PI) + 16 - facing) % 8];
+    const arrow = relativeArrow(origin, t.targetPos, facing);
     const ms = t.earliestImpactAt === null ? Infinity : Math.max(0, t.earliestImpactAt - now);
     const time = Number.isFinite(ms) ? `최단 ${(Math.ceil(ms / 100) / 10).toFixed(1)}초` : '대기';
     return { danger, ms, text: `${danger ? '⚠ 위험' : arrow} · ${t.label} · ${time}` };
