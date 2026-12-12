@@ -78,6 +78,109 @@ describe('실험용 독립 가상 시계', () => {
     }
   });
 
+  it('균사 여왕 재생은 행동과 예고에 독립적이고 화상이 만료된 틱부터 허용된다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, floors: [{ ...floor, enemies: [{ ...enemy, kind: 'fungal_queen',
+      isBoss: true, bossPhase: 2, hp: 20, maxHp: 40,
+      statuses: [{ statusId: 'burning', remainingTurns: 2 }] }] }] };
+    const initial = createExperimentalClock(game);
+    const slow = { ...initial, enemies: [{ id: 'a', phase: 'ready' as const, at: 5000 }] };
+    expect(getCurrentFloorState(advance(slow, 600).game).enemies[0]?.hp).toBe(17);
+    expect(getCurrentFloorState(advance(slow, 1200).game).enemies[0]?.hp).toBe(16);
+    const delayed = advance(slow, 1800);
+    const fast = advance(initial, 1800);
+    expect(getCurrentFloorState(delayed.game).enemies[0]?.hp).toBe(18);
+    expect(getCurrentFloorState(fast.game).enemies[0]?.hp).toBe(18);
+    let split: ReturnType<typeof createExperimentalClock> = slow;
+    for (let time = 17; time < 1800; time += 17) split = advance(split, time);
+    expect(advance(split, 1800)).toEqual(delayed);
+    const paused = setExperimentalPaused(advance(slow, 500), true);
+    expect(advance(paused, 1800)).toEqual(paused);
+  });
+
+  it('균사 여왕의 재생 시계는 2페이즈 진입 시점부터 시작된다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, floors: [{ ...floor, enemies: [{ ...enemy, kind: 'fungal_queen',
+      isBoss: true, bossPhase: 1, hp: 20, maxHp: 40 }] }] };
+    const initial = { ...createExperimentalClock(game), enemies: [{ id: 'a', phase: 'impact' as const, at: 200 }] };
+    const phase = advance(initial, 200);
+    expect(getCurrentFloorState(phase.game).enemies[0]?.bossPhase).toBe(2);
+    expect(phase.enemyTimers[0]?.queenRegenAt).toBe(800);
+    expect(getCurrentFloorState(advance(phase, 799).game).enemies[0]?.hp).toBe(20);
+    expect(getCurrentFloorState(advance(phase, 800).game).enemies[0]?.hp).toBe(22);
+  });
+
+  it('숨은 보스의 재생과 면역 타이머는 공개 관찰을 바꾸지 않는다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const hidden = { ...base, visible: base.visible.map((row) => row.map(() => false)),
+      floors: [{ ...floor, enemies: [{ ...enemy, id: 'hidden', kind: 'fungal_queen',
+        isBoss: true, bossPhase: 2, hp: 20, maxHp: 40, stunCooldown: 2 }] }] };
+    const alternate = { ...hidden, floors: [{ ...floor, enemies: [{ ...enemy, id: 'other',
+      kind: 'skeleton', hp: 20, maxHp: 40 }] }] };
+    const first = createExperimentalClock(hidden);
+    const second = createExperimentalClock(alternate);
+    expect(observeExperimentalClock(advance(first, 600), content))
+      .toEqual(observeExperimentalClock(advance(second, 600), content));
+  });
+
+  it('보스 기절 면역은 행동 횟수가 아니라 부여 시점부터 1200ms 유지된다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const game = { ...base, floors: [{ ...floor, enemies: [{ ...enemy, kind: 'abyss_warden',
+      isBoss: true, bossPhase: 1, hp: 100, maxHp: 100,
+      statuses: [{ statusId: 'stunned', remainingTurns: 3 }] }] }] };
+    const initial = { ...createExperimentalClock(game), enemies: [{ id: 'a', phase: 'impact' as const, at: 200 }] };
+    const blocked = advance(initial, 200);
+    expect(getCurrentFloorState(blocked.game).enemies[0]?.stunCooldown).toBe(2);
+    expect(blocked.enemyTimers[0]?.stunImmunityAt).toBe(800);
+    const slow = { ...blocked, enemies: [{ id: 'a', phase: 'ready' as const, at: 5000 }] };
+    expect(getCurrentFloorState(advance(blocked, 799).game).enemies[0]?.stunCooldown).toBe(2);
+    expect(getCurrentFloorState(advance(blocked, 800).game).enemies[0]?.stunCooldown).toBe(1);
+    expect(getCurrentFloorState(advance(slow, 1399).game).enemies[0]?.stunCooldown).toBe(1);
+    expect(getCurrentFloorState(advance(blocked, 1400).game).enemies[0]?.stunCooldown).toBe(0);
+    expect(getCurrentFloorState(advance(slow, 1400).game).enemies[0]?.stunCooldown).toBe(0);
+  });
+
+  it('보스는 면역 중 기절을 무시하고 만료 후 다시 기절한다', () => {
+    const base = arena();
+    const floor = getCurrentFloorState(base);
+    const enemy = floor.enemies[0];
+    if (!enemy) throw new Error('조우에 적이 필요합니다');
+    const weapon = { id: 'stun-sword', defId: 'iron_sword', name: '검', kind: 'weapon' as const,
+      rarity: 'rare' as const, description: '', onHitStatusId: 'stunned', onHitStatusDuration: 3, onHitStatusChance: 1 };
+    const game = { ...base, player: { ...base.player, equippedWeapon: weapon },
+      visible: base.visible.map((row) => row.map(() => true)),
+      floors: [{ ...floor, enemies: [{ ...enemy, isBoss: true, bossPhase: 1,
+        hp: 100, maxHp: 100, defense: 0, stunCooldown: 2 }] }] };
+    const initial = { ...createExperimentalClock(game), enemies: [{ id: 'a', phase: 'impact' as const, at: 300 }] };
+    const first = submitExperimentalMelee(initial, 'a', content);
+    if (!first.ok) throw new Error('첫 공격이 필요합니다');
+    const immune = advance(first.state, 300);
+    expect(immune.game.player.hp).toBeLessThan(100);
+    expect(getCurrentFloorState(immune.game).enemies[0]?.statuses).toEqual([]);
+    const quiet = { ...immune, enemies: [{ id: 'a', phase: 'ready' as const, at: 5000 }] };
+    const expired = advance(quiet, 1200);
+    expect(getCurrentFloorState(expired.game).enemies[0]?.stunCooldown).toBe(0);
+    const second = submitExperimentalMelee(expired, 'a', content);
+    if (!second.ok) throw new Error('두 번째 공격이 필요합니다');
+    const scheduled = { ...second.state, enemies: [{ id: 'a', phase: 'impact' as const, at: 1500 }] };
+    const stunned = advance(scheduled, 1500);
+    expect(stunned.game.player.hp).toBe(immune.game.player.hp);
+    expect(getCurrentFloorState(stunned.game).enemies[0]?.stunCooldown).toBe(2);
+    expect(stunned.game.eventLog.some((event) => event.type === 'actor_stunned' && event.actorId === 'a')).toBe(true);
+  });
+
   it('실제 적 행동으로 시작한 예고는 시작 시각부터 대응 시간을 제공한다', () => {
     const base = arena();
     const floor = getCurrentFloorState(base);

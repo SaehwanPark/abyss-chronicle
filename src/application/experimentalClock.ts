@@ -34,7 +34,7 @@ type PendingAction =
 type MeleeOutcome = { readonly outcome: 'hit' | 'miss' | 'interrupted'; readonly timeMs: number };
 type MoveRejection = RejectionReason | 'unavailable' | 'busy' | 'blocked' | 'unsupported';
 type PlayerTimer = { readonly id: string; readonly at: number };
-type EnemyTimer = { readonly id: string; readonly regenAt: number | undefined; readonly telegraphAt: number | undefined; readonly statusTicks: readonly PlayerTimer[]; readonly cooldownTicks: readonly PlayerTimer[] };
+type EnemyTimer = { readonly id: string; readonly regenAt: number | undefined; readonly telegraphAt: number | undefined; readonly queenRegenAt: number | undefined; readonly stunImmunityAt: number | undefined; readonly statusTicks: readonly PlayerTimer[]; readonly cooldownTicks: readonly PlayerTimer[] };
 type TimeRejection = 'invalid_time' | 'time_budget';
 
 /** 실험 전용 권위 상태. 플레이어 관찰에는 적 일정이 포함되지 않는다. */
@@ -287,6 +287,10 @@ function syncEnemyTimers(before: ExperimentalClockState, after: ExperimentalCloc
       .map((event) => event.type === 'status_applied' ? event.statusId : ''));
     return {
       id: enemy.id,
+      queenRegenAt: enemy.kind === 'fungal_queen' && (enemy.bossPhase ?? 1) >= 2
+        ? timer?.queenRegenAt ?? after.timeMs + PLAYER_TICK_MS : undefined,
+      stunImmunityAt: (enemy.stunCooldown ?? 0) > 0
+        ? timer?.stunImmunityAt ?? after.timeMs + PLAYER_TICK_MS : undefined,
       telegraphAt: enemy.pendingTelegraph ? timer?.telegraphAt ?? after.timeMs + PLAYER_TICK_MS : undefined,
       regenAt: enemy.eliteTrait === 'regenerating' ? timer?.regenAt ?? after.timeMs + PLAYER_TICK_MS : undefined,
       statusTicks: [...new Set(enemy.statuses.map((status) => status.statusId))].map((id) => {
@@ -311,6 +315,7 @@ function applyEnemyTick(state: ExperimentalClockState, id: string, content: Cont
   const cooldownIds = new Set(timer.cooldownTicks.filter((entry) => entry.at === state.timeMs).map((entry) => entry.id));
   const result = tickSingleEnemy(state.game, phase, index, content, 'normal', {
     kind: 'timed', statusIds, cooldownIds, regenerate: timer.regenAt === state.timeMs,
+    queenRegenerate: timer.queenRegenAt === state.timeMs, stunImmunity: timer.stunImmunityAt === state.timeMs,
   });
   const settled = settleEnemyConsequences(state.game, result.state);
   const events = [...result.events, ...settled.events];
@@ -319,6 +324,9 @@ function applyEnemyTick(state: ExperimentalClockState, id: string, content: Cont
   const statusRemaining = new Set(actor?.statuses.map((status) => status.statusId) ?? []);
   const enemyTimers = state.enemyTimers.filter((entry) => entry.id !== id || actor).map((entry) => entry.id !== id ? entry : {
     ...entry,
+    queenRegenAt: entry.queenRegenAt === state.timeMs ? state.timeMs + PLAYER_TICK_MS : entry.queenRegenAt,
+    stunImmunityAt: (actor?.stunCooldown ?? 0) <= 0 ? undefined
+      : entry.stunImmunityAt === state.timeMs ? state.timeMs + PLAYER_TICK_MS : entry.stunImmunityAt,
     regenAt: entry.regenAt === state.timeMs ? state.timeMs + PLAYER_TICK_MS : entry.regenAt,
     statusTicks: entry.statusTicks.filter((tick) => statusRemaining.has(tick.id))
       .map((tick) => statusIds.has(tick.id) ? { ...tick, at: state.timeMs + PLAYER_TICK_MS } : tick),
@@ -464,7 +472,7 @@ export function advanceExperimentalClock(
       { at: state.resourceTickAt, priority: 0, id: '' },
       ...state.statusTicks.map((timer) => ({ at: timer.at, priority: 0, id: '' })),
       ...state.cooldownTicks.map((timer) => ({ at: timer.at, priority: 0, id: '' })),
-      ...state.enemyTimers.flatMap((timer) => [timer.regenAt, ...timer.statusTicks.map((entry) => entry.at), ...timer.cooldownTicks.map((entry) => entry.at)]
+      ...state.enemyTimers.flatMap((timer) => [timer.regenAt, timer.queenRegenAt, timer.stunImmunityAt, ...timer.statusTicks.map((entry) => entry.at), ...timer.cooldownTicks.map((entry) => entry.at)]
         .filter((at): at is number => at !== undefined).map((at) => ({ at, priority: 1, id: timer.id }))),
       ...(state.pendingAction ? [{ at: state.pendingAction.impactAt, priority: 2, id: '' }] : []),
       ...state.enemyTimers.flatMap((timer) => timer.telegraphAt === undefined ? [] : [{ at: timer.telegraphAt, priority: 3, id: timer.id }]),
